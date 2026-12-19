@@ -15,10 +15,18 @@ export type GameId =
   | 'dinoduel'
   | 'dinotrucks'
   | 'jellyjam'
-  | 'basketball';
+  | 'basketball'
+  | 'leafleap';
 
 /** Games that ship as their own static page (GameMeta.embedSrc) instead of a stage component. */
-export type EmbeddedGameId = 'racing' | 'cricket' | 'dinoduel' | 'dinotrucks' | 'jellyjam' | 'basketball';
+export type EmbeddedGameId =
+  | 'racing'
+  | 'cricket'
+  | 'dinoduel'
+  | 'dinotrucks'
+  | 'jellyjam'
+  | 'basketball'
+  | 'leafleap';
 
 export type GameCategory = 'learn' | 'play';
 

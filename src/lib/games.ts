@@ -149,6 +149,16 @@ export const GAMES: GameMeta[] = [
     embedSrc: '/court-kings/index.html',
     levelsLabel: '6 levels + drills',
   },
+  {
+    id: 'leafleap',
+    title: 'Leaf Leap',
+    tagline: 'Run, jump and bounce through stages that get harder',
+    emoji: '🌱',
+    category: 'play',
+    accent: 'from-emerald-400 to-sky-500',
+    embedSrc: '/leaf-leap/index.html',
+    levelsLabel: '10 stages',
+  },
 ];
 
 export function getGameMeta(id: string): GameMeta | undefined {

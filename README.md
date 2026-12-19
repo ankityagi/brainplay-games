@@ -1,6 +1,6 @@
 # BrainPlay Games
 
-17 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
+18 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
 Progress and play-time state are saved per-browser in `localStorage`, and the whole site works offline once visited online.
 
 ## Games
@@ -31,6 +31,7 @@ Progress and play-time state are saved per-browser in `localStorage`, and the wh
 | 🦖 Dino Truck Rumble (`dinotrucks`) | 6 levels (embedded) | 3D Three.js dino truck racing game with 5 trucks and per-truck attacks |
 | 🍬 Jelly Jam (`jellyjam`) | 10 levels (embedded) | Falling jelly-shapes puzzle game with Fizz Pop bombs and endless mode |
 | 🏀 Court Kings (`basketball`) | 6 levels + drills (embedded) | 3D Three.js 3v3 basketball with shot timing, catch-and-shoot passing, ankle-breaker crossovers, and 3 skill drills |
+| 🌱 Leaf Leap (`leafleap`) | 10 stages (embedded) | Side-scrolling platformer: Pip runs, jumps and bounces through 4 worlds (meadow, caves, clouds, ember hills) that get harder, with checkpoints, springs, lifts, crumbly blocks and lava |
 
 ## Coin gate and play time
 
@@ -62,7 +63,7 @@ React 18 + TypeScript + Vite + Tailwind CSS + React Router (`HashRouter`), plus 
 ```bash
 npm install
 npm run dev        # start dev server
-npm run test       # run Vitest unit tests (registry, embedded games, playgate, progress, scoring, rotation, chess, map, sudoku)
+npm run test       # run Vitest unit tests (registry, embedded games incl. a Leaf Leap beatability search, playgate, progress, scoring, rotation, chess, map, sudoku)
 npm run lint       # eslint
 npm run build      # production build (also generates dist/precache.json)
 npm run preview    # preview the production build

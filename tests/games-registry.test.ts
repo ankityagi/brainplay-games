@@ -870,3 +870,346 @@ describe('Court Kings 3D basketball page', () => {
     }
   });
 });
+
+describe('Leaf Leap platformer page', () => {
+  const html = readFileSync(resolve(__dirname, '../public/leaf-leap/index.html'), 'utf8');
+  const engineSrc = readFileSync(resolve(__dirname, '../public/leaf-leap/engine.js'), 'utf8');
+
+  interface LeafMover { axis: string; range: number; period: number; x0: number; y0: number }
+  interface LeafLevel {
+    id: number;
+    w: number;
+    h: number;
+    tiles: string[][];
+    theme: string;
+    start: { x: number; y: number };
+    goal: { x: number; y: number };
+    seeds: { x: number; y: number }[];
+    enemies: { kind: string }[];
+    movers: LeafMover[];
+    springs: { x: number; y: number }[];
+    checkpoints: { x: number; y: number }[];
+  }
+  interface LeafState {
+    lv: LeafLevel;
+    t: number;
+    phase: string;
+    hearts: number;
+    seeds: number;
+    stars: number;
+    stomps: number;
+    checkpoint: number;
+    prevJump: boolean;
+    p: { x: number; y: number; w: number; h: number; vx: number; vy: number; ground: boolean; hurtT: number };
+    input: { left: boolean; right: boolean; jump: boolean };
+    enemies: { kind: string; x: number; y: number; w: number; h: number; alive: boolean }[];
+    crumble: Record<string, { t: number; gone: boolean }>;
+    events: { type: string }[];
+  }
+  interface LeafEngineApi {
+    ROWS: number;
+    LEVEL_COUNT: number;
+    HEARTS: number;
+    PHYS: { jumpV: number; springV: number; gravity: number };
+    LEVELS: { id: number; name: string; theme: string; enemySpeed: number; chunks: string[] }[];
+    buildLevel(n: number): LeafLevel;
+    createState(opts: { level?: number; noEnemies?: boolean; levelData?: LeafLevel }): LeafState;
+    cloneState(s: LeafState): LeafState;
+    tick(s: LeafState): void;
+    step(s: LeafState, dt: number): void;
+    drainEvents(s: LeafState): { type: string }[];
+    isSolid(s: LeafState, c: number, r: number): boolean;
+    starsForSeeds(got: number, total: number): number;
+  }
+  const sandbox: { LeafEngine?: LeafEngineApi } = {};
+  new Function('window', engineSrc)(sandbox);
+  const E = sandbox.LeafEngine as LeafEngineApi;
+
+  const ticks = (s: LeafState, n: number) => {
+    for (let i = 0; i < n; i++) E.tick(s);
+  };
+  const tileCount = (lv: LeafLevel, ch: string) => lv.tiles.reduce((n, row) => n + row.filter((c) => c === ch).length, 0);
+
+  it('is listed as a Play game that opens its own page', () => {
+    const game = GAMES.find((g) => g.id === 'leafleap');
+    expect(game?.embedSrc).toBe('/leaf-leap/index.html');
+    expect(game?.category).toBe('play');
+    expect(game?.title).toBe('Leaf Leap');
+  });
+
+  it('only loads its own rules file', () => {
+    const srcs = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
+    expect(srcs).toEqual(['/leaf-leap/engine.js']);
+  });
+
+  it('builds 10 stages that each have one start, one Bloom Gate and the same height', () => {
+    expect(E.LEVELS).toHaveLength(10);
+    for (let n = 1; n <= E.LEVEL_COUNT; n++) {
+      const lv = E.buildLevel(n);
+      expect(lv.tiles).toHaveLength(E.ROWS);
+      for (const row of lv.tiles) expect(row).toHaveLength(lv.w);
+      expect(lv.start, `stage ${n} start`).not.toBeNull();
+      expect(lv.goal, `stage ${n} goal`).not.toBeNull();
+      expect(lv.goal.x).toBeGreaterThan(lv.w - 15);
+      expect(lv.seeds.length).toBeGreaterThan(15);
+      expect(lv.checkpoints.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('goes from easy to hard: faster bugs, longer stages, and new dangers later on', () => {
+    for (let i = 1; i < E.LEVELS.length; i++) expect(E.LEVELS[i].enemySpeed).toBeGreaterThan(E.LEVELS[i - 1].enemySpeed);
+    const first = E.buildLevel(1), last = E.buildLevel(10);
+    expect(last.w).toBeGreaterThan(first.w * 1.4);
+    expect(first.movers).toHaveLength(0);
+    expect(tileCount(first, 'W') + tileCount(first, 'X') + tileCount(first, '^')).toBe(0);
+    expect(last.movers.some((m) => m.axis === 'y')).toBe(true);
+    expect(tileCount(last, 'W')).toBeGreaterThan(20);
+    expect(tileCount(last, 'X')).toBeGreaterThan(10);
+    expect(last.enemies.length).toBeGreaterThan(first.enemies.length);
+    expect(E.LEVELS.map((l) => l.theme)).toEqual(['meadow', 'meadow', 'meadow', 'cave', 'cave', 'cave', 'clouds', 'clouds', 'ember', 'ember']);
+  });
+
+  it('lets Pip reach the Bloom Gate on every stage without getting hurt', () => {
+    const actions: { dir: number; jump: boolean }[] = [];
+    for (const dir of [-1, 0, 1]) for (const jump of [false, true]) actions.push({ dir, jump });
+    const keyOf = (s: LeafState) => {
+      let ph = 0;
+      for (const m of s.lv.movers) {
+        if (Math.abs(m.x0 - s.p.x) < 10) {
+          ph = 1 + Math.floor((s.t % m.period) / 0.5);
+          break;
+        }
+      }
+      return [Math.round(s.p.x * 3), Math.round(s.p.y * 3), Math.round(s.p.vy / 4), s.p.ground ? 1 : 0, s.prevJump ? 1 : 0, ph].join(',');
+    };
+    for (let n = 1; n <= E.LEVEL_COUNT; n++) {
+      // best-first search that always tries the state furthest to the right next
+      const open: LeafState[] = [E.createState({ level: n, noEnemies: true })];
+      const seen = new Set([keyOf(open[0])]);
+      let won = false;
+      for (let expanded = 0; open.length && expanded < 20000 && !won; expanded++) {
+        let best = 0;
+        for (let i = 1; i < open.length; i++) if (open[i].p.x > open[best].p.x) best = i;
+        const s = open.splice(best, 1)[0];
+        for (const a of actions) {
+          const c = E.cloneState(s);
+          c.input = { left: a.dir < 0, right: a.dir > 0, jump: a.jump };
+          for (let i = 0; i < 18 && c.phase === 'play' && c.hearts === E.HEARTS; i++) E.tick(c);
+          if (c.hearts < E.HEARTS) continue;
+          if (c.phase === 'won') {
+            won = true;
+            break;
+          }
+          if (c.phase !== 'play') continue;
+          c.events = [];
+          const k = keyOf(c);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          open.push(c);
+        }
+      }
+      expect(won, `stage ${n} can be finished`).toBe(true);
+    }
+  });
+
+  it('pops a Grumblebug that Pip lands on, and costs a heart when Pip bumps into one', () => {
+    const s = E.createState({ level: 1 });
+    const bug = s.enemies[0];
+    s.p.x = bug.x + 0.1;
+    s.p.y = bug.y - s.p.h - 0.4;
+    s.p.vy = 6;
+    ticks(s, 30);
+    expect(bug.alive).toBe(false);
+    expect(s.stomps).toBe(1);
+    expect(s.hearts).toBe(E.HEARTS);
+
+    const s2 = E.createState({ level: 1 });
+    const bug2 = s2.enemies[0];
+    s2.p.x = bug2.x - 0.5;
+    s2.p.y = bug2.y + bug2.h - s2.p.h;
+    s2.input.right = true;
+    ticks(s2, 20);
+    expect(s2.hearts).toBe(E.HEARTS - 1);
+    expect(s2.p.hurtT).toBeGreaterThan(0);
+    expect(bug2.alive).toBe(true);
+  });
+
+  it('takes a heart for a fall into a pit and brings Pip back at the last checkpoint', () => {
+    const s = E.createState({ level: 1, noEnemies: true });
+    const cp = s.lv.checkpoints[0];
+    s.p.x = cp.x + 1;
+    s.p.y = cp.y - s.p.h;
+    ticks(s, 2);
+    expect(s.checkpoint).toBe(0);
+    s.p.y = E.ROWS + 2;
+    ticks(s, 2);
+    expect(s.hearts).toBe(E.HEARTS - 1);
+    expect(s.phase).toBe('respawn');
+    ticks(s, 140);
+    expect(s.phase).toBe('play');
+    expect(Math.abs(s.p.x + s.p.w / 2 - cp.x)).toBeLessThan(0.01);
+
+    s.hearts = 1;
+    s.p.y = E.ROWS + 2;
+    ticks(s, 2);
+    expect(s.phase).toBe('over');
+  });
+
+  it('gives stars for sun seeds: 3 for most of them, 1 for just reaching the gate', () => {
+    expect(E.starsForSeeds(28, 28)).toBe(3);
+    expect(E.starsForSeeds(23, 28)).toBe(3);
+    expect(E.starsForSeeds(14, 28)).toBe(2);
+    expect(E.starsForSeeds(0, 28)).toBe(1);
+    const s = E.createState({ level: 1, noEnemies: true });
+    s.p.x = s.lv.goal.x;
+    s.p.y = s.lv.goal.y + 1 - s.p.h;
+    ticks(s, 2);
+    expect(s.phase).toBe('won');
+    expect(s.stars).toBe(1);
+  });
+
+  it('jumps about 3 tiles high, and a spring sends Pip much higher', () => {
+    const jumpHeight = (E.PHYS.jumpV * E.PHYS.jumpV) / (2 * E.PHYS.gravity);
+    const springHeight = (E.PHYS.springV * E.PHYS.springV) / (2 * E.PHYS.gravity);
+    expect(jumpHeight).toBeGreaterThan(3.1);
+    expect(jumpHeight).toBeLessThan(3.9);
+    expect(springHeight).toBeGreaterThan(6.5);
+
+    const s = E.createState({ level: 3, noEnemies: true });
+    const sp = s.lv.springs[0];
+    s.p.x = sp.x + 0.15;
+    s.p.y = sp.y - 1.2;
+    s.p.vy = 2;
+    let top = s.p.y;
+    for (let i = 0; i < 120; i++) {
+      E.tick(s);
+      top = Math.min(top, s.p.y);
+    }
+    expect(sp.y - top).toBeGreaterThan(6);
+  });
+
+  it('lets a crumbly block give way after Pip stands on it, then brings it back', () => {
+    const n = E.LEVELS.findIndex((l) => l.chunks.includes('crumble')) + 1;
+    const s = E.createState({ level: n, noEnemies: true });
+    let cx = -1, cy = -1;
+    for (let r = 0; r < E.ROWS && cx < 0; r++) for (let c = 0; c < s.lv.w; c++) if (s.lv.tiles[r][c] === 'X') { cx = c; cy = r; break; }
+    s.p.x = cx + 0.15;
+    s.p.y = cy - s.p.h - 0.01;
+    ticks(s, 5);
+    expect(s.crumble[cx + ',' + cy]).toBeDefined();
+    ticks(s, 120);
+    expect(E.isSolid(s, cx, cy)).toBe(false);
+    s.p.x = 2;
+    s.p.y = 5;
+    ticks(s, 4 * 120);
+    expect(E.isSolid(s, cx, cy)).toBe(true);
+  });
+
+  it('runs the page script without errors in a pretend browser and saves stage progress', () => {
+    const noop = () => undefined;
+    const fakeCtx = new Proxy({ createLinearGradient: () => ({ addColorStop: noop }), measureText: () => ({ width: 40 }) } as Record<string, unknown>, {
+      get: (t, k) => (k in t ? t[k as string] : noop),
+      set: () => true,
+    });
+    const makeEl = () => ({
+      style: {} as Record<string, string>,
+      dataset: {} as Record<string, string>,
+      classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+      hidden: false,
+      textContent: '',
+      innerHTML: '',
+      disabled: false,
+      onclick: null as null | (() => void),
+      children: [] as unknown[],
+      width: 0,
+      height: 0,
+      addEventListener: noop,
+      appendChild(c: unknown) {
+        this.children.push(c);
+      },
+      focus: noop,
+      setPointerCapture: noop,
+      getContext: () => fakeCtx,
+    });
+    const els: Record<string, ReturnType<typeof makeEl>> = {};
+    for (const m of html.matchAll(/id="([^"]+)"/g)) els[m[1]] = makeEl();
+    const stored: Record<string, string> = {};
+    const raf: ((now: number) => void)[] = [];
+    const listeners: Record<string, ((e: unknown) => void)[]> = {};
+    const sb: Record<string, unknown> = {
+      console,
+      Math,
+      Date,
+      JSON,
+      Object,
+      Array,
+      Number,
+      String,
+      Set,
+      Map,
+      Error,
+      performance: { now: () => 0 },
+      setTimeout: () => 0,
+      clearTimeout: noop,
+      setInterval: () => 1,
+      clearInterval: noop,
+      requestAnimationFrame: (cb: (now: number) => void) => raf.push(cb),
+      localStorage: { getItem: (k: string) => stored[k] ?? null, setItem: (k: string, v: string) => { stored[k] = v; } },
+      matchMedia: () => ({ matches: false }),
+      innerWidth: 1280,
+      innerHeight: 640,
+      devicePixelRatio: 1,
+      addEventListener: (type: string, fn: (e: unknown) => void) => {
+        (listeners[type] = listeners[type] || []).push(fn);
+      },
+      document: {
+        getElementById: (id: string) => {
+          if (!els[id]) throw new Error(`Missing DOM element #${id}`);
+          return els[id];
+        },
+        createElement: () => makeEl(),
+        querySelectorAll: () => [],
+        addEventListener: noop,
+        hidden: false,
+        activeElement: null,
+      },
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(engineSrc, sb);
+    vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)![1], sb);
+    let now = 0;
+    const frames = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        now += 1000 / 60;
+        raf.shift()!(now);
+      }
+    };
+    const key = (code: string, down: boolean) =>
+      (listeners[down ? 'keydown' : 'keyup'] || []).forEach((fn) => fn({ code, preventDefault: noop, repeat: false }));
+    const game = sb.LeafLeap as { start(n: number): void; state(): LeafState; screen(): string };
+
+    frames(10);
+    expect(els.worlds.children).toHaveLength(4);
+    for (let n = 1; n <= 10; n++) {
+      game.start(n);
+      key('ArrowRight', true);
+      for (let i = 0; i < 240; i++) {
+        if (i % 40 === 0) key('Space', true);
+        if (i % 40 === 20) key('Space', false);
+        frames(1);
+      }
+      key('ArrowRight', false);
+      expect(game.state().p.x).toBeGreaterThan(game.state().lv.start.x);
+    }
+
+    game.start(1);
+    const s = game.state();
+    s.p.x = s.lv.goal.x;
+    s.p.y = s.lv.goal.y + 1 - s.p.h;
+    frames(180);
+    expect(game.screen()).toBe('result');
+    expect(els.resTitle.textContent).toBe('Stage 1 done!');
+    expect(JSON.parse(stored['leafLeap.v1']).unlocked).toBe(2);
+  });
+});

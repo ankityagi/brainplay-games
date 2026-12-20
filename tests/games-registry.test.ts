@@ -874,6 +874,8 @@ describe('Court Kings 3D basketball page', () => {
 describe('Leaf Leap platformer page', () => {
   const html = readFileSync(resolve(__dirname, '../public/leaf-leap/index.html'), 'utf8');
   const engineSrc = readFileSync(resolve(__dirname, '../public/leaf-leap/engine.js'), 'utf8');
+  const artSrc = readFileSync(resolve(__dirname, '../public/leaf-leap/art.js'), 'utf8');
+  const gameSrc = readFileSync(resolve(__dirname, '../public/leaf-leap/game.js'), 'utf8');
 
   interface LeafMover { axis: string; range: number; period: number; x0: number; y0: number }
   interface LeafLevel {
@@ -885,6 +887,8 @@ describe('Leaf Leap platformer page', () => {
     start: { x: number; y: number };
     goal: { x: number; y: number };
     seeds: { x: number; y: number }[];
+    gems: { x: number; y: number }[];
+    powers: { x: number; y: number }[];
     enemies: { kind: string }[];
     movers: LeafMover[];
     springs: { x: number; y: number }[];
@@ -898,11 +902,15 @@ describe('Leaf Leap platformer page', () => {
     seeds: number;
     stars: number;
     stomps: number;
+    score: number;
+    combo: number;
+    gems: number;
+    powerT: number;
     checkpoint: number;
     prevJump: boolean;
-    p: { x: number; y: number; w: number; h: number; vx: number; vy: number; ground: boolean; hurtT: number };
+    p: { x: number; y: number; w: number; h: number; vx: number; vy: number; ground: boolean; hurtT: number; gliding: boolean };
     input: { left: boolean; right: boolean; jump: boolean };
-    enemies: { kind: string; x: number; y: number; w: number; h: number; alive: boolean }[];
+    enemies: { kind: string; x: number; y: number; w: number; h: number; alive: boolean; hp: number; hitT: number }[];
     crumble: Record<string, { t: number; gone: boolean }>;
     events: { type: string }[];
   }
@@ -910,8 +918,9 @@ describe('Leaf Leap platformer page', () => {
     ROWS: number;
     LEVEL_COUNT: number;
     HEARTS: number;
-    PHYS: { jumpV: number; springV: number; gravity: number };
-    LEVELS: { id: number; name: string; theme: string; enemySpeed: number; chunks: string[] }[];
+    PHYS: { jumpV: number; springV: number; gravity: number; glideFall: number };
+    POWER_TIME: number;
+    LEVELS: { id: number; name: string; theme: string; enemySpeed: number; bossHp?: number; chunks: string[] }[];
     buildLevel(n: number): LeafLevel;
     createState(opts: { level?: number; noEnemies?: boolean; levelData?: LeafLevel }): LeafState;
     cloneState(s: LeafState): LeafState;
@@ -920,6 +929,7 @@ describe('Leaf Leap platformer page', () => {
     drainEvents(s: LeafState): { type: string }[];
     isSolid(s: LeafState, c: number, r: number): boolean;
     starsForSeeds(got: number, total: number): number;
+    bossAlive(s: LeafState): boolean;
   }
   const sandbox: { LeafEngine?: LeafEngineApi } = {};
   new Function('window', engineSrc)(sandbox);
@@ -937,9 +947,9 @@ describe('Leaf Leap platformer page', () => {
     expect(game?.title).toBe('Leaf Leap');
   });
 
-  it('only loads its own rules file', () => {
+  it('only loads its own files', () => {
     const srcs = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
-    expect(srcs).toEqual(['/leaf-leap/engine.js']);
+    expect(srcs).toEqual(['/leaf-leap/engine.js', '/leaf-leap/art.js', '/leaf-leap/game.js']);
   });
 
   it('builds 10 stages that each have one start, one Bloom Gate and the same height', () => {
@@ -953,6 +963,7 @@ describe('Leaf Leap platformer page', () => {
       expect(lv.goal.x).toBeGreaterThan(lv.w - 15);
       expect(lv.seeds.length).toBeGreaterThan(15);
       expect(lv.checkpoints.length).toBeGreaterThanOrEqual(1);
+      expect(lv.gems, `stage ${n} glow gems`).toHaveLength(3);
     }
   });
 
@@ -1105,9 +1116,91 @@ describe('Leaf Leap platformer page', () => {
     expect(E.isSolid(s, cx, cy)).toBe(true);
   });
 
+  it('lets Pip glide down slowly while jump is held', () => {
+    const s = E.createState({ level: 1, noEnemies: true });
+    s.p.y = 2;
+    s.p.vy = 0;
+    s.input.jump = true;
+    s.prevJump = true;
+    ticks(s, 60);
+    expect(s.p.gliding).toBe(true);
+    expect(s.p.vy).toBeLessThanOrEqual(E.PHYS.glideFall + 0.001);
+    s.input.jump = false;
+    ticks(s, 20);
+    expect(s.p.vy).toBeGreaterThan(E.PHYS.glideFall);
+  });
+
+  it('hides glow gems that add to the score, and a Sun Bloom pops bugs on touch', () => {
+    const s = E.createState({ level: 3 });
+    const gem = s.lv.gems[0];
+    s.p.x = gem.x - s.p.w / 2;
+    s.p.y = gem.y - s.p.h / 2;
+    s.p.vy = 0;
+    E.tick(s);
+    expect(s.gems).toBe(1);
+    expect(s.score).toBeGreaterThanOrEqual(500);
+
+    const pw = s.lv.powers[0];
+    s.p.x = pw.x - s.p.w / 2;
+    s.p.y = pw.y - s.p.h / 2;
+    E.tick(s);
+    expect(s.powerT).toBeGreaterThan(E.POWER_TIME - 0.1);
+    const bug = s.enemies.find((e) => e.kind === 'bug' && e.alive)!;
+    s.p.x = bug.x;
+    s.p.y = bug.y + bug.h - s.p.h;
+    s.p.vy = 0;
+    E.tick(s);
+    expect(bug.alive).toBe(false);
+    expect(s.hearts).toBe(E.HEARTS);
+  });
+
+  it('counts a stomp combo while Pip bounces from bug to bug', () => {
+    const s = E.createState({ level: 2 });
+    const bugs = s.enemies.filter((e) => e.kind === 'bug');
+    for (const b of bugs.slice(0, 2)) {
+      s.p.x = b.x + 0.1;
+      s.p.y = b.y - s.p.h - 0.05;
+      s.p.vy = 6;
+      s.p.ground = false;
+      for (let i = 0; i < 8 && b.alive; i++) E.tick(s);
+      expect(b.alive).toBe(false);
+    }
+    expect(s.combo).toBe(2);
+    expect(s.score).toBeGreaterThanOrEqual(100 + 200);
+  });
+
+  it('puts a Grumble King on stages 5 and 10 who keeps the Bloom Gate shut until Pip stomps him enough times', () => {
+    expect(E.LEVELS.filter((l) => l.bossHp).map((l) => l.id)).toEqual([5, 10]);
+    const s = E.createState({ level: 5 });
+    const king = s.enemies.find((e) => e.kind === 'boss')!;
+    expect(king.hp).toBe(3);
+    expect(E.bossAlive(s)).toBe(true);
+    // the gate stays shut while he is around
+    s.p.x = s.lv.goal.x;
+    s.p.y = s.lv.goal.y + 1 - s.p.h;
+    ticks(s, 2);
+    expect(s.phase).toBe('play');
+    for (let hit = 0; hit < 3; hit++) {
+      ticks(s, 130); // wait out his flash after the last bonk
+      s.p.x = king.x + king.w / 2 - s.p.w / 2;
+      s.p.y = king.y - s.p.h - 0.05;
+      s.p.vy = 6;
+      s.p.hurtT = 1;
+      for (let i = 0; i < 10 && king.hitT === 0; i++) E.tick(s);
+    }
+    expect(king.alive).toBe(false);
+    expect(E.bossAlive(s)).toBe(false);
+    s.p.x = s.lv.goal.x;
+    s.p.y = s.lv.goal.y + 1 - s.p.h;
+    s.p.vy = 0;
+    ticks(s, 2);
+    expect(s.phase).toBe('won');
+  });
+
   it('runs the page script without errors in a pretend browser and saves stage progress', () => {
     const noop = () => undefined;
-    const fakeCtx = new Proxy({ createLinearGradient: () => ({ addColorStop: noop }), measureText: () => ({ width: 40 }) } as Record<string, unknown>, {
+    const gradient = () => ({ addColorStop: noop });
+    const fakeCtx = new Proxy({ createLinearGradient: gradient, createRadialGradient: gradient, measureText: () => ({ width: 40 }) } as Record<string, unknown>, {
       get: (t, k) => (k in t ? t[k as string] : noop),
       set: () => true,
     });
@@ -1177,7 +1270,8 @@ describe('Leaf Leap platformer page', () => {
     sb.window = sb;
     vm.createContext(sb);
     vm.runInContext(engineSrc, sb);
-    vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)![1], sb);
+    vm.runInContext(artSrc, sb);
+    vm.runInContext(gameSrc, sb);
     let now = 0;
     const frames = (n: number) => {
       for (let i = 0; i < n; i++) {

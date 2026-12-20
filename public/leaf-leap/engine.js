@@ -28,6 +28,8 @@
     coyote: 0.1, // a jump still works just after running off an edge
     buffer: 0.12, // a jump pressed just before landing still happens
     cut: 0.45, // letting go of jump early makes a small hop
+    glideFall: 3.6, // holding jump while falling opens Pip's leaf and floats down slowly
+    powerRun: 9.5, // running speed while the Sun Bloom glows
   };
 
   const HERO = { w: 0.7, h: 0.9 };
@@ -39,6 +41,9 @@
   const CRUMBLE = { delay: 0.45, back: 3 };
   /** Share of sun seeds that earns 3 and 2 stars; finishing always earns 1. */
   const STAR_SEEDS = { three: 0.8, two: 0.5 };
+  const POWER_TIME = 8;
+  const BOSS = { w: 2.2, h: 1.9, hitTime: 1.0, hopV: 10 };
+  const SCORE = { seed: 10, berry: 50, gem: 500, power: 200, stomp: 100, bossHit: 300, bossDown: 2000, finish: 1000, heart: 300 };
 
   /*
    * Stage pieces. Rows are listed top to bottom and sit on the bottom of the stage
@@ -49,6 +54,8 @@
    *   P  Pip's start    G  Grumblebug      B  Puffwing
    *   M  sliding platform (4 tiles)        N  sliding platform (6 tiles)
    *   V  lift (4 tiles up)                 U  lift (6 tiles up)
+   *   D  glow gem (3 hidden in each stage)  I  Sun Bloom (a short glow: bugs pop on touch)
+   *   K  Grumble King (stomp him to open the Bloom Gate)
    */
   const CHUNKS = {
     start: [
@@ -281,6 +288,60 @@
       '##^^^^^^^^##',
       '############',
     ],
+    gemHigh: [
+      '....D...',
+      '........',
+      '........',
+      '...==...',
+      '........',
+      '.==.....',
+      '........',
+      '########',
+      '########',
+    ],
+    gemSpringHigh: [
+      '....D.....',
+      '..........',
+      '..........',
+      '..........',
+      '..........',
+      '..........',
+      '..........',
+      '..........',
+      '..S.......',
+      '##########',
+      '##########',
+    ],
+    gemGap: [
+      '.....D.....',
+      '...........',
+      '...........',
+      '...........',
+      '###.....###',
+      '###.....###',
+    ],
+    gemGapLava: [
+      '.....D.....',
+      '...........',
+      '...........',
+      '...........',
+      '###.....###',
+      '###WWWWW###',
+    ],
+    power: [
+      '......',
+      '...I..',
+      '######',
+      '######',
+    ],
+    arena: [
+      '........................',
+      '..=..................=..',
+      '..=..................=..',
+      '.==.......K........====.',
+      '########################',
+      '########################',
+    ],
     bugplats: [
       '....o.....o...',
       '....G.....G...',
@@ -296,52 +357,52 @@
     {
       id: 1, name: 'Sunny Start', theme: 'meadow', enemySpeed: 1.5,
       teach: 'Run and jump',
-      chunks: ['start', 'flatlong', 'gap2', 'flat', 'bug', 'steps', 'cp', 'flatlong', 'gap2', 'plats', 'bug', 'gap3', 'flat', 'goal'],
+      chunks: ['start', 'flatlong', 'gap2', 'gemHigh', 'flat', 'bug', 'steps', 'cp', 'flatlong', 'gemGap', 'gap2', 'plats', 'bug', 'gap3', 'gemHigh', 'flat', 'goal'],
     },
     {
       id: 2, name: 'Thorny Trail', theme: 'meadow', enemySpeed: 1.7,
       teach: 'Hop over thorns',
-      chunks: ['start', 'flat', 'thorns', 'gap3', 'steps', 'bug', 'cp', 'plats', 'thorns', 'gap3', 'bug2', 'heart', 'flat', 'gap3', 'goal'],
+      chunks: ['start', 'flat', 'thorns', 'gemHigh', 'gap3', 'steps', 'bug', 'cp', 'plats', 'thorns', 'gemGap', 'gap3', 'bug2', 'heart', 'flat', 'gemSpringHigh', 'gap3', 'goal'],
     },
     {
       id: 3, name: 'Bouncy Hills', theme: 'meadow', enemySpeed: 1.9,
-      teach: 'Springs and clouds',
-      chunks: ['start', 'flat', 'spring', 'gap3', 'clouds', 'bug', 'cp', 'thorns', 'tallwall', 'gap4', 'plats', 'bug2', 'zigzag', 'gap3', 'goal'],
+      teach: 'Springs, clouds and the Sun Bloom',
+      chunks: ['start', 'flat', 'spring', 'gemSpringHigh', 'gap3', 'clouds', 'bug', 'power', 'cp', 'thorns', 'tallwall', 'gemGap', 'gap4', 'plats', 'bug2', 'zigzag', 'gemHigh', 'gap3', 'goal'],
     },
     {
       id: 4, name: 'Crystal Cave', theme: 'cave', enemySpeed: 2.1,
       teach: 'Ride sliding platforms',
-      chunks: ['start', 'flat', 'tunnel', 'gap3', 'mover', 'cp', 'buzz', 'steps', 'bug2', 'tunnel', 'gap4', 'heart', 'mover', 'goal'],
+      chunks: ['start', 'flat', 'tunnel', 'gemHigh', 'gap3', 'mover', 'cp', 'buzz', 'steps', 'gemGap', 'bug2', 'tunnel', 'gap4', 'heart', 'gemSpringHigh', 'mover', 'goal'],
     },
     {
-      id: 5, name: 'Glow Tunnels', theme: 'cave', enemySpeed: 2.3,
-      teach: 'Ride the lifts up',
-      chunks: ['start', 'lift', 'thorns', 'mover', 'spikes2', 'cp', 'tunnel', 'buzz', 'lift', 'bugplats', 'gap4', 'flat', 'goal'],
+      id: 5, name: 'Glow Tunnels', theme: 'cave', enemySpeed: 2.3, bossHp: 3,
+      teach: 'Ride the lifts, then beat the Grumble King',
+      chunks: ['start', 'lift', 'thorns', 'gemGap', 'mover', 'spikes2', 'cp', 'tunnel', 'buzz', 'gemHigh', 'lift', 'bugplats', 'gap4', 'gemSpringHigh', 'heart', 'cp', 'arena', 'goal'],
     },
     {
       id: 6, name: 'Crumble Caverns', theme: 'cave', enemySpeed: 2.5,
       teach: 'Keep moving on crumbly blocks',
-      chunks: ['start', 'crumble', 'tunnel', 'spikes2', 'cp', 'crumble', 'mover', 'buzz', 'heart', 'bugplats', 'gap4', 'crumble', 'goal'],
+      chunks: ['start', 'crumble', 'gemGap', 'tunnel', 'spikes2', 'cp', 'crumble', 'mover', 'gemSpringHigh', 'buzz', 'power', 'heart', 'bugplats', 'gap4', 'gemHigh', 'crumble', 'goal'],
     },
     {
       id: 7, name: 'Cloud Tops', theme: 'clouds', enemySpeed: 2.6,
       teach: 'Big jumps in the sky',
-      chunks: ['start', 'clouds', 'mover', 'buzz2', 'zigzag', 'cp', 'spring', 'crumble', 'gap5', 'clouds', 'bug2', 'tallwall', 'mover', 'goal'],
+      chunks: ['start', 'clouds', 'mover', 'gemSpringHigh', 'buzz2', 'zigzag', 'cp', 'spring', 'crumble', 'gemGap', 'gap5', 'clouds', 'bug2', 'tallwall', 'gemHigh', 'mover', 'goal'],
     },
     {
       id: 8, name: 'Windy Heights', theme: 'clouds', enemySpeed: 2.8,
       teach: 'Everything so far, faster',
-      chunks: ['start', 'zigzag', 'gap5', 'buzz2', 'crumble', 'cp', 'tallwall', 'mover', 'bugplats', 'heart', 'clouds', 'gap5', 'buzz', 'spring', 'goal'],
+      chunks: ['start', 'zigzag', 'gemGap', 'gap5', 'buzz2', 'crumble', 'cp', 'power', 'tallwall', 'mover', 'gemHigh', 'bugplats', 'heart', 'clouds', 'gap5', 'gemSpringHigh', 'buzz', 'spring', 'goal'],
     },
     {
       id: 9, name: 'Ember Hills', theme: 'ember', enemySpeed: 3.0,
       teach: 'Hop over the lava',
-      chunks: ['start', 'lava', 'lavahops', 'bug2', 'cp', 'crumbleLava', 'moverN', 'heart', 'buzz2', 'liftU', 'lava', 'gap5', 'goal'],
+      chunks: ['start', 'lava', 'gemGapLava', 'lavahops', 'bug2', 'cp', 'crumbleLava', 'power', 'moverN', 'gemHigh', 'heart', 'buzz2', 'liftU', 'gemSpringHigh', 'lava', 'gap5', 'goal'],
     },
     {
-      id: 10, name: 'Starfall Summit', theme: 'ember', enemySpeed: 3.2,
-      teach: 'The final climb',
-      chunks: ['start', 'lava', 'bugplats', 'crumbleLava', 'liftU', 'cp', 'lavahops', 'moverN', 'buzz2', 'heart', 'tallwall', 'crumbleLava', 'cp', 'bugplats', 'lavahops', 'gap5', 'goal'],
+      id: 10, name: 'Starfall Summit', theme: 'ember', enemySpeed: 3.2, bossHp: 4,
+      teach: 'The final climb and the Grumble King',
+      chunks: ['start', 'lava', 'gemGapLava', 'bugplats', 'crumbleLava', 'liftU', 'cp', 'lavahops', 'moverN', 'gemSpringHigh', 'buzz2', 'heart', 'tallwall', 'crumbleLava', 'cp', 'power', 'bugplats', 'gemHigh', 'lavahops', 'gap5', 'cp', 'arena', 'goal'],
     },
   ];
 
@@ -379,7 +440,8 @@
       id: def.id, name: def.name, theme: def.theme, enemySpeed: def.enemySpeed,
       w, h: ROWS, tiles,
       start: null, goal: null,
-      seeds: [], berries: [], enemies: [], movers: [], springs: [], checkpoints: [],
+      bossHp: def.bossHp || 3,
+      seeds: [], berries: [], gems: [], powers: [], enemies: [], movers: [], springs: [], checkpoints: [],
     };
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < w; c++) {
@@ -389,6 +451,9 @@
         else if (ch === 'F') lv.goal = { x: c, y: r };
         else if (ch === 'o') lv.seeds.push({ x: c + 0.5, y: r + 0.5 });
         else if (ch === 'H') lv.berries.push({ x: c + 0.5, y: r + 0.5 });
+        else if (ch === 'D') lv.gems.push({ x: c + 0.5, y: r + 0.5 });
+        else if (ch === 'I') lv.powers.push({ x: c + 0.5, y: r + 0.5 });
+        else if (ch === 'K') lv.enemies.push({ kind: 'boss', x: c, y: r + 1 - BOSS.h, w: BOSS.w, h: BOSS.h });
         else if (ch === 'G') lv.enemies.push({ kind: 'bug', x: c + 0.05, y: r + 0.2, w: 0.9, h: 0.8 });
         else if (ch === 'B') lv.enemies.push({ kind: 'puff', x: c + 0.05, y: r + 0.1, w: 0.9, h: 0.8 });
         else if (MOVER_KINDS[ch]) lv.movers.push(Object.assign({ x0: c, y0: r }, MOVER_KINDS[ch]));
@@ -498,7 +563,7 @@
     const lv = opts.levelData || buildLevel(opts.level || 1);
     const p = {
       x: lv.start.x - HERO.w / 2, y: lv.start.y - HERO.h, w: HERO.w, h: HERO.h,
-      vx: 0, vy: 0, ground: false, onMover: -1, coyote: 0, buffer: 0, jumping: false, facing: 1, hurtT: 0,
+      vx: 0, vy: 0, ground: false, onMover: -1, coyote: 0, buffer: 0, jumping: false, facing: 1, hurtT: 0, gliding: false,
     };
     return {
       lv,
@@ -515,8 +580,15 @@
       seedsTaken: lv.seeds.map(() => false),
       seeds: 0,
       berriesTaken: lv.berries.map(() => false),
+      gemsTaken: lv.gems.map(() => false),
+      gems: 0,
+      powersTaken: lv.powers.map(() => false),
+      powerT: 0,
+      score: 0,
+      combo: 0,
       enemies: opts.noEnemies ? [] : lv.enemies.map((e, i) => ({
         kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h, vy: 0, dir: -1, alive: true, deadT: 0, baseY: e.y, ph: i * 1.7,
+        hp: e.kind === 'boss' ? lv.bossHp : 1, maxHp: e.kind === 'boss' ? lv.bossHp : 1, hitT: 0, hopT: 2,
       })),
       enemySpeed: opts.enemySpeed || lv.enemySpeed || 2,
       crumble: {},
@@ -578,6 +650,9 @@
     p.ground = false; p.onMover = -1; p.jumping = false; p.buffer = 0; p.coyote = 0;
     p.hurtT = HURT_TIME;
     s.phase = 'play';
+    s.combo = 0;
+    // a Grumble King who wasn't beaten gets his strength back after a fall
+    for (const e of s.enemies) if (e.kind === 'boss' && e.alive) e.hp = e.maxHp;
     ev(s, 'respawn', { x: at.x, y: at.y });
   }
 
@@ -600,10 +675,69 @@
     }
   }
 
+  function turnAtLedge(s, e) {
+    const fx = e.dir > 0 ? e.x + e.w + 0.05 : e.x - 0.05;
+    const row = Math.floor(e.y + e.h + 0.1);
+    const c = Math.floor(fx);
+    if (!isSolid(s, c, row) && tileAt(s, c, row) !== '-') e.dir = -e.dir;
+  }
+
+  function stompBounce(s, v) {
+    const p = s.p;
+    p.vy = s.input.jump ? -Math.max(v, PHYS.jumpV * 0.9) : -v;
+    p.jumping = !!s.input.jump;
+    p.ground = false;
+    p.onMover = -1;
+  }
+
+  function updateBoss(s, e) {
+    const p = s.p;
+    e.hitT = Math.max(0, e.hitT - DT);
+    e.hopT -= DT;
+    e.vy = Math.min(PHYS.maxFall, e.vy + PHYS.gravity * DT);
+    const speed = s.enemySpeed * 0.7 * (1 + 0.3 * (e.maxHp - e.hp));
+    if (moveX(s, e, e.dir * speed * DT)) e.dir = -e.dir;
+    const res = moveY(s, e, e.vy * DT, e.y + e.h, false);
+    if (res.landed) {
+      if (e.vy > 8) ev(s, 'bossLand', { x: e.x + e.w / 2, y: e.y + e.h });
+      e.vy = 0;
+      turnAtLedge(s, e);
+      if (e.hopT <= 0) {
+        e.vy = -BOSS.hopV;
+        e.hopT = 1.4 + ((e.hp * 7 + Math.floor(s.t)) % 3) * 0.4;
+        // hop toward Pip
+        e.dir = p.x + p.w / 2 < e.x + e.w / 2 ? -1 : 1;
+      }
+    }
+    if (s.phase !== 'play' || !overlap(p, e)) return;
+    if (p.vy > 0 && p.y + p.h - e.y < 0.8) {
+      if (e.hitT > 0) { stompBounce(s, 10); return; }
+      e.hp -= 1;
+      e.hitT = BOSS.hitTime;
+      s.combo += 1;
+      stompBounce(s, 14);
+      if (e.hp <= 0) {
+        e.alive = false;
+        e.deadT = 1.2;
+        s.score += SCORE.bossDown;
+        ev(s, 'bossDown', { x: e.x + e.w / 2, y: e.y + e.h / 2, points: SCORE.bossDown });
+      } else {
+        s.score += SCORE.bossHit;
+        ev(s, 'bossHit', { x: e.x + e.w / 2, y: e.y, hp: e.hp, points: SCORE.bossHit });
+      }
+    } else if (s.powerT > 0) {
+      p.vx = (p.x + p.w / 2 < e.x + e.w / 2 ? -1 : 1) * 8;
+      p.vy = -6;
+    } else if (p.hurtT <= 0) {
+      hurt(s, e.x + e.w / 2);
+    }
+  }
+
   function updateEnemies(s) {
     const p = s.p;
     for (const e of s.enemies) {
       if (!e.alive) { e.deadT = Math.max(0, e.deadT - DT); continue; }
+      if (e.kind === 'boss') { updateBoss(s, e); if (s.phase !== 'play' && s.phase !== 'respawn') return; continue; }
       if (e.kind === 'bug') {
         e.vy = Math.min(PHYS.maxFall, e.vy + PHYS.gravity * DT);
         if (moveX(s, e, e.dir * s.enemySpeed * DT)) e.dir = -e.dir;
@@ -611,31 +745,33 @@
         const res = moveY(s, e, e.vy * DT, prevBottom, false);
         if (res.landed) {
           e.vy = 0;
-          // turn around at a ledge instead of walking off it
-          const fx = e.dir > 0 ? e.x + e.w + 0.05 : e.x - 0.05;
-          const row = Math.floor(e.y + e.h + 0.1);
-          const c = Math.floor(fx);
-          if (!isSolid(s, c, row) && tileAt(s, c, row) !== '-') e.dir = -e.dir;
+          turnAtLedge(s, e); // turn around at a ledge instead of walking off it
         }
         if (e.y > ROWS + 1) { e.alive = false; continue; }
       } else {
         e.y = e.baseY + Math.sin(s.t * 2.4 + e.ph) * 1.2;
       }
       if (s.phase !== 'play' || !overlap(p, e)) continue;
-      if (p.vy > 0 && p.y + p.h - e.y < 0.55) {
+      const stomp = p.vy > 0 && p.y + p.h - e.y < 0.55;
+      if (stomp || s.powerT > 0) {
         e.alive = false;
         e.deadT = 0.5;
         s.stomps += 1;
-        p.vy = s.input.jump ? -PHYS.jumpV * 0.9 : -PHYS.stompBounce;
-        p.jumping = !!s.input.jump;
-        p.ground = false;
-        p.onMover = -1;
-        ev(s, 'stomp', { x: e.x + e.w / 2, y: e.y + e.h / 2, kind: e.kind });
+        s.combo = Math.min(8, s.combo + 1);
+        const points = SCORE.stomp * s.combo;
+        s.score += points;
+        if (stomp) stompBounce(s, PHYS.stompBounce);
+        ev(s, 'stomp', { x: e.x + e.w / 2, y: e.y + e.h / 2, kind: e.kind, combo: s.combo, points });
       } else if (p.hurtT <= 0) {
         hurt(s, e.x + e.w / 2);
         if (s.phase !== 'play') return;
       }
     }
+  }
+
+  function bossAlive(s) {
+    for (const e of s.enemies) if (e.kind === 'boss' && e.alive) return true;
+    return false;
   }
 
   /** One fixed physics step. */
@@ -655,7 +791,8 @@
     const dir = (s.input.right ? 1 : 0) - (s.input.left ? 1 : 0);
     if (dir) p.facing = dir;
     const accel = p.ground ? (dir ? P.accelGround : P.friction) : P.accelAir;
-    p.vx = approach(p.vx, dir * P.run, accel * DT);
+    p.vx = approach(p.vx, dir * (s.powerT > 0 ? P.powerRun : P.run), accel * DT);
+    if (s.powerT > 0) { s.powerT = Math.max(0, s.powerT - DT); if (s.powerT === 0) ev(s, 'powerEnd'); }
 
     const jump = !!s.input.jump;
     if (jump && !s.prevJump) p.buffer = P.buffer;
@@ -674,6 +811,11 @@
     if (p.jumping && !jump && p.vy < 0) { p.vy *= P.cut; p.jumping = false; }
     if (p.vy >= 0) p.jumping = false;
     p.vy = Math.min(P.maxFall, p.vy + P.gravity * DT);
+    // hold jump while falling to float down on Pip's leaf
+    const glide = jump && !p.ground && p.vy > 0;
+    if (glide) p.vy = Math.min(p.vy, P.glideFall);
+    if (glide && !p.gliding) ev(s, 'glide');
+    p.gliding = glide;
 
     // ride along with the platform Pip is standing on
     if (p.onMover >= 0) {
@@ -690,6 +832,8 @@
       p.vy = 0;
       p.ground = true;
       p.onMover = res.mover;
+      p.gliding = false;
+      s.combo = 0;
     } else {
       p.ground = false;
       p.onMover = -1;
@@ -719,7 +863,7 @@
         for (let c = l; c <= rgt; c++) {
           const ch = tileAt(s, c, r);
           if (ch === 'W' && overlap(p, { x: c, y: r + 0.35, w: 1, h: 0.65 })) { fall(s, 'splash'); return; }
-          if (ch === '^' && p.hurtT <= 0 && overlap(p, { x: c + 0.15, y: r + 0.45, w: 0.7, h: 0.55 })) {
+          if (ch === '^' && p.hurtT <= 0 && s.powerT <= 0 && overlap(p, { x: c + 0.15, y: r + 0.45, w: 0.7, h: 0.55 })) {
             hurt(s, c + 0.5);
             if (s.phase !== 'play') return;
           }
@@ -744,7 +888,28 @@
       if (Math.abs(sd.x - cx) < 0.65 && Math.abs(sd.y - cy) < 0.75) {
         s.seedsTaken[i] = true;
         s.seeds += 1;
+        s.score += SCORE.seed;
         ev(s, 'seed', { x: sd.x, y: sd.y, i });
+      }
+    }
+    for (let i = 0; i < lv.gems.length; i++) {
+      if (s.gemsTaken[i]) continue;
+      const gm = lv.gems[i];
+      if (Math.abs(gm.x - cx) < 0.7 && Math.abs(gm.y - cy) < 0.8) {
+        s.gemsTaken[i] = true;
+        s.gems += 1;
+        s.score += SCORE.gem;
+        ev(s, 'gem', { x: gm.x, y: gm.y, i, points: SCORE.gem });
+      }
+    }
+    for (let i = 0; i < lv.powers.length; i++) {
+      if (s.powersTaken[i]) continue;
+      const pw = lv.powers[i];
+      if (Math.abs(pw.x - cx) < 0.7 && Math.abs(pw.y - cy) < 0.8) {
+        s.powersTaken[i] = true;
+        s.powerT = POWER_TIME;
+        s.score += SCORE.power;
+        ev(s, 'power', { x: pw.x, y: pw.y });
       }
     }
     for (let i = 0; i < lv.berries.length; i++) {
@@ -753,6 +918,7 @@
       if (Math.abs(b.x - cx) < 0.65 && Math.abs(b.y - cy) < 0.75) {
         s.berriesTaken[i] = true;
         s.hearts = Math.min(HEARTS, s.hearts + 1);
+        s.score += SCORE.berry;
         ev(s, 'berry', { x: b.x, y: b.y });
       }
     }
@@ -765,9 +931,15 @@
 
     const g = lv.goal;
     if (overlap(p, { x: g.x + 0.1, y: g.y - 2, w: 0.8, h: 3 })) {
-      s.phase = 'won';
-      s.stars = starsForSeeds(s.seeds, lv.seeds.length);
-      ev(s, 'win', { stars: s.stars });
+      if (bossAlive(s)) {
+        if (!s.lockedT || s.t - s.lockedT > 2) { s.lockedT = s.t; ev(s, 'locked', { x: g.x + 0.5, y: g.y - 1 }); }
+      } else {
+        s.phase = 'won';
+        s.stars = starsForSeeds(s.seeds, lv.seeds.length);
+        s.bonus = SCORE.finish + Math.max(0, Math.round(240 - s.time)) * 5 + s.hearts * SCORE.heart;
+        s.score += s.bonus;
+        ev(s, 'win', { stars: s.stars });
+      }
     }
   }
 
@@ -785,7 +957,7 @@
 
   root.LeafEngine = {
     ROWS, LEVEL_COUNT, DT, PHYS, HERO, HEARTS, HURT_TIME, RESPAWN_TIME, MOVER_W, MOVER_H, CRUMBLE, STAR_SEEDS,
-    CHUNKS, LEVELS,
-    buildLevel, createState, cloneState, tick, step, drainEvents, moverPos, isSolid, tileAt, starsForSeeds,
+    POWER_TIME, BOSS, SCORE, CHUNKS, LEVELS,
+    buildLevel, createState, cloneState, tick, step, drainEvents, moverPos, isSolid, tileAt, starsForSeeds, bossAlive,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

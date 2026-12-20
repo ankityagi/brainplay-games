@@ -978,6 +978,9 @@ describe('Leaf Leap platformer page', () => {
     expect(tileCount(last, 'W')).toBeGreaterThan(20);
     expect(tileCount(last, 'X')).toBeGreaterThan(10);
     expect(last.enemies.length).toBeGreaterThan(first.enemies.length);
+    // stage 3 is where the real challenge starts: a longer stage with bugs on narrow islands
+    expect(E.buildLevel(3).w).toBeGreaterThan(E.buildLevel(2).w * 1.25);
+    for (let n = 3; n <= E.LEVEL_COUNT; n++) expect(E.LEVELS[n - 1].chunks).toContain('pitbugs');
     expect(E.LEVELS.map((l) => l.theme)).toEqual(['meadow', 'meadow', 'meadow', 'cave', 'cave', 'cave', 'clouds', 'clouds', 'ember', 'ember']);
   });
 
@@ -1226,14 +1229,14 @@ describe('Leaf Leap platformer page', () => {
     expect(E.LEVELS.filter((l) => l.bossHp).map((l) => l.id)).toEqual([5, 10]);
     const s = E.createState({ level: 5 });
     const king = s.enemies.find((e) => e.kind === 'boss')!;
-    expect(king.hp).toBe(3);
+    expect(king.hp).toBe(4);
     expect(E.bossAlive(s)).toBe(true);
     // the gate stays shut while he is around
     s.p.x = s.lv.goal.x;
     s.p.y = s.lv.goal.y + 1 - s.p.h;
     ticks(s, 2);
     expect(s.phase).toBe('play');
-    for (let hit = 0; hit < 3; hit++) {
+    for (let hit = 0; hit < 4; hit++) {
       ticks(s, 130); // wait out his flash after the last bonk
       s.p.x = king.x + king.w / 2 - s.p.w / 2;
       s.p.y = king.y - s.p.h - 0.05;

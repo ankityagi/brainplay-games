@@ -595,6 +595,8 @@
       checkpoint: -1,
       stomps: 0,
       falls: 0,
+      bites: 0,
+      lastLoss: '',
       stars: 0,
       events: [],
     };
@@ -636,6 +638,8 @@
     const p = s.p;
     s.hearts -= 1;
     s.falls += 1;
+    if (why === 'bite') s.bites += 1;
+    s.lastLoss = why;
     ev(s, 'fall', { why, x: p.x + p.w / 2, y: Math.min(ROWS - 0.5, p.y + p.h / 2) });
     if (s.hearts <= 0) { s.phase = 'over'; ev(s, 'over'); return; }
     s.phase = 'respawn';
@@ -651,8 +655,9 @@
     p.hurtT = HURT_TIME;
     s.phase = 'play';
     s.combo = 0;
-    // a Grumble King who wasn't beaten gets his strength back after a fall
-    for (const e of s.enemies) if (e.kind === 'boss' && e.alive) e.hp = e.maxHp;
+    // a Grumble King who wasn't beaten gets his strength back after a fall,
+    // but not after he bites Pip, so a boss fight can be finished over a few lives
+    if (s.lastLoss !== 'bite') for (const e of s.enemies) if (e.kind === 'boss' && e.alive) e.hp = e.maxHp;
     ev(s, 'respawn', { x: at.x, y: at.y });
   }
 
@@ -729,7 +734,7 @@
       p.vx = (p.x + p.w / 2 < e.x + e.w / 2 ? -1 : 1) * 8;
       p.vy = -6;
     } else if (p.hurtT <= 0) {
-      hurt(s, e.x + e.w / 2);
+      fall(s, 'bite'); // a bite from a bug ends the life, back to the checkpoint
     }
   }
 
@@ -763,8 +768,8 @@
         if (stomp) stompBounce(s, PHYS.stompBounce);
         ev(s, 'stomp', { x: e.x + e.w / 2, y: e.y + e.h / 2, kind: e.kind, combo: s.combo, points });
       } else if (p.hurtT <= 0) {
-        hurt(s, e.x + e.w / 2);
-        if (s.phase !== 'play') return;
+        fall(s, 'bite'); // a bite from a bug ends the life, back to the checkpoint
+        return;
       }
     }
   }

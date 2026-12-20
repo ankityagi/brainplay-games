@@ -902,6 +902,7 @@ describe('Leaf Leap platformer page', () => {
     seeds: number;
     stars: number;
     stomps: number;
+    bites: number;
     score: number;
     combo: number;
     gems: number;
@@ -1023,7 +1024,7 @@ describe('Leaf Leap platformer page', () => {
     }
   });
 
-  it('pops a Grumblebug that Pip lands on, and costs a heart when Pip bumps into one', () => {
+  it('pops a Grumblebug that Pip lands on, and ends the life when one bites Pip', () => {
     const s = E.createState({ level: 1 });
     const bug = s.enemies[0];
     s.p.x = bug.x + 0.1;
@@ -1041,8 +1042,60 @@ describe('Leaf Leap platformer page', () => {
     s2.input.right = true;
     ticks(s2, 20);
     expect(s2.hearts).toBe(E.HEARTS - 1);
-    expect(s2.p.hurtT).toBeGreaterThan(0);
+    expect(s2.bites).toBe(1);
+    expect(s2.phase).toBe('respawn');
     expect(bug2.alive).toBe(true);
+    // Pip comes back at the start of the stage, with a moment of safety
+    s2.input.right = false;
+    for (let i = 0; i < 400 && s2.phase !== 'play'; i++) E.tick(s2);
+    expect(s2.phase).toBe('play');
+    expect(Math.abs(s2.p.x + s2.p.w / 2 - s2.lv.start.x)).toBeLessThan(0.01);
+    expect(s2.p.hurtT).toBeGreaterThan(0);
+
+    // a bite on the last heart ends the game
+    const s3 = E.createState({ level: 1 });
+    const bug3 = s3.enemies[0];
+    s3.hearts = 1;
+    s3.p.x = bug3.x - 0.5;
+    s3.p.y = bug3.y + bug3.h - s3.p.h;
+    s3.input.right = true;
+    ticks(s3, 20);
+    expect(s3.phase).toBe('over');
+
+    // thorns still only cost a heart, without sending Pip back
+    let thorn: { n: number; c: number; r: number } | null = null;
+    for (let n = 1; n <= E.LEVEL_COUNT && !thorn; n++) {
+      const lv = E.buildLevel(n);
+      for (let r = 0; r < E.ROWS && !thorn; r++) for (let c = 0; c < lv.w; c++) if (lv.tiles[r][c] === '^') { thorn = { n, c, r }; break; }
+    }
+    expect(thorn).not.toBeNull();
+    if (thorn) {
+      const s4 = E.createState({ level: thorn.n, noEnemies: true });
+      s4.p.x = thorn.c + 0.5 - s4.p.w / 2;
+      s4.p.y = thorn.r + 1 - s4.p.h;
+      ticks(s4, 2);
+      expect(s4.hearts).toBe(E.HEARTS - 1);
+      expect(s4.phase).toBe('play');
+    }
+  });
+
+  it('ends the life when the Grumble King bites Pip, and he keeps the bonks he already took', () => {
+    const s = E.createState({ level: 5 });
+    const king = s.enemies.find((e) => e.kind === 'boss')!;
+    king.hp = 1;
+    s.p.x = king.x - s.p.w - 0.05;
+    s.p.y = king.y + king.h - s.p.h;
+    s.p.vy = 0;
+    s.p.hurtT = 0;
+    s.input.right = true;
+    for (let i = 0; i < 60 && s.phase === 'play'; i++) E.tick(s);
+    expect(s.phase).toBe('respawn');
+    expect(s.bites).toBe(1);
+    expect(s.hearts).toBe(E.HEARTS - 1);
+    s.input.right = false;
+    ticks(s, 140);
+    expect(s.phase).toBe('play');
+    expect(king.hp).toBe(1);
   });
 
   it('takes a heart for a fall into a pit and brings Pip back at the last checkpoint', () => {

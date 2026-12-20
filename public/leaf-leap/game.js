@@ -248,6 +248,7 @@ function handleEvents() {
       burst(e.x, e.y, 8, ['#ffffff', '#ff8a98'], 3, 0.07, 0.4, 1);
     }
     else if (e.type === 'hurt') { Sound.hurt(); S.shake = 0.3; S.hitstop = 0.08; burst(e.x, e.y, 12, ['#ff5a6e', '#ffffff'], 4, 0.09, 0.5); }
+    else if (e.type === 'fall' && e.why === 'bite') { Sound.hurt(); S.shake = 0.35; S.hitstop = 0.1; burst(e.x, e.y, 20, ['#ff5a6e', '#ffffff', '#45d9a5'], 5, 0.1, 0.7, 1, 'leaf'); }
     else if (e.type === 'fall') { Sound.fall(); S.shake = 0.2; burst(e.x, e.y, 16, e.why === 'splash' ? [th.liquidTop, '#ffffff', th.liquid[0]] : ['#45d9a5', '#ffffff'], 5, 0.1, 0.7, 2); }
     else if (e.type === 'respawn') { burst(e.x, e.y - 0.5, 16, ['#5ccf4a', '#ffffff', '#ffd23f'], 3, 0.08, 0.6, 0, 'leaf'); }
     else if (e.type === 'checkpoint') { Sound.checkpoint(); burst(e.x, e.y - 1.6, 18, ['#ff8fc7', '#ffffff', '#ffd23f'], 3.5, 0.08, 0.8, 0, 'spark'); popup(e.x, e.y - 2.4, 'Checkpoint!', '#ffffff'); }

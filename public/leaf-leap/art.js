@@ -204,11 +204,12 @@ function drawDeco(s, back) {
       ctx.fillStyle = th.topDark;
       for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(x + i * T * 0.1 - T * 0.04, y); ctx.quadraticCurveTo(x + i * T * 0.14 + sw, y - T * 0.2, x + i * T * 0.16 + sw, y - T * 0.3); ctx.lineTo(x + i * T * 0.1 + T * 0.04, y); ctx.fill(); }
     } else if (d.k === 'flower') {
-      const col = ['#ff7fb0', '#ffe34d', '#8fc6ff', '#ffffff'][d.v % 4];
+      // small and soft, and never sun-seed yellow, so they don't look like something to collect
+      const col = ['rgba(255,170,205,0.7)', 'rgba(190,215,255,0.7)', 'rgba(255,255,255,0.7)'][d.v % 3];
       ctx.strokeStyle = th.topDark; ctx.lineWidth = Math.max(1.5, T * 0.04);
       ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + sw, y - T * 0.2, x + sw, y - T * 0.36); ctx.stroke();
-      for (let i = 0; i < 5; i++) { const a = i * 1.257 + S.t * 0.2; dot(ctx, x + sw + Math.cos(a) * T * 0.08, y - T * 0.38 + Math.sin(a) * T * 0.08, T * 0.065, col); }
-      dot(ctx, x + sw, y - T * 0.38, T * 0.05, '#ffb02e');
+      for (let i = 0; i < 5; i++) { const a = i * 1.257; dot(ctx, x + sw + Math.cos(a) * T * 0.06, y - T * 0.3 + Math.sin(a) * T * 0.06, T * 0.045, col); }
+      dot(ctx, x + sw, y - T * 0.3, T * 0.035, 'rgba(255,255,255,0.8)');
     } else if (d.k === 'rock') {
       oval(ctx, x, y - T * 0.08, T * 0.2, T * 0.12, 0, th.dirtDark);
       oval(ctx, x - T * 0.05, y - T * 0.12, T * 0.1, T * 0.05, 0, 'rgba(255,255,255,0.2)');
@@ -218,7 +219,6 @@ function drawDeco(s, back) {
       dot(ctx, x + r * 0.7, y - r * 0.5, r * 0.75, th.midDark);
       dot(ctx, x, y - r * 0.8, r, th.near);
       dot(ctx, x - r * 0.3, y - r * 1.1, r * 0.35, 'rgba(255,255,255,0.18)');
-      if (d.v % 2) for (let i = 0; i < 3; i++) dot(ctx, x + (i - 1) * r * 0.5, y - r * (0.6 + (i % 2) * 0.4), T * 0.05, '#ff5a6e');
     } else if (d.k === 'crystal') {
       const glow = 0.5 + 0.3 * Math.sin(S.t * 2 + d.x);
       dot(ctx, x, y - T * 0.2, T * 0.35, 'rgba(120,240,255,' + (0.12 * glow).toFixed(3) + ')');
@@ -233,8 +233,9 @@ function drawDeco(s, back) {
       dot(ctx, x + sw, y - T * 0.45, T * 0.2, 'rgba(160,255,200,' + (0.18 * g).toFixed(3) + ')');
       dot(ctx, x + sw, y - T * 0.45, T * 0.07, '#b8ffd8');
     } else if (d.k === 'sparkflower') {
-      star(ctx, x, y - T * 0.2, T * 0.14, ['#ff9ccb', '#ffd76e', '#a7c4ff'][d.v % 3]);
-      dot(ctx, x, y - T * 0.2, T * 0.04, '#ffffff');
+      ctx.globalAlpha = 0.55;
+      star(ctx, x, y - T * 0.16, T * 0.11, ['#ff9ccb', '#c9b8ff', '#a7c4ff'][d.v % 3]);
+      ctx.globalAlpha = 1;
     } else if (d.k === 'puffball') {
       dot(ctx, x, y - T * 0.15, T * 0.16, '#ffffff');
       dot(ctx, x + T * 0.14, y - T * 0.1, T * 0.11, '#f3f0ff');
@@ -295,7 +296,7 @@ function drawBackground(theme) {
     const sx = W * 0.8, sy = oy + T * 2.4;
     if (!reduceMotion) {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(S.t * 0.05);
-      ctx.fillStyle = 'rgba(255,250,200,0.16)';
+      ctx.fillStyle = 'rgba(255,250,200,0.08)';
       for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(T * 7, -T * 0.6); ctx.lineTo(T * 7, T * 0.6); ctx.fill(); }
       ctx.restore();
     }
@@ -485,7 +486,7 @@ function drawTiles(s) {
           ctx.stroke();
           const bt = (S.t * 0.8 + (hash(c, 9) % 100) / 100) % 1;
           dot(ctx, x + T * (0.2 + (hash(c, 4) % 60) / 100), top + T * 0.55 - bt * T * 0.5, T * 0.05 * (1 - bt), th.liquidTop);
-          if (lv.theme === 'ember' && hash(c, Math.floor(S.t * 1.5)) % 7 === 0) dot(ctx, x + T * 0.5, top - T * ((S.t * 1.5) % 1) * 0.8, T * 0.07, '#ffe066');
+          if (lv.theme === 'ember' && hash(c, Math.floor(S.t * 1.5)) % 7 === 0) dot(ctx, x + T * 0.5, top - T * ((S.t * 1.5) % 1) * 0.8, T * 0.07, '#ff9a3c');
         }
       }
     }
@@ -551,11 +552,20 @@ function drawSprings(s) {
   });
 }
 
+function itemRing(c, x, y, r, t, glow) {
+  const pulse = 1 + 0.08 * Math.sin(t * 4 + x * 0.05);
+  c.fillStyle = rad(c, x, y, r * 0.4, r * 1.7 * pulse, ['rgba(16,24,44,0.42)', 'rgba(16,24,44,0.28)', 'rgba(16,24,44,0)']);
+  c.beginPath(); c.arc(x, y, r * 1.7 * pulse, 0, Math.PI * 2); c.fill();
+  c.fillStyle = rad(c, x, y, r * 0.8, r * 2.3 * pulse, [glow, 'rgba(255,255,255,0)']);
+  c.beginPath(); c.arc(x, y, r * 2.3 * pulse, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = Math.max(1.5, r * 0.13);
+  c.beginPath(); c.arc(x, y, r * 1.35 * pulse, 0, Math.PI * 2); c.stroke();
+}
+
 function drawSeed(c, x, y, r, t, still) {
   const bob = still ? 0 : Math.sin(t * 3 + x) * r * 0.25;
-  const sx = still ? 1 : 0.35 + 0.65 * Math.abs(Math.cos(t * 2.2 + x * 0.3));
-  c.fillStyle = rad(c, x, y + bob, 0, r * 1.8, ['rgba(255,226,90,0.45)', 'rgba(255,226,90,0)']);
-  c.fillRect(x - r * 1.8, y + bob - r * 1.8, r * 3.6, r * 3.6);
+  const sx = still ? 1 : 0.72 + 0.28 * Math.abs(Math.cos(t * 2.2 + x * 0.3));
+  if (!still) itemRing(c, x, y + bob, r, t, 'rgba(255,226,90,0.55)');
   c.save();
   c.translate(x, y + bob);
   c.scale(sx, 1);
@@ -565,14 +575,14 @@ function drawSeed(c, x, y, r, t, still) {
   c.quadraticCurveTo(r * 0.95, 0, 0, r * 0.95);
   c.quadraticCurveTo(-r * 0.95, 0, 0, -r);
   c.fill();
-  c.strokeStyle = 'rgba(150,90,0,0.6)'; c.lineWidth = Math.max(1, r * 0.12); c.stroke();
+  c.strokeStyle = '#7a4200'; c.lineWidth = Math.max(1.5, r * 0.16); c.stroke();
   oval(c, -r * 0.2, -r * 0.18, r * 0.16, r * 0.28, -0.3, 'rgba(255,255,255,0.75)');
   oval(c, r * 0.32, -r * 0.95, r * 0.34, r * 0.15, -0.6, '#5ccf4a');
   c.restore();
 }
 
 function drawGem(c, x, y, r, t, still) {
-  const bob = still ? 0 : Math.sin(t * 2 + x) * r * 0.2, sx = still ? 1 : 0.45 + 0.55 * Math.abs(Math.cos(t * 1.6 + x));
+  const bob = still ? 0 : Math.sin(t * 2 + x) * r * 0.2, sx = still ? 1 : 0.7 + 0.3 * Math.abs(Math.cos(t * 1.6 + x));
   c.save();
   if (!still) {
     c.globalAlpha = 0.25 + 0.1 * Math.sin(t * 3);
@@ -580,13 +590,12 @@ function drawGem(c, x, y, r, t, still) {
     c.fillRect(x - r * 0.45, y - r * 8, r * 0.9, r * 8);
     c.globalAlpha = 1;
   }
-  c.fillStyle = rad(c, x, y + bob, 0, r * 2.4, ['rgba(130,240,255,0.55)', 'rgba(130,240,255,0)']);
-  c.fillRect(x - r * 2.4, y + bob - r * 2.4, r * 4.8, r * 4.8);
+  if (!still) itemRing(c, x, y + bob, r, t, 'rgba(130,240,255,0.65)');
   c.translate(x, y + bob);
   c.scale(sx, 1);
   c.fillStyle = lin(c, -r, -r, r, r, ['#e9ffff', '#6ff0ff', '#2a7bff', '#7a4dff']);
   c.beginPath(); GEM_PTS.forEach(([px, py]) => c.lineTo(px * r, py * r)); c.closePath(); c.fill();
-  c.strokeStyle = 'rgba(20,40,120,0.7)'; c.lineWidth = Math.max(1, r * 0.1); c.stroke();
+  c.strokeStyle = '#142a78'; c.lineWidth = Math.max(1.5, r * 0.14); c.stroke();
   c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = Math.max(1, r * 0.06);
   c.beginPath(); c.moveTo(-0.75 * r, -0.35 * r); c.lineTo(0.75 * r, -0.35 * r); c.moveTo(0, -r); c.lineTo(-0.3 * r, -0.35 * r); c.lineTo(0, r); c.lineTo(0.3 * r, -0.35 * r); c.lineTo(0, -r); c.stroke();
   c.restore();
@@ -595,21 +604,21 @@ function drawGem(c, x, y, r, t, still) {
 
 function drawBerry(x, y, r, t) {
   const bob = Math.sin(t * 2.5 + x) * r * 0.2;
-  ctx.fillStyle = rad(ctx, x, y + bob, 0, r * 1.8, ['rgba(255,90,110,0.35)', 'rgba(255,90,110,0)']);
-  ctx.fillRect(x - r * 1.8, y + bob - r * 1.8, r * 3.6, r * 3.6);
+  itemRing(ctx, x, y + bob, r, t, 'rgba(255,110,130,0.55)');
   ctx.fillStyle = lin(ctx, 0, y + bob - r, 0, y + bob + r, ['#ff8a9c', '#e02b4b']);
   ctx.beginPath();
   ctx.moveTo(x, y + bob + r * 0.9);
   ctx.bezierCurveTo(x - r * 1.3, y + bob - r * 0.1, x - r * 0.6, y + bob - r * 1.1, x, y + bob - r * 0.4);
   ctx.bezierCurveTo(x + r * 0.6, y + bob - r * 1.1, x + r * 1.3, y + bob - r * 0.1, x, y + bob + r * 0.9);
   ctx.fill();
-  ctx.strokeStyle = '#8a1028'; ctx.lineWidth = Math.max(1, r * 0.1); ctx.stroke();
+  ctx.strokeStyle = '#6a0a1e'; ctx.lineWidth = Math.max(1.5, r * 0.14); ctx.stroke();
   dot(ctx, x - r * 0.35, y + bob - r * 0.3, r * 0.18, 'rgba(255,255,255,0.7)');
   oval(ctx, x + r * 0.2, y + bob - r * 0.85, r * 0.35, r * 0.14, -0.5, '#3fa63a');
 }
 
 function drawPower(x, y, r, t) {
   const pulse = 1 + 0.1 * Math.sin(t * 6), by = y + Math.sin(t * 2.5) * r * 0.15;
+  itemRing(ctx, x, by, r * 1.1, t, 'rgba(255,230,90,0.6)');
   ctx.save();
   ctx.translate(x, by);
   ctx.fillStyle = rad(ctx, 0, 0, 0, r * 2.6, ['rgba(255,230,90,0.6)', 'rgba(255,230,90,0)']);
@@ -617,16 +626,18 @@ function drawPower(x, y, r, t) {
   ctx.rotate(t * 1.5);
   for (let i = 0; i < 8; i++) {
     ctx.rotate(Math.PI / 4);
+    oval(ctx, r * 0.75 * pulse, 0, r * 0.56, r * 0.28, 0, '#8a4a00');
     oval(ctx, r * 0.75 * pulse, 0, r * 0.5, r * 0.22, 0, i % 2 ? '#ffb02e' : '#ffe34d');
   }
   ctx.restore();
+  dot(ctx, x, by, r * 0.54, '#8a3a00');
   dot(ctx, x, by, r * 0.48, '#ff7a1f');
   dot(ctx, x - r * 0.12, by - r * 0.12, r * 0.18, '#ffd27a');
 }
 
 function drawPickups(s) {
   const T = L.T, lv = s.lv, minX = S.cam - 2, maxX = S.cam + L.W / T + 2;
-  lv.seeds.forEach((sd, i) => { if (!s.seedsTaken[i] && sd.x > minX && sd.x < maxX) drawSeed(ctx, sd.x * T, sd.y * T, T * 0.27, S.t); });
+  lv.seeds.forEach((sd, i) => { if (!s.seedsTaken[i] && sd.x > minX && sd.x < maxX) drawSeed(ctx, sd.x * T, sd.y * T, T * 0.31, S.t); });
   lv.gems.forEach((g, i) => { if (!s.gemsTaken[i] && g.x > minX && g.x < maxX) drawGem(ctx, g.x * T, g.y * T, T * 0.34, S.t); });
   lv.berries.forEach((b, i) => { if (!s.berriesTaken[i] && b.x > minX && b.x < maxX) drawBerry(b.x * T, b.y * T, T * 0.3, S.t); });
   lv.powers.forEach((p, i) => { if (!s.powersTaken[i] && p.x > minX && p.x < maxX) drawPower(p.x * T, p.y * T, T * 0.36, S.t); });
@@ -1042,9 +1053,13 @@ function drawVignette() {
   ctx.fillRect(0, 0, W, H);
 }
 
+// a soft wash over the far scenery so the play layer and the things to collect stand out
+const BG_WASH = { meadow: 'rgba(206,228,238,0.5)', cave: 'rgba(20,14,42,0.45)', clouds: 'rgba(238,234,248,0.55)', ember: 'rgba(26,12,16,0.45)' };
+
 function drawWorld(s, dt) {
   const { T, oy, H } = L;
   drawBackground(s.lv.theme);
+  if (BG_WASH[s.lv.theme]) { ctx.fillStyle = BG_WASH[s.lv.theme]; ctx.fillRect(0, 0, L.W, H); }
   ctx.save();
   let shx = 0, shy = 0;
   if (S.shake > 0 && !reduceMotion) { shx = (Math.random() - 0.5) * T * 0.3 * S.shake * 3; shy = (Math.random() - 0.5) * T * 0.3 * S.shake * 3; }

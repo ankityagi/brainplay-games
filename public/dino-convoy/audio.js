@@ -1,0 +1,279 @@
+(function (root) {
+  'use strict';
+
+  function createAudio() {
+    var ctx = null;
+    var muted = false;
+    var engineOsc1 = null;
+    var engineOsc2 = null;
+    var engineGain = null;
+    var noiseBuf = null;
+
+    function ensureCtx() {
+      if (muted) return null;
+      if (!ctx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+        // Pre-bake 1s white noise buffer for gunfire, blasts, and suspension thuds
+        var sr = ctx.sampleRate;
+        noiseBuf = ctx.createBuffer(1, sr, sr);
+        var data = noiseBuf.getChannelData(0);
+        for (var i = 0; i < sr; i++) data[i] = Math.random() * 2 - 1;
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+
+    function startEngine() {
+      var c = ensureCtx();
+      if (!c || engineOsc1) return;
+      engineGain = c.createGain();
+      engineGain.gain.value = 0.055;
+      var filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 180;
+
+      engineOsc1 = c.createOscillator();
+      engineOsc1.type = 'sawtooth';
+      engineOsc1.frequency.value = 46;
+
+      engineOsc2 = c.createOscillator();
+      engineOsc2.type = 'triangle';
+      engineOsc2.frequency.value = 92;
+
+      engineOsc1.connect(filter);
+      engineOsc2.connect(filter);
+      filter.connect(engineGain);
+      engineGain.connect(c.destination);
+
+      engineOsc1.start();
+      engineOsc2.start();
+    }
+
+    function stopEngine() {
+      if (engineOsc1) {
+        try {
+          engineOsc1.stop();
+          engineOsc2.stop();
+        } catch (e) { /* ignore */ }
+        engineOsc1 = null;
+        engineOsc2 = null;
+        engineGain = null;
+      }
+    }
+
+    function updateEngine(speed, braking) {
+      if (!engineOsc1 || !ctx) return;
+      var baseFreq = 38 + speed * 1.45 - (braking ? 8 : 0);
+      engineOsc1.frequency.setTargetAtTime(baseFreq, ctx.currentTime, 0.08);
+      engineOsc2.frequency.setTargetAtTime(baseFreq * 1.98, ctx.currentTime, 0.08);
+      if (engineGain) {
+        engineGain.gain.setTargetAtTime(muted ? 0 : 0.055, ctx.currentTime, 0.08);
+      }
+    }
+
+    function playShot() {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+
+      // Punchy rifle crack (filtered noise + low kick)
+      var src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      var bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1400, now);
+      bp.frequency.exponentialRampToValueAtTime(320, now + 0.09);
+      bp.Q.value = 1.2;
+
+      var g = c.createGain();
+      g.gain.setValueAtTime(0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(c.destination);
+      src.start(now);
+      src.stop(now + 0.12);
+
+      var kick = c.createOscillator();
+      var kg = c.createGain();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(190, now);
+      kick.frequency.exponentialRampToValueAtTime(48, now + 0.07);
+      kg.gain.setValueAtTime(0.22, now);
+      kg.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      kick.connect(kg);
+      kg.connect(c.destination);
+      kick.start(now);
+      kick.stop(now + 0.085);
+    }
+
+    function playReload(done) {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(done ? 680 : 420, now);
+      osc.frequency.exponentialRampToValueAtTime(done ? 980 : 280, now + 0.06);
+      g.gain.setValueAtTime(0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.075);
+    }
+
+    function playGrenadeThrow() {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(120, now + 0.16);
+      g.gain.setValueAtTime(0.11, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    }
+
+    function playExplosion() {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+
+      var src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      var lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(620, now);
+      lp.frequency.exponentialRampToValueAtTime(75, now + 0.65);
+
+      var g = c.createGain();
+      g.gain.setValueAtTime(0.42, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+      src.connect(lp);
+      lp.connect(g);
+      g.connect(c.destination);
+      src.start(now);
+      src.stop(now + 0.75);
+
+      var boom = c.createOscillator();
+      var bg = c.createGain();
+      boom.type = 'sine';
+      boom.frequency.setValueAtTime(110, now);
+      boom.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+      bg.gain.setValueAtTime(0.4, now);
+      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      boom.connect(bg);
+      bg.connect(c.destination);
+      boom.start(now);
+      boom.stop(now + 0.5);
+    }
+
+    function playSuspensionThud(strength) {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(92, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.12);
+      g.gain.setValueAtTime(0.12 * (strength || 0.5), now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    }
+
+    function playTruckHit() {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(135, now);
+      osc.frequency.exponentialRampToValueAtTime(40, now + 0.22);
+      g.gain.setValueAtTime(0.26, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    }
+
+    function playRoar(isBoss) {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      var dur = isBoss ? 0.85 : 0.35;
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(isBoss ? 125 : 220, now);
+      osc.frequency.exponentialRampToValueAtTime(isBoss ? 52 : 95, now + dur);
+
+      var lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = isBoss ? 360 : 580;
+
+      g.gain.setValueAtTime(isBoss ? 0.24 : 0.10, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    function playHitMarker(crit) {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(crit ? 1320 : 880, now);
+      g.gain.setValueAtTime(0.07, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.05);
+    }
+
+    return {
+      startEngine: startEngine,
+      stopEngine: stopEngine,
+      updateEngine: updateEngine,
+      playShot: playShot,
+      playReload: playReload,
+      playGrenadeThrow: playGrenadeThrow,
+      playExplosion: playExplosion,
+      playSuspensionThud: playSuspensionThud,
+      playTruckHit: playTruckHit,
+      playRoar: playRoar,
+      playHitMarker: playHitMarker,
+      toggleMute: function () {
+        muted = !muted;
+        if (muted && engineGain && ctx) {
+          engineGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+        }
+        return muted;
+      },
+      isMuted: function () { return muted; },
+    };
+  }
+
+  root.DinoConvoyAudio = { createAudio: createAudio };
+})(typeof window !== 'undefined' ? window : globalThis);

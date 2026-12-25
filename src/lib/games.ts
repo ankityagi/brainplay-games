@@ -159,6 +159,16 @@ export const GAMES: GameMeta[] = [
     embedSrc: '/leaf-leap/index.html',
     levelsLabel: '10 stages',
   },
+  {
+    id: 'dinoconvoy',
+    title: 'Dino Convoy',
+    tagline: 'Ride the pickup bed, shoot & toss grenades at chasing dinos',
+    emoji: '🛻',
+    category: 'play',
+    accent: 'from-amber-500 to-orange-700',
+    embedSrc: '/dino-convoy/index.html',
+    levelsLabel: '6 levels + endless',
+  },
 ];
 
 export function getGameMeta(id: string): GameMeta | undefined {

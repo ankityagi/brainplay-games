@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dino Convoy — 3D Tailgate Survival</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛻</text></svg>" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #101417; color: #f4f6f8;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    #canvas-wrap {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Custom Crosshair */
+    #crosshair {
+      position: fixed; pointer-events: none; z-index: 30;
+      width: 44px; height: 44px; margin-left: -22px; margin-top: -22px;
+      display: none;
+    }
+    #crosshair .ring {
+      position: absolute; inset: 6px; border: 2px solid rgba(255, 244, 214, 0.85);
+      border-radius: 50%; box-shadow: 0 0 6px rgba(0,0,0,0.65);
+      transition: transform 0.08s ease-out, border-color 0.08s;
+    }
+    #crosshair .dot {
+      position: absolute; left: 50%; top: 50%; width: 4px; height: 4px;
+      margin: -2px 0 0 -2px; border-radius: 50%; background: #ffcf5c;
+    }
+    #crosshair .tick {
+      position: absolute; background: rgba(255, 244, 214, 0.9);
+      box-shadow: 0 0 3px rgba(0,0,0,0.8);
+    }
+    #crosshair .t-top { left: 21px; top: 0; width: 2px; height: 8px; }
+    #crosshair .t-bot { left: 21px; bottom: 0; width: 2px; height: 8px; }
+    #crosshair .t-left { top: 21px; left: 0; width: 8px; height: 2px; }
+    #crosshair .t-right { top: 21px; right: 0; width: 8px; height: 2px; }
+    #crosshair.hit .ring { border-color: #ffffff; transform: scale(1.25); }
+    #crosshair.crit .ring { border-color: #ffb822; transform: scale(1.38); }
+    #crosshair.reloading .ring { border-style: dashed; border-color: #f87171; animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Damage Vignette */
+    #damage-vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 15;
+      background: radial-gradient(circle, transparent 52%, rgba(220, 38, 38, 0.72) 100%);
+      opacity: 0; transition: opacity 0.1s;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 20;
+      display: none; padding: 14px 18px;
+    }
+    .hud-top {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    }
+    .hud-card {
+      background: rgba(15, 20, 26, 0.74);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px; padding: 10px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .hud-label {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+      color: #94a3b8; font-weight: 700;
+    }
+    .hud-val {
+      font-size: 20px; font-weight: 800; color: #f8fafc; line-height: 1.15;
+    }
+    .bar-track {
+      width: 190px; height: 11px; border-radius: 99px;
+      background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 5px;
+    }
+    .bar-fill {
+      height: 100%; border-radius: 99px; transition: width 0.12s ease-out;
+      background: linear-gradient(90deg, #22c55e, #84cc16);
+    }
+    .bar-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .bar-fill.danger { background: linear-gradient(90deg, #ef4444, #f97316); }
+
+    .hud-center-top {
+      text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    #boss-bar-wrap {
+      display: none; width: 320px; max-width: 48vw;
+      background: rgba(24, 12, 12, 0.85); border: 1px solid rgba(248, 113, 113, 0.45);
+      border-radius: 10px; padding: 7px 12px;
+    }
+    #boss-bar-fill {
+      height: 10px; border-radius: 99px;
+      background: linear-gradient(90deg, #dc2626, #f97316);
+      width: 100%; transition: width 0.1s;
+    }
+
+    .hud-actions {
+      display: flex; gap: 8px; pointer-events: auto;
+    }
+    .hud-btn {
+      background: rgba(15, 20, 26, 0.78); color: #e2e8f0;
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 10px;
+      padding: 8px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .hud-btn:hover { background: rgba(38, 48, 60, 0.9); }
+
+    .hud-bottom {
+      position: fixed; left: 18px; right: 18px; bottom: 16px;
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
+    }
+    .weapon-hud {
+      display: flex; align-items: center; gap: 16px;
+    }
+    .ammo-big { font-size: 28px; font-weight: 900; letter-spacing: -0.02em; }
+    .ammo-sub { font-size: 13px; color: #94a3b8; font-weight: 700; }
+    .grenade-pips { display: flex; gap: 5px; margin-top: 4px; }
+    .g-pip {
+      width: 13px; height: 18px; border-radius: 4px;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.2);
+    }
+    .g-pip.ready {
+      background: linear-gradient(180deg, #fbbf24, #d97706);
+      border-color: #fde68a; box-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
+    }
+
+    /* Suspension Live Mini-Gauge */
+    .susp-box {
+      display: flex; align-items: center; gap: 12px;
+    }
+    .susp-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px;
+      width: 58px; padding: 4px; background: rgba(0,0,0,0.35); border-radius: 8px;
+    }
+    .wheel-bar {
+      height: 18px; width: 10px; background: rgba(255,255,255,0.12);
+      border-radius: 4px; position: relative; overflow: hidden; margin: 0 auto;
+    }
+    .wheel-fill {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 50%;
+      background: #38bdf8; border-radius: 3px;
+    }
+
+    #wave-banner {
+      position: fixed; left: 50%; top: 24%; transform: translate(-50%, -50%) scale(0.92);
+      z-index: 25; pointer-events: none; opacity: 0;
+      background: rgba(15, 20, 26, 0.86); border: 1px solid rgba(251, 191, 36, 0.55);
+      padding: 12px 28px; border-radius: 14px; text-align: center;
+      transition: opacity 0.25s, transform 0.25s;
+    }
+    #wave-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    #wave-banner .wb-sub { font-size: 12px; text-transform: uppercase; letter-spacing: 0.14em; color: #fbbf24; font-weight: 800; }
+    #wave-banner .wb-title { font-size: 26px; font-weight: 900; color: #fff; margin-top: 2px; }
+
+    /* Overlay Menus */
+    .overlay {
+      position: fixed; inset: 0; z-index: 40;
+      background: radial-gradient(circle at 50% 35%, rgba(22, 30, 36, 0.82), rgba(10, 14, 18, 0.95));
+      backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 18px; overflow-y: auto;
+    }
+    .overlay.hidden { display: none; }
+    .panel {
+      width: 100%; max-width: 820px;
+      background: rgba(18, 24, 31, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 20px; padding: 24px 26px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+    .title-row {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: 32px; font-weight: 900; letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #fde68a, #fb923c);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .subtitle { color: #cbd5e1; font-size: 14px; margin-top: 2px; }
+
+    .mode-toggle {
+      display: inline-flex; background: rgba(255,255,255,0.07);
+      border-radius: 12px; padding: 4px; gap: 4px;
+    }
+    .mode-btn {
+      border: none; background: transparent; color: #cbd5e1;
+      padding: 8px 14px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .mode-btn.active {
+      background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff;
+    }
+
+    .missions-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 10px; margin: 14px 0 16px;
+    }
+    .mission-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 13px; padding: 12px 14px; cursor: pointer;
+      text-align: left; color: inherit; transition: transform 0.12s, border-color 0.12s, background 0.12s;
+    }
+    .mission-card:hover {
+      transform: translateY(-2px); border-color: #fbbf24;
+      background: rgba(251, 191, 36, 0.09);
+    }
+    .m-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .m-biome {
+      font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em;
+      padding: 2px 7px; border-radius: 99px;
+    }
+    .b-forest { background: rgba(34, 197, 94, 0.22); color: #86efac; }
+    .b-canyon { background: rgba(249, 115, 22, 0.24); color: #fdba74; }
+    .b-volcanic { background: rgba(239, 68, 68, 0.24); color: #fca5a5; }
+    .m-title { font-size: 15px; font-weight: 800; color: #f8fafc; }
+    .m-desc { font-size: 12px; color: #94a3b8; margin-top: 3px; line-height: 1.35; }
+    .m-stars { font-size: 13px; color: #fbbf24; letter-spacing: 1px; }
+
+    .endless-row {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      background: linear-gradient(135deg, rgba(245,158,11,0.14), rgba(234,88,12,0.12));
+      border: 1px solid rgba(251,191,36,0.3); border-radius: 13px;
+      padding: 12px 16px; margin-bottom: 14px;
+    }
+    .primary-btn {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #fff; border: none; border-radius: 11px;
+      padding: 10px 18px; font-size: 14px; font-weight: 800; cursor: pointer;
+    }
+    .primary-btn:hover { filter: brightness(1.08); }
+    .secondary-btn {
+      background: rgba(255,255,255,0.1); color: #f1f5f9;
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 11px;
+      padding: 10px 16px; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .secondary-btn:hover { background: rgba(255,255,255,0.16); }
+
+    .controls-strip {
+      display: flex; flex-wrap: wrap; gap: 8px 18px;
+      font-size: 12px; color: #94a3b8; border-top: 1px solid rgba(255,255,255,0.1);
+      padding-top: 12px;
+    }
+    .controls-strip b { color: #e2e8f0; }
+
+    .result-stats {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0;
+    }
+    .stat-box {
+      background: rgba(255,255,255,0.06); border-radius: 12px; padding: 12px; text-align: center;
+    }
+    .stat-box .sv { font-size: 24px; font-weight: 900; color: #fde68a; }
+    .stat-box .sl { font-size: 11px; text-transform: uppercase; color: #94a3b8; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="damage-vignette"></div>
+
+  <div id="crosshair">
+    <div class="ring"></div>
+    <div class="dot"></div>
+    <div class="tick t-top"></div>
+    <div class="tick t-bot"></div>
+    <div class="tick t-left"></div>
+    <div class="tick t-right"></div>
+  </div>
+
+  <div id="wave-banner">
+    <div class="wb-sub" id="wb-sub">INCOMING WAVE</div>
+    <div class="wb-title" id="wb-title">Wave 1: Scout Pack</div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-card">
+        <div class="hud-label">Truck Integrity</div>
+        <div class="hud-val"><span id="hud-hp">100</span>%</div>
+        <div class="bar-track"><div class="bar-fill" id="hud-hp-bar" style="width:100%"></div></div>
+      </div>
+
+      <div class="hud-center-top">
+        <div class="hud-card" style="padding:8px 18px; text-align:center;">
+          <div class="hud-label" id="hud-wave">Wave 1 / 3</div>
+          <div class="hud-val" id="hud-score">0</div>
+        </div>
+        <div id="boss-bar-wrap">
+          <div class="hud-label" style="color:#fca5a5; margin-bottom:4px;" id="boss-name">TYRANNOSAURUS REX</div>
+          <div id="boss-bar-fill"></div>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button class="hud-btn" id="btn-mute" title="Mute (M)">🔊 Sound</button>
+        <button class="hud-btn" id="btn-pause" title="Pause (Esc)">⏸ Pause</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="hud-card susp-box">
+        <div>
+          <div class="hud-label">4×4 Suspension</div>
+          <div class="hud-val" style="font-size:18px;"><span id="hud-mph">42</span> <span style="font-size:12px;color:#94a3b8;">MPH</span></div>
+          <div class="hud-label" id="hud-driver-tag" style="margin-top:2px;color:#38bdf8;">AUTO-PILOT</div>
+        </div>
+        <div class="susp-grid" title="Live 4-wheel suspension travel">
+          <div class="wheel-bar"><div class="wheel-fill" id="w-fl"></div></div>
+          <div class="wheel-bar"><div class="wheel-fill" id="w-fr"></div></div>
+          <div class="wheel-bar"><div class="wheel-fill" id="w-rl"></div></div>
+          <div class="wheel-bar"><div class="wheel-fill" id="w-rr"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-card weapon-hud">
+        <div>
+          <div class="hud-label">Carbine <span id="hud-reload-hint" style="color:#fbbf24;"></span></div>
+          <div><span class="ammo-big" id="hud-ammo">30</span><span class="ammo-sub"> / 30</span></div>
+        </div>
+        <div style="width:1px;height:38px;background:rgba(255,255,255,0.14);"></div>
+        <div>
+          <div class="hud-label">Grenades (Right-Click / G)</div>
+          <div class="grenade-pips" id="hud-grenades"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Menu Overlay -->
+  <div class="overlay" id="menu-overlay">
+    <div class="panel">
+      <div class="title-row">
+        <div>
+          <h1>DINO CONVOY</h1>
+          <div class="subtitle">Defend the pickup tailgate across rough off-road trails &amp; relentless dinosaur waves</div>
+        </div>
+        <div class="mode-toggle">
+          <button class="mode-btn active" id="mode-1p">1P Gunner (Auto-Drive)</button>
+          <button class="mode-btn" id="mode-2p">2P Gunner + Driver</button>
+        </div>
+      </div>
+
+      <div class="missions-grid" id="missions-grid"></div>
+
+      <div class="endless-row">
+        <div>
+          <div style="font-weight:800; font-size:16px; color:#fde68a;">🔥 Endless Survival Convoy</div>
+          <div style="font-size:12px; color:#cbd5e1;" id="endless-best">Infinite escalating waves &amp; T-Rex bosses • Best: 0</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <select id="endless-biome" style="background:#1e293b;color:#f8fafc;border:1px solid rgba(255,255,255,0.2);border-radius:9px;padding:8px 10px;font-weight:700;font-size:13px;">
+            <option value="forest">Misty Pine Forest</option>
+            <option value="canyon">Dusty Badlands Canyon</option>
+            <option value="volcanic">Volcanic Ash Valley</option>
+          </select>
+          <button class="primary-btn" id="btn-endless">Play Endless</button>
+        </div>
+      </div>
+
+      <div class="controls-strip">
+        <span><b>Aim &amp; Shoot:</b> Mouse + Left-Click</span>
+        <span><b>Grenade:</b> Right-Click / G / Space</span>
+        <span><b>Reload:</b> R</span>
+        <span id="p2-hint"><b>2P Driver:</b> A/D or ←/→ steer, W/S throttle &amp; brake</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause / End Result Overlay -->
+  <div class="overlay hidden" id="result-overlay">
+    <div class="panel" style="max-width:520px; text-align:center;">
+      <div id="res-badge" style="font-size:44px; margin-bottom:4px;">🏆</div>
+      <h1 id="res-title" style="font-size:30px;">Mission Complete!</h1>
+      <div class="subtitle" id="res-sub">You made it through the valley!</div>
+      <div id="res-stars" style="font-size:32px; color:#fbbf24; margin-top:8px; letter-spacing:4px;"></div>
+
+      <div class="result-stats">
+        <div class="stat-box"><div class="sv" id="stat-score">0</div><div class="sl">Score</div></div>
+        <div class="stat-box"><div class="sv" id="stat-kills">0</div><div class="sl">Dinos Stopped</div></div>
+        <div class="stat-box"><div class="sv" id="stat-acc">0%</div><div class="sl">Accuracy</div></div>
+      </div>
+
+      <div style="display:flex; justify-content:center; gap:10px; margin-top:14px; flex-wrap:wrap;">
+        <button class="primary-btn" id="btn-res-primary">Next Mission</button>
+        <button class="secondary-btn" id="btn-res-retry">Replay</button>
+        <button class="secondary-btn" id="btn-res-menu">Mission Select</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/dino-convoy/three.min.js"></script>
+  <script src="/dino-convoy/engine.js"></script>
+  <script src="/dino-convoy/models.js"></script>
+  <script src="/dino-convoy/audio.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var E = window.DinoConvoyEngine;
+      var M = window.DinoConvoyModels;
+      var A = window.DinoConvoyAudio;
+      var SAVE_KEY = 'brainplay:dino-convoy:v1';
+
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) { /* ignore */ }
+        return { stars: {}, endlessBest: 0 };
+      }
+      function writeSave(data) {
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
+      }
+
+      var save = loadSave();
+      var audio = A.createAudio();
+
+      // --- Three.js Renderer & Scene ---
+      var wrap = document.getElementById('canvas-wrap');
+      var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      wrap.appendChild(renderer.domElement);
+
+      var camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.15, 220);
+      var scene = null;
+      var env = null;
+      var truckRig = null;
+      var dinoMeshes = {};
+      var bulletMeshes = {};
+      var grenadeMeshes = {};
+      var explosionMeshes = {};
+      var particles = [];
+
+      // Shared projectile geometries/materials
+      var bulletGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.35, 6);
+      bulletGeo.rotateX(Math.PI / 2);
+      var bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe484 });
+
+      var grenadeGeo = new THREE.SphereGeometry(0.16, 10, 8);
+      var grenadeMat = new THREE.MeshStandardMaterial({ color: 0x3b4d32, roughness: 0.55, metalness: 0.45 });
+      var grenadeLedGeo = new THREE.SphereGeometry(0.055, 6, 6);
+      var grenadeLedMat = new THREE.MeshBasicMaterial({ color: 0xff6b2b });
+
+      var dustGeo = new THREE.DodecahedronGeometry(0.35, 0);
+      var sparkGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+
+      // Game state & input
+      var game = null;
+      var twoPlayer = false;
+      var paused = false;
+      var currentOpts = { level: 1, endless: false, biome: 'forest' };
+      var mouseNdc = { x: 0, y: 0 };
+      var mouseScreen = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      var mouseDown = false;
+      var keys = {};
+      var raycaster = new THREE.Raycaster();
+      var aimDir = new THREE.Vector3(0, 0, -1);
+      var hitMarkerTimer = 0;
+      var hitMarkerCrit = false;
+      var bannerTimer = 0;
+      var dustAccum = 0;
+
+      // UI Elements
+      var menuOverlay = document.getElementById('menu-overlay');
+      var resultOverlay = document.getElementById('result-overlay');
+      var hud = document.getElementById('hud');
+      var crosshair = document.getElementById('crosshair');
+      var damageVignette = document.getElementById('damage-vignette');
+      var waveBanner = document.getElementById('wave-banner');
+
+      function showBanner(sub, title) {
+        document.getElementById('wb-sub').textContent = sub;
+        document.getElementById('wb-title').textContent = title;
+        waveBanner.classList.add('show');
+        bannerTimer = 2.4;
+      }
+
+      function renderMissionCards() {
+        var grid = document.getElementById('missions-grid');
+        grid.innerHTML = '';
+        E.LEVELS.forEach(function (lv) {
+          var st = save.stars[lv.id] || 0;
+          var starStr = '';
+          for (var i = 0; i < 3; i++) starStr += i < st ? '★' : '☆';
+          var btn = document.createElement('button');
+          btn.className = 'mission-card';
+          btn.innerHTML =
+            '<div class="m-head">' +
+              '<span class="m-biome b-' + lv.biome + '">' + lv.biome + '</span>' +
+              '<span class="m-stars">' + starStr + '</span>' +
+            '</div>' +
+            '<div class="m-title">' + lv.id + '. ' + lv.name + '</div>' +
+            '<div class="m-desc">' + lv.subtitle + '</div>';
+          btn.onclick = function () {
+            startRun({ level: lv.id, endless: false, biome: lv.biome });
+          };
+          grid.appendChild(btn);
+        });
+        document.getElementById('endless-best').textContent =
+          'Infinite escalating waves & T-Rex bosses • Best: ' + (save.endlessBest || 0);
+      }
+
+      function spawnParticle(x, y, z, vx, vy, vz, colorHex, size, life, isSpark) {
+        if (!scene || particles.length > 160) return;
+        var mat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: isSpark ? 0.95 : 0.55,
+        });
+        var mesh = new THREE.Mesh(isSpark ? sparkGeo : dustGeo, mat);
+        mesh.position.set(x, y, z);
+        mesh.scale.setScalar(size);
+        scene.add(mesh);
+        particles.push({
+          mesh: mesh, vx: vx, vy: vy, vz: vz,
+          life: life, maxLife: life,
+          grow: isSpark ? -0.4 : 1.8,
+          gravity: isSpark ? -16 : 1.2,
+        });
+      }
+
+      function spawnExplosionFx(x, y, z) {
+        // Multi-layered fireball + shockwave ring + flying embers & dust
+        var grp = new THREE.Group();
+        grp.position.set(x, y + 0.5, z);
+        var core = new THREE.Mesh(
+          new THREE.SphereGeometry(1.4, 14, 10),
+          new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.95 })
+        );
+        var outer = new THREE.Mesh(
+          new THREE.SphereGeometry(2.2, 14, 10),
+          new THREE.MeshBasicMaterial({ color: 0xe85d04, transparent: true, opacity: 0.72 })
+        );
+        var ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.2, 2.2, 24),
+          new THREE.MeshBasicMaterial({ color: 0xffb703, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        grp.add(core, outer, ring);
+        scene.add(grp);
+        var id = 'fx_' + Math.random();
+        explosionMeshes[id] = { grp: grp, core: core, outer: outer, ring: ring, age: 0, dur: 0.65 };
+
+        for (var i = 0; i < 18; i++) {
+          var a = Math.random() * Math.PI * 2;
+          var sp = 4 + Math.random() * 11;
+          spawnParticle(
+            x, y + 0.6, z,
+            Math.cos(a) * sp, 4 + Math.random() * 9, Math.sin(a) * sp,
+            i % 2 === 0 ? 0xff9f1c : 0x6b5b4b,
+            i % 2 === 0 ? 1.2 : 1.8,
+            0.55 + Math.random() * 0.45,
+            i % 2 === 0
+          );
+        }
+      }
+
+      function clearScene() {
+        dinoMeshes = {};
+        bulletMeshes = {};
+        grenadeMeshes = {};
+        explosionMeshes = {};
+        particles = [];
+        scene = new THREE.Scene();
+      }
+
+      function startRun(opts) {
+        currentOpts = {
+          level: opts.level || 1,
+          endless: !!opts.endless,
+          biome: opts.biome || 'forest',
+          twoPlayer: twoPlayer,
+        };
+        paused = false;
+        mouseDown = false;
+        clearScene();
+
+        game = E.createGame(currentOpts);
+        env = M.createEnvironment(THREE, scene, E, game.state.biome);
+        truckRig = M.createPickupTruck(THREE);
+        scene.add(truckRig.root);
+
+        env.update(game.state.truck.x, game.state.truck.z);
+
+        menuOverlay.classList.add('hidden');
+        resultOverlay.classList.add('hidden');
+        hud.style.display = 'block';
+        crosshair.style.display = 'block';
+        document.body.style.cursor = 'none';
+        document.getElementById('hud-driver-tag').textContent = twoPlayer ? 'P2 MANUAL DRIVE' : 'AUTO-PILOT';
+
+        audio.startEngine();
+        showBanner(
+          currentOpts.endless ? 'ENDLESS SURVIVAL' : ('MISSION ' + game.state.level + ' • ' + E.BIOMES[game.state.biome].name.toUpperCase()),
+          game.state.waveLabel
+        );
+      }
+
+      function openResult(mode) {
+        paused = true;
+        mouseDown = false;
+        audio.stopEngine();
+        crosshair.style.display = 'none';
+        document.body.style.cursor = 'default';
+        resultOverlay.classList.remove('hidden');
+
+        var st = game.state;
+        var acc = st.shotsFired > 0 ? Math.round((st.shotsHit / st.shotsFired) * 100) : 0;
+        document.getElementById('stat-score').textContent = st.score.toLocaleString();
+        document.getElementById('stat-kills').textContent = st.kills;
+        document.getElementById('stat-acc').textContent = acc + '%';
+
+        var primaryBtn = document.getElementById('btn-res-primary');
+        if (mode === 'pause') {
+          document.getElementById('res-badge').textContent = '⏸️';
+          document.getElementById('res-title').textContent = 'Convoy Paused';
+          document.getElementById('res-sub').textContent = st.levelName + ' — ' + st.waveLabel;
+          document.getElementById('res-stars').textContent = '';
+          primaryBtn.textContent = 'Resume';
+          primaryBtn.onclick = function () {
+            paused = false;
+            resultOverlay.classList.add('hidden');
+            crosshair.style.display = 'block';
+            document.body.style.cursor = 'none';
+            audio.startEngine();
+          };
+        } else if (mode === 'won') {
+          var stars = E.starsForRun(st.truck.hp, st.truck.maxHp, true);
+          if (!st.endless) {
+            save.stars[st.level] = Math.max(save.stars[st.level] || 0, stars);
+            writeSave(save);
+          }
+          document.getElementById('res-badge').textContent = '🏆';
+          document.getElementById('res-title').textContent = 'Mission Complete!';
+          document.getElementById('res-sub').textContent = 'You escaped ' + E.BIOMES[st.biome].name + '!';
+          document.getElementById('res-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+
+          var hasNext = !st.endless && st.level < E.LEVELS.length;
+          primaryBtn.textContent = hasNext ? ('Next: ' + E.LEVELS[st.level].name) : 'Play Endless';
+          primaryBtn.onclick = function () {
+            if (hasNext) {
+              var nxt = E.LEVELS[st.level];
+              startRun({ level: nxt.id, endless: false, biome: nxt.biome });
+            } else {
+              startRun({ endless: true, biome: 'volcanic' });
+            }
+          };
+        } else {
+          if (st.endless && st.score > (save.endlessBest || 0)) {
+            save.endlessBest = st.score;
+            writeSave(save);
+          }
+          document.getElementById('res-badge').textContent = '🦖';
+          document.getElementById('res-title').textContent = 'Truck Overrun!';
+          document.getElementById('res-sub').textContent = 'The dinosaurs caught up to the tailgate — try grenades on big packs!';
+          document.getElementById('res-stars').textContent = '';
+          primaryBtn.textContent = 'Try Again';
+          primaryBtn.onclick = function () { startRun(currentOpts); };
+        }
+      }
+
+      // Compute world aim direction through reticle
+      function computeAimDirection() {
+        raycaster.setFromCamera(mouseNdc, camera);
+        aimDir.copy(raycaster.ray.direction).normalize();
+        return aimDir;
+      }
+
+      function syncVisuals(dt) {
+        var st = game.state;
+        var t = st.truck;
+        var b = st.bed;
+
+        // 1. Update Truck Root, Chassis Suspension & Separate Flexing Bed
+        truckRig.root.position.set(t.x, t.y, t.z);
+        truckRig.root.rotation.set(0, t.yaw, 0);
+
+        // Chassis pitch & roll from 4-wheel suspension
+        truckRig.chassis.rotation.set(t.pitch, 0, -t.roll);
+
+        // Separate pickup bed leaf-spring bounce, pitch, roll & combat shudder!
+        var shakeX = (Math.random() - 0.5) * 0.06 * b.shake;
+        var shakeY = (Math.random() - 0.5) * 0.07 * b.shake;
+        truckRig.bed.position.set(shakeX, b.heave + shakeY, 0);
+        truckRig.bed.rotation.set(b.pitch, 0, -b.roll);
+
+        // Brake lights glow bright red when braking
+        truckRig.brakeLightMat.emissiveIntensity = t.braking ? 3.2 : 0.7;
+
+        // 4 Independent Suspension Wheels: drop/compress, steer, and spin!
+        for (var wi = 0; wi < 4; wi++) {
+          var piv = truckRig.wheelSteerPivots[wi];
+          var wo = E.WHEEL_OFFSETS[wi];
+          // Wheel stays planted on ground relative to chassis
+          var localGroundY = t.wheelGroundY[wi] - t.y + 0.48;
+          piv.position.set(wo.x, Math.max(-0.85, Math.min(0.15, localGroundY)), wo.z);
+          if (wo.front) {
+            piv.rotation.y = t.steerAngle;
+          }
+          truckRig.wheelMeshes[wi].rotation.x = t.wheelSpin;
+        }
+
+        // 2. Position First-Person Gunner Camera inside the Pickup Truck Bed (facing backward -Z)
+        // Stabilized slightly (70% of bed bounce/roll) so you vividly feel every rut & jump while aiming stays crisp
+        var camLocal = new THREE.Vector3(
+          shakeX * 0.65,
+          1.84 + b.heave * 0.78 + shakeY * 0.65,
+          -0.46
+        );
+        // Apply chassis + bed pitch/roll to camera seat offset
+        var eulerSeat = new THREE.Euler(t.pitch + b.pitch * 0.72, 0, -(t.roll + b.roll * 0.72), 'YXZ');
+        camLocal.applyEuler(eulerSeat);
+        camLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), t.yaw);
+        camera.position.set(t.x + camLocal.x, t.y + camLocal.y, t.z + camLocal.z);
+
+        // Three.js camera looks down local -Z at yaw=0, which is straight backward across the truck bed!
+        var lookYaw = t.yaw - mouseNdc.x * 0.38;
+        var lookPitch = -0.12 + mouseNdc.y * 0.26 + (t.pitch * 0.55 + b.pitch * 0.45);
+        var lookRoll = -(t.roll * 0.55 + b.roll * 0.45);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.set(lookPitch, lookYaw, lookRoll);
+
+        // 3. Orient Mounted Rifle in Bed toward reticle + Recoil kickback
+        var dir = computeAimDirection();
+        var invQuat = truckRig.bed.getWorldQuaternion(new THREE.Quaternion()).invert();
+        var localDir = dir.clone().applyQuaternion(invQuat);
+        var gunYaw = Math.atan2(-localDir.x, -localDir.z);
+        var gunPitch = Math.asin(Math.max(-0.7, Math.min(0.7, localDir.y)));
+        truckRig.gunPivot.rotation.set(gunPitch, gunYaw, 0);
+        truckRig.gunBody.position.set(0, 0, b.recoil * 0.14);
+        truckRig.gunBody.rotation.x = b.recoil * 0.10;
+
+        var showFlash = st.weapon.muzzleFlash > 0;
+        truckRig.muzzleFlash.visible = showFlash;
+        if (showFlash) {
+          truckRig.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
+        }
+        truckRig.muzzleLight.intensity = showFlash ? 3.5 : 0;
+
+        // 4. Update Scrolling Terrain & Roadside Scenery
+        env.update(t.x, t.z);
+
+        // 5. Tire Dust Plumes from all 4 wheels
+        dustAccum += dt * t.speed;
+        if (dustAccum > 1.35) {
+          dustAccum = 0;
+          var dustCol = st.biome === 'canyon' ? 0xc88a56 : st.biome === 'volcanic' ? 0x453e40 : 0x7d6b52;
+          for (var w = 2; w < 4; w++) {
+            var wp = new THREE.Vector3();
+            truckRig.wheelSteerPivots[w].getWorldPosition(wp);
+            spawnParticle(
+              wp.x + (Math.random() - 0.5) * 0.3,
+              wp.y - 0.35,
+              wp.z - 0.3,
+              (Math.random() - 0.5) * 1.4,
+              1.1 + Math.random() * 1.4,
+              -2.5,
+              dustCol,
+              0.7 + Math.random() * 0.5,
+              0.65,
+              false
+            );
+          }
+        }
+
+        // 6. Sync Dinosaurs
+        var seenDinos = {};
+        for (var i = 0; i < st.dinos.length; i++) {
+          var d = st.dinos[i];
+          seenDinos[d.id] = true;
+          var dm = dinoMeshes[d.id];
+          if (!dm) {
+            dm = M.createDinoMesh(THREE, d.type);
+            scene.add(dm);
+            dinoMeshes[d.id] = dm;
+          }
+          M.animateDinoMesh(dm, d, st.time);
+        }
+        for (var did in dinoMeshes) {
+          if (!seenDinos[did]) {
+            scene.remove(dinoMeshes[did]);
+            delete dinoMeshes[did];
+          }
+        }
+
+        // 7. Sync Bullet Tracers
+        var seenBullets = {};
+        for (var bi = 0; bi < st.bullets.length; bi++) {
+          var bl = st.bullets[bi];
+          seenBullets[bl.id] = true;
+          var bm = bulletMeshes[bl.id];
+          if (!bm) {
+            bm = new THREE.Mesh(bulletGeo, bulletMat);
+            scene.add(bm);
+            bulletMeshes[bl.id] = bm;
+          }
+          bm.position.set(bl.x, bl.y, bl.z);
+          bm.lookAt(bl.x + bl.vx, bl.y + bl.vy, bl.z + bl.vz);
+        }
+        for (var bid in bulletMeshes) {
+          if (!seenBullets[bid]) {
+            scene.remove(bulletMeshes[bid]);
+            delete bulletMeshes[bid];
+          }
+        }
+
+        // 8. Sync Grenades
+        var seenGrenades = {};
+        for (var gi = 0; gi < st.grenades.length; gi++) {
+          var gr = st.grenades[gi];
+          seenGrenades[gr.id] = true;
+          var gm = grenadeMeshes[gr.id];
+          if (!gm) {
+            gm = new THREE.Group();
+            gm.add(new THREE.Mesh(grenadeGeo, grenadeMat));
+            var led = new THREE.Mesh(grenadeLedGeo, grenadeLedMat);
+            led.position.y = 0.16;
+            gm.add(led);
+            scene.add(gm);
+            grenadeMeshes[gr.id] = gm;
+          }
+          gm.position.set(gr.x, gr.y, gr.z);
+          gm.rotation.set(gr.spin, gr.spin * 0.7, 0);
+        }
+        for (var gid in grenadeMeshes) {
+          if (!seenGrenades[gid]) {
+            scene.remove(grenadeMeshes[gid]);
+            delete grenadeMeshes[gid];
+          }
+        }
+
+        // 9. Update Explosions & Particles
+        for (var eid in explosionMeshes) {
+          var ex = explosionMeshes[eid];
+          ex.age += dt;
+          var p = ex.age / ex.dur;
+          if (p >= 1) {
+            scene.remove(ex.grp);
+            delete explosionMeshes[eid];
+          } else {
+            ex.core.scale.setScalar(1 + p * 3.2);
+            ex.core.material.opacity = Math.max(0, 1 - p * 1.4);
+            ex.outer.scale.setScalar(1 + p * 4.2);
+            ex.outer.material.opacity = Math.max(0, 0.75 * (1 - p));
+            ex.ring.scale.setScalar(1 + p * 4.8);
+            ex.ring.material.opacity = Math.max(0, 0.85 * (1 - p));
+          }
+        }
+
+        for (var pi = particles.length - 1; pi >= 0; pi--) {
+          var pt = particles[pi];
+          pt.life -= dt;
+          if (pt.life <= 0) {
+            scene.remove(pt.mesh);
+            pt.mesh.material.dispose();
+            particles.splice(pi, 1);
+            continue;
+          }
+          pt.vy += pt.gravity * dt;
+          pt.mesh.position.x += pt.vx * dt;
+          pt.mesh.position.y += pt.vy * dt;
+          pt.mesh.position.z += pt.vz * dt;
+          pt.mesh.scale.addScalar(pt.grow * dt);
+          pt.mesh.material.opacity = (pt.life / pt.maxLife) * 0.65;
+        }
+      }
+
+      function processEvents() {
+        var events = game.drainEvents();
+        for (var i = 0; i < events.length; i++) {
+          var ev = events[i];
+          if (ev.type === 'shoot') {
+            audio.playShot();
+          } else if (ev.type === 'reload_start') {
+            audio.playReload(false);
+          } else if (ev.type === 'reload_done') {
+            audio.playReload(true);
+          } else if (ev.type === 'grenade_throw') {
+            audio.playGrenadeThrow();
+          } else if (ev.type === 'grenade_explode') {
+            audio.playExplosion();
+            spawnExplosionFx(ev.x, ev.y, ev.z);
+          } else if (ev.type === 'suspension_thud') {
+            audio.playSuspensionThud(ev.strength);
+          } else if (ev.type === 'truck_hit') {
+            audio.playTruckHit();
+          } else if (ev.type === 'dino_hit') {
+            audio.playHitMarker(ev.headshot);
+            hitMarkerTimer = 0.14;
+            hitMarkerCrit = !!ev.headshot;
+            spawnParticle(ev.x, ev.y, ev.z, (Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 4, ev.headshot ? 0xffd166 : 0xffffff, 0.9, 0.25, true);
+          } else if (ev.type === 'dino_defeated') {
+            audio.playHitMarker(true);
+            audio.playRoar(ev.boss);
+            hitMarkerTimer = 0.18;
+            hitMarkerCrit = true;
+            for (var k = 0; k < 8; k++) {
+              spawnParticle(ev.x, ev.y + 1.0, ev.z, (Math.random() - 0.5) * 7, 3 + Math.random() * 4, (Math.random() - 0.5) * 7, 0xb8a382, 1.1, 0.5, false);
+            }
+          } else if (ev.type === 'boss_spawn') {
+            audio.playRoar(true);
+            showBanner('BOSS APPROACHING', ev.name.toUpperCase());
+          } else if (ev.type === 'wave_start') {
+            showBanner(game.state.endless ? 'ENDLESS WAVE' : ('WAVE ' + ev.wave + ' OF ' + game.state.totalWaves), ev.label);
+          } else if (ev.type === 'wave_clear') {
+            showBanner('WAVE CLEARED', '+2 Grenades & Field Repair!');
+          } else if (ev.type === 'level_won') {
+            openResult('won');
+          } else if (ev.type === 'game_over') {
+            openResult('lost');
+          }
+        }
+      }
+
+      function updateHud(dt) {
+        var st = game.state;
+        var t = st.truck;
+        var w = st.weapon;
+
+        document.getElementById('hud-hp').textContent = Math.ceil(t.hp);
+        var hpBar = document.getElementById('hud-hp-bar');
+        hpBar.style.width = Math.max(0, t.hp) + '%';
+        hpBar.className = 'bar-fill' + (t.hp < 30 ? ' danger' : t.hp < 60 ? ' warn' : '');
+
+        document.getElementById('hud-score').textContent = st.score.toLocaleString();
+        document.getElementById('hud-wave').textContent = st.endless
+          ? ('Wave ' + (st.waveIndex + 1))
+          : ('Wave ' + (st.waveIndex + 1) + ' / ' + st.totalWaves);
+
+        document.getElementById('hud-mph').textContent = Math.round(t.speed * 2.24);
+
+        // Live 4-wheel suspension travel gauge
+        var wIds = ['w-fl', 'w-fr', 'w-rl', 'w-rr'];
+        for (var i = 0; i < 4; i++) {
+          var pct = Math.max(8, Math.min(100, Math.round(50 + t.wheelDrop[i] * 140)));
+          document.getElementById(wIds[i]).style.height = pct + '%';
+        }
+
+        // Ammo & grenades
+        document.getElementById('hud-ammo').textContent = w.reloading ? 'RLD' : w.ammo;
+        document.getElementById('hud-reload-hint').textContent = w.reloading
+          ? ('(' + w.reloadTimer.toFixed(1) + 's)')
+          : (w.ammo <= 6 ? '• Press R' : '');
+
+        var gWrap = document.getElementById('hud-grenades');
+        if (gWrap.childElementCount !== w.maxGrenades) {
+          gWrap.innerHTML = '';
+          for (var gi = 0; gi < w.maxGrenades; gi++) {
+            var d = document.createElement('div');
+            d.className = 'g-pip';
+            gWrap.appendChild(d);
+          }
+        }
+        for (var gj = 0; gj < w.maxGrenades; gj++) {
+          gWrap.children[gj].className = gj < w.grenades ? 'g-pip ready' : 'g-pip';
+        }
+
+        // Boss bar
+        var boss = null;
+        for (var di = 0; di < st.dinos.length; di++) {
+          if (st.dinos[di].boss && st.dinos[di].state === 'chasing') {
+            boss = st.dinos[di];
+            break;
+          }
+        }
+        var bossWrap = document.getElementById('boss-bar-wrap');
+        if (boss) {
+          bossWrap.style.display = 'block';
+          document.getElementById('boss-name').textContent = boss.name.toUpperCase();
+          document.getElementById('boss-bar-fill').style.width = Math.max(0, (boss.hp / boss.maxHp) * 100) + '%';
+        } else {
+          bossWrap.style.display = 'none';
+        }
+
+        // Damage vignette & crosshair hitmarker
+        damageVignette.style.opacity = Math.min(1, t.damageFlash * 1.4);
+
+        if (hitMarkerTimer > 0) hitMarkerTimer = Math.max(0, hitMarkerTimer - dt);
+        crosshair.className =
+          (w.reloading ? 'reloading ' : '') +
+          (hitMarkerTimer > 0 ? (hitMarkerCrit ? 'crit' : 'hit') : '');
+        crosshair.style.left = mouseScreen.x + 'px';
+        crosshair.style.top = mouseScreen.y + 'px';
+
+        if (bannerTimer > 0) {
+          bannerTimer -= dt;
+          if (bannerTimer <= 0) waveBanner.classList.remove('show');
+        }
+      }
+
+      // Main Animation Loop
+      var lastTs = performance.now();
+      function frame(ts) {
+        requestAnimationFrame(frame);
+        var dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+
+        if (!game || paused || !scene) return;
+
+        // Gather P2 driver input
+        var steer = 0;
+        var throttle = 0;
+        if (twoPlayer) {
+          if (keys['KeyA'] || keys['ArrowLeft']) steer += 1;
+          if (keys['KeyD'] || keys['ArrowRight']) steer -= 1;
+          if (keys['KeyW'] || keys['ArrowUp']) throttle += 1;
+          if (keys['KeyS'] || keys['ArrowDown']) throttle -= 1;
+        }
+
+        // Continuous fire while holding mouse button
+        if (mouseDown && game.state.phase === 'playing') {
+          var d = computeAimDirection();
+          game.fireBullet(d.x, d.y, d.z);
+        }
+
+        game.update(dt, { steer: steer, throttle: throttle });
+        processEvents();
+        syncVisuals(dt);
+        updateHud(dt);
+        audio.updateEngine(game.state.truck.speed, game.state.truck.braking);
+
+        renderer.render(scene, camera);
+      }
+      requestAnimationFrame(frame);
+
+      // --- Input Listeners ---
+      window.addEventListener('mousemove', function (e) {
+        mouseScreen.x = e.clientX;
+        mouseScreen.y = e.clientY;
+        mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      });
+
+      renderer.domElement.addEventListener('mousedown', function (e) {
+        if (!game || paused || game.state.phase !== 'playing') return;
+        if (e.button === 0) {
+          mouseDown = true;
+          var d = computeAimDirection();
+          game.fireBullet(d.x, d.y, d.z);
+        } else if (e.button === 2) {
+          var gd = computeAimDirection();
+          game.throwGrenade(gd.x, gd.y, gd.z);
+        }
+      });
+
+      window.addEventListener('mouseup', function (e) {
+        if (e.button === 0) mouseDown = false;
+      });
+
+      window.addEventListener('contextmenu', function (e) {
+        if (game && !paused) e.preventDefault();
+      });
+
+      window.addEventListener('keydown', function (e) {
+        keys[e.code] = true;
+        if (!game) return;
+        if (e.code === 'Escape' || e.code === 'KeyP') {
+          if (game.state.phase === 'playing') {
+            if (paused) {
+              paused = false;
+              resultOverlay.classList.add('hidden');
+              crosshair.style.display = 'block';
+              document.body.style.cursor = 'none';
+              audio.startEngine();
+            } else {
+              openResult('pause');
+            }
+          }
+        } else if (e.code === 'KeyM') {
+          var muted = audio.toggleMute();
+          document.getElementById('btn-mute').textContent = muted ? '🔇 Muted' : '🔊 Sound';
+        } else if (!paused && game.state.phase === 'playing') {
+          if (e.code === 'KeyR') {
+            game.startReload();
+          } else if (e.code === 'KeyG' || e.code === 'Space') {
+            e.preventDefault();
+            var gd = computeAimDirection();
+            game.throwGrenade(gd.x, gd.y, gd.z);
+          }
+        }
+      });
+
+      window.addEventListener('keyup', function (e) {
+        keys[e.code] = false;
+      });
+
+      window.addEventListener('resize', function () {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // UI Buttons
+      document.getElementById('mode-1p').onclick = function () {
+        twoPlayer = false;
+        this.classList.add('active');
+        document.getElementById('mode-2p').classList.remove('active');
+      };
+      document.getElementById('mode-2p').onclick = function () {
+        twoPlayer = true;
+        this.classList.add('active');
+        document.getElementById('mode-1p').classList.remove('active');
+      };
+      document.getElementById('btn-endless').onclick = function () {
+        var biome = document.getElementById('endless-biome').value;
+        startRun({ endless: true, biome: biome });
+      };
+      document.getElementById('btn-mute').onclick = function () {
+        var muted = audio.toggleMute();
+        this.textContent = muted ? '🔇 Muted' : '🔊 Sound';
+      };
+      document.getElementById('btn-pause').onclick = function () {
+        if (game && game.state.phase === 'playing' && !paused) openResult('pause');
+      };
+      document.getElementById('btn-res-retry').onclick = function () {
+        startRun(currentOpts);
+      };
+      document.getElementById('btn-res-menu').onclick = function () {
+        paused = true;
+        audio.stopEngine();
+        hud.style.display = 'none';
+        crosshair.style.display = 'none';
+        resultOverlay.classList.add('hidden');
+        menuOverlay.classList.remove('hidden');
+        document.body.style.cursor = 'default';
+        renderMissionCards();
+      };
+
+      renderMissionCards();
+    })();
+  </script>
+</body>
+</html>

@@ -16,7 +16,8 @@ export type GameId =
   | 'dinotrucks'
   | 'jellyjam'
   | 'basketball'
-  | 'leafleap';
+  | 'leafleap'
+  | 'dinoconvoy';
 
 /** Games that ship as their own static page (GameMeta.embedSrc) instead of a stage component. */
 export type EmbeddedGameId =
@@ -26,7 +27,8 @@ export type EmbeddedGameId =
   | 'dinotrucks'
   | 'jellyjam'
   | 'basketball'
-  | 'leafleap';
+  | 'leafleap'
+  | 'dinoconvoy';
 
 export type GameCategory = 'learn' | 'play';
 

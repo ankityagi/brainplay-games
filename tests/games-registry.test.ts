@@ -1363,3 +1363,192 @@ describe('Leaf Leap platformer page', () => {
     expect(JSON.parse(stored['leafLeap.v1']).unlocked).toBe(2);
   });
 });
+
+describe('Dino Convoy 3D tailgate survival page', () => {
+  const html = readFileSync(resolve(__dirname, '../public/dino-convoy/index.html'), 'utf8');
+  const engineSrc = readFileSync(resolve(__dirname, '../public/dino-convoy/engine.js'), 'utf8');
+
+  interface DinoConvoyApi {
+    BIOMES: Record<string, { id: string; name: string; roadHalfWidth: number }>;
+    SPECIES: Record<string, { id: string; name: string; hp: number; boss: boolean }>;
+    LEVELS: { id: number; name: string; biome: string; waves: { label: string }[] }[];
+    roadCenterX(z: number, biomeId: string): number;
+    terrainHeight(x: number, z: number, biomeId: string): number;
+    starsForRun(hp: number, maxHp: number, passed: boolean): number;
+    createGame(opts?: { level?: number; endless?: boolean; biome?: string; twoPlayer?: boolean; seed?: number }): {
+      state: {
+        phase: string;
+        level: number;
+        biome: string;
+        score: number;
+        kills: number;
+        headshots: number;
+        waveIndex: number;
+        truck: {
+          x: number;
+          y: number;
+          z: number;
+          speed: number;
+          yaw: number;
+          pitch: number;
+          roll: number;
+          wheelDrop: number[];
+          hp: number;
+          maxHp: number;
+        };
+        bed: {
+          heave: number;
+          pitch: number;
+          roll: number;
+          shake: number;
+          recoil: number;
+        };
+        weapon: {
+          ammo: number;
+          maxAmmo: number;
+          reloading: boolean;
+          grenades: number;
+        };
+        dinos: {
+          id: number;
+          type: string;
+          x: number;
+          y: number;
+          z: number;
+          hp: number;
+          headOffsetY: number;
+          state: string;
+          boss: boolean;
+        }[];
+        bullets: { id: number }[];
+        grenades: { id: number; bounces: number }[];
+      };
+      update(dt: number, driverInput?: { steer?: number; throttle?: number }): void;
+      fireBullet(dx: number, dy: number, dz: number): boolean;
+      startReload(): boolean;
+      throwGrenade(dx: number, dy: number, dz: number): boolean;
+      getGunnerWorldPos(): { x: number; y: number; z: number };
+      drainEvents(): { type: string; hits?: number }[];
+      spawnDino(type: string): { id: number; x: number; y: number; z: number; hp: number; headOffsetY: number };
+    };
+  }
+
+  const sandbox: { DinoConvoyEngine?: DinoConvoyApi } = {};
+  new Function('window', engineSrc)(sandbox);
+  const E = sandbox.DinoConvoyEngine as DinoConvoyApi;
+
+  it('is listed as a Play game and opens its own static page', () => {
+    const game = GAMES.find((g) => g.id === 'dinoconvoy');
+    expect(game?.embedSrc).toBe('/dino-convoy/index.html');
+    expect(game?.category).toBe('play');
+    expect(game?.title).toBe('Dino Convoy');
+  });
+
+  it('only loads local offline scripts (three.min.js + engine/models/audio)', () => {
+    const srcs = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
+    expect(srcs).toEqual([
+      '/dino-convoy/three.min.js',
+      '/dino-convoy/engine.js',
+      '/dino-convoy/models.js',
+      '/dino-convoy/audio.js',
+    ]);
+    for (const s of srcs) {
+      expect(existsSync(resolve(__dirname, '../public', `.${s}`)), s).toBe(true);
+    }
+  });
+
+  it('ships 6 campaign levels across 3 biomes plus endless mode and 5 dinosaur species', () => {
+    expect(E.LEVELS).toHaveLength(6);
+    expect(Object.keys(E.BIOMES).sort()).toEqual(['canyon', 'forest', 'volcanic']);
+    expect(Object.keys(E.SPECIES).sort()).toEqual(['carno', 'dilo', 'raptor', 'trex', 'trike']);
+    expect(E.SPECIES.trex.boss).toBe(true);
+  });
+
+  it('simulates realistic 4-wheel suspension, weaving trail movement, and flexing truck bed', () => {
+    const g = E.createGame({ level: 1, biome: 'forest', seed: 42 });
+    const startZ = g.state.truck.z;
+    let maxHeave = 0;
+    let maxPitch = 0;
+    let maxRoll = 0;
+    let wheelSpread = 0;
+
+    for (let i = 0; i < 180; i++) {
+      g.update(1 / 60);
+      maxHeave = Math.max(maxHeave, Math.abs(g.state.bed.heave));
+      maxPitch = Math.max(maxPitch, Math.abs(g.state.truck.pitch));
+      maxRoll = Math.max(maxRoll, Math.abs(g.state.truck.roll));
+      const drops = g.state.truck.wheelDrop;
+      wheelSpread = Math.max(wheelSpread, Math.max(...drops) - Math.min(...drops));
+    }
+
+    expect(g.state.truck.z).toBeGreaterThan(startZ + 45);
+    expect(maxHeave).toBeGreaterThan(0.005);
+    expect(maxPitch).toBeGreaterThan(0.005);
+    expect(maxRoll).toBeGreaterThan(0.005);
+    expect(wheelSpread).toBeGreaterThan(0.01);
+  });
+
+  it('supports 2P driver steering and throttle/brake control', () => {
+    const g = E.createGame({ level: 3, biome: 'canyon', twoPlayer: true, seed: 99 });
+    const initialSpeed = g.state.truck.speed;
+    for (let i = 0; i < 45; i++) {
+      g.update(1 / 60, { steer: 1, throttle: 1 });
+    }
+    expect(g.state.truck.speed).toBeGreaterThan(initialSpeed + 1);
+    expect(g.state.truck.yaw).toBeGreaterThan(0.1);
+  });
+
+  it('fires bullets with headshot crit detection and supports reloading', () => {
+    const g = E.createGame({ level: 1, seed: 7 });
+    const d = g.spawnDino('raptor');
+    const origin = g.getGunnerWorldPos();
+    // Place raptor directly behind tailgate for a clean headshot test
+    d.x = origin.x;
+    d.z = origin.z - 12;
+    d.y = E.terrainHeight(d.x, d.z, g.state.biome);
+
+    const dx = d.x - origin.x;
+    const dy = (d.y + d.headOffsetY) - (origin.y - 0.12);
+    const dz = (d.z + 0.5) - origin.z;
+
+    expect(g.fireBullet(dx, dy, dz)).toBe(true);
+    expect(g.state.weapon.ammo).toBe(29);
+    for (let i = 0; i < 15; i++) g.update(1 / 60);
+    expect(g.state.headshots).toBeGreaterThanOrEqual(1);
+    expect(g.state.kills).toBeGreaterThanOrEqual(1);
+
+    expect(g.startReload()).toBe(true);
+    expect(g.state.weapon.reloading).toBe(true);
+    for (let i = 0; i < 95; i++) g.update(1 / 60);
+    expect(g.state.weapon.reloading).toBe(false);
+    expect(g.state.weapon.ammo).toBe(30);
+  });
+
+  it('throws grenades that arc, detonate with AoE damage, and rock the truck bed', () => {
+    const g = E.createGame({ level: 2, seed: 11 });
+    const origin = g.getGunnerWorldPos();
+    const d1 = g.spawnDino('raptor');
+    const d2 = g.spawnDino('raptor');
+    d1.x = origin.x;
+    d1.z = origin.z - 14;
+    d2.x = origin.x + 1.2;
+    d2.z = origin.z - 14.5;
+
+    const startGrenades = g.state.weapon.grenades;
+    expect(g.throwGrenade(0, 0.05, -1)).toBe(true);
+    expect(g.state.weapon.grenades).toBe(startGrenades - 1);
+
+    let exploded = false;
+    let peakShake = 0;
+    for (let i = 0; i < 140; i++) {
+      g.update(1 / 60);
+      peakShake = Math.max(peakShake, g.state.bed.shake);
+      for (const ev of g.drainEvents()) {
+        if (ev.type === 'grenade_explode') exploded = true;
+      }
+    }
+    expect(exploded).toBe(true);
+    expect(peakShake).toBeGreaterThan(0.1);
+  });
+});
+

@@ -1,62 +1,110 @@
+import { ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import GameCard from '../home/GameCard';
+import { Crystals, Edge, Fossil, Worm } from '../home/Layers';
+import Scene from '../home/Scene';
+import '../home/home.css';
 import { GAMES } from '../lib/games';
-import { totalStarsEarned } from '../lib/progress';
-import { GameCategory } from '../lib/types';
+import { calm, useSeen } from '../lib/motion';
+import { GameMeta, Shelf as ShelfId } from '../lib/types';
 import PlayTimeBar from './PlayTimeBar';
 
-function GameGrid({ category }: { category: GameCategory }) {
-  const games = GAMES.filter((g) => g.category === category);
+/** Where the page was when a game was opened, so coming back lands on the same shelf. */
+let leftAt = 0;
+
+const on = (shelf: ShelfId) => GAMES.filter((g) => g.shelf === shelf);
+
+function cardSize(shelf: ShelfId, i: number, count: number): 'large' | 'wide' | 'normal' {
+  if (shelf !== 'big') return 'normal';
+  if (i === 0) return 'large';
+  return i >= count - 2 ? 'wide' : 'normal';
+}
+
+function Shelf({ id, title, note, games, art, quiet }: { id: ShelfId; title: string; note: string; games: GameMeta[]; art: ReactNode; quiet: boolean }) {
+  const [ref, seen] = useSeen<HTMLDivElement>(quiet);
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-      {games.map((game) => {
-        const stars = totalStarsEarned(game.id);
-        return (
-          <Link
-            key={game.id}
-            to={`/${game.id}`}
-            className={`group relative overflow-hidden rounded-2xl border border-slate-800 bg-gradient-to-br ${game.accent} p-[1px] transition-transform hover:-translate-y-0.5`}
-          >
-            <div className="rounded-2xl bg-slate-950/90 p-6 h-full flex flex-col gap-3">
-              <div className="text-5xl">{game.emoji}</div>
-              <h3 className="text-xl font-bold">{game.title}</h3>
-              <p className="text-base text-slate-400 flex-1">{game.tagline}</p>
-              <div className="flex items-center justify-between text-sm text-slate-500 mt-2">
-                <span>{game.levelsLabel ?? '10 stages'}</span>
-                {game.parentOnly && <span>🔒 Grown-ups only</span>}
-                {stars > 0 && <span className="text-amber-400">★ {stars}</span>}
-              </div>
-            </div>
-          </Link>
-        );
-      })}
-    </div>
+    <section id={`shelf-${id}`} className={`bp-shelf bp-shelf-${id}`} aria-labelledby={`h-${id}`}>
+      <div className="bp-shelf-head">
+        <div>
+          <h2 id={`h-${id}`}>{title}</h2>
+          <p>{note}</p>
+        </div>
+        {art}
+      </div>
+      <div ref={ref} className={`bp-grid bp-grid-${id} ${seen ? 'is-seen' : ''} ${quiet ? 'is-quiet' : ''}`}>
+        {games.map((g, i) => (
+          <GameCard key={g.id} game={g} index={i} size={cardSize(id, i, games.length)} />
+        ))}
+      </div>
+    </section>
   );
 }
 
+function jump(id: ShelfId) {
+  document.getElementById(`shelf-${id}`)?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+}
+
 export default function HomePage() {
+  const back = useRef(leftAt).current;
+  // coming back from a game: straight to where you were, without the entrance
+  const quiet = back > 0;
+  useLayoutEffect(() => {
+    if (back > 0) window.scrollTo(0, back);
+  }, [back]);
+  useEffect(() => {
+    const keep = () => {
+      leftAt = window.scrollY;
+    };
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => window.removeEventListener('scroll', keep);
+  }, []);
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-12 flex flex-col gap-12">
-      <div className="text-center flex flex-col gap-3">
-        <h1 className="text-5xl sm:text-6xl font-extrabold tracking-tight">🧠 BrainPlay</h1>
-        <p className="text-slate-400 text-lg">
-          {GAMES.length} free games. No sign-up. Every game gets trickier as you climb.
-        </p>
-      </div>
-      <PlayTimeBar />
-      <section>
-        <h2 className="text-base font-semibold uppercase tracking-wider text-slate-500 mb-4">Learn</h2>
-        <GameGrid category="learn" />
-      </section>
-      <section>
-        <h2 className="text-base font-semibold uppercase tracking-wider text-slate-500 mb-4">Play</h2>
-        <GameGrid category="play" />
-      </section>
-      <p className="text-center text-sm text-slate-600">
-        Progress is saved in this browser only. ·{' '}
-        <Link to="/parent" className="hover:text-slate-400">
-          Parent
-        </Link>
-      </p>
+    <div className="bp-home">
+      <Scene quiet={quiet} />
+      <main>
+        <div className="bp-ground">
+          <div className="bp-counter">
+            <PlayTimeBar />
+            <nav className="bp-jump" aria-label="Jump to">
+              <button type="button" onClick={() => jump('big')} style={{ background: '#ff8a6b' }}>
+                Big games
+              </button>
+              <button type="button" onClick={() => jump('learn')} style={{ background: '#62dbe2' }}>
+                Learn
+              </button>
+              <button type="button" onClick={() => jump('classic')} style={{ background: '#cdbcff' }}>
+                Classics
+              </button>
+            </nav>
+          </div>
+          <Shelf id="big" title="Big games" note="Our newest and biggest. Play games use play time." games={on('big')} art={<Worm />} quiet={quiet} />
+        </div>
+        <div className="bp-cave">
+          <Edge fill="#173f6b" lip="#6fe3e6" />
+          <Shelf id="learn" title="Learn" note="Always free, as long as you like." games={on('learn')} art={<Crystals />} quiet={quiet} />
+        </div>
+        <div className="bp-dig">
+          <Edge fill="#3a2347" lip="#8a6a9c" />
+          <Shelf id="classic" title="Classics" note="Dug up from our early days. Play games use play time." games={on('classic')} art={<Fossil />} quiet={quiet} />
+        </div>
+      </main>
+      <footer className="bp-rock">
+        <Edge fill="#1d1026" lip="#ff7a3d" />
+        <div className="bp-rock-in">
+          {on('grownups').map((g) => (
+            <Link key={g.id} to={`/${g.id}`} className="bp-locked">
+              <span aria-hidden="true">🔒</span>
+              <span>
+                <b>{g.title}</b> Grown-ups only
+              </span>
+            </Link>
+          ))}
+          <p>
+            Progress is saved in this browser only. <Link to="/parent">Parent</Link>
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }

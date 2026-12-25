@@ -32,13 +32,25 @@ export type EmbeddedGameId =
 
 export type GameCategory = 'learn' | 'play';
 
+/** Where a game sits on the home page, from the top down. */
+export type Shelf = 'big' | 'learn' | 'classic' | 'grownups';
+
 export interface GameMeta {
   id: GameId;
   title: string;
   tagline: string;
   emoji: string;
   category: GameCategory;
-  accent: string;
+  shelf: Shelf;
+  /** The game's own color (light enough for dark text), used on its card and its stage pages. */
+  tint: string;
+  /**
+   * Real pictures of the game for its card: public/cards/<id>.webp, and <id>-live.webp for a short
+   * moving clip. Learn games have a drawn picture instead (src/home/LearnArt.tsx).
+   */
+  pictures?: 'still' | 'live';
+  /** A sticker on the card, e.g. "New". Keep it to one game. */
+  sticker?: string;
   /**
    * Standalone games that run their own levels (not the 10-stage engine) set this to
    * the path of a static page under `public/`; the game page then embeds it.

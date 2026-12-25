@@ -14,8 +14,8 @@ export default function ParentPage() {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-8 py-10 flex flex-col gap-8">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold">Parent settings</h1>
-        <Link to="/" className="text-slate-400 hover:text-slate-100 text-sm font-medium">
+        <h1 className="font-display text-4xl">Parent settings</h1>
+        <Link to="/" className="bp-bar-home">
           ← Games
         </Link>
       </div>
@@ -45,11 +45,10 @@ function PinGate({ onOk }: { onOk: () => void }) {
     }
   }
 
-  const field =
-    'rounded-xl bg-slate-900 border border-slate-700 px-4 py-3 font-mono text-xl tracking-widest focus:outline-none focus:ring-2 focus:ring-amber-400';
+  const field = 'bp-field font-mono text-xl tracking-widest';
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 max-w-xs">
-      <p className="text-slate-400">
+    <form onSubmit={submit} className="bp-panel flex flex-col gap-4 max-w-sm">
+      <p>
         {setting ? 'Choose a parent PIN of 4 to 8 digits for this device.' : 'Enter the parent PIN.'}
       </p>
       <label className="sr-only" htmlFor="pin-a">
@@ -64,16 +63,16 @@ function PinGate({ onOk }: { onOk: () => void }) {
           <input id="pin-b" type="password" inputMode="numeric" maxLength={8} value={b} onChange={(e) => setB(e.target.value)} placeholder="Type it again" className={field} />
         </>
       )}
-      {err && <p className="text-rose-400">{err}</p>}
-      <button type="submit" className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-slate-950 hover:bg-amber-300">
+      {err && <p className="font-bold text-red-700">{err}</p>}
+      <button type="submit" className="bp-btn">
         {setting ? 'Save PIN' : 'Unlock'}
       </button>
     </form>
   );
 }
 
-const btn = 'rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 font-semibold hover:bg-slate-800';
-const btnOn = 'rounded-xl bg-amber-400 px-4 py-2 font-bold text-slate-950 hover:bg-amber-300';
+const btn = 'bp-btn bp-btn-quiet';
+const btnOn = 'bp-btn';
 
 function Settings() {
   const gate = useGate();
@@ -85,14 +84,14 @@ function Settings() {
 
   return (
     <div className="flex flex-col gap-8">
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 flex flex-col gap-3">
-        <h2 className="text-xl font-bold">Coin gate</h2>
-        <p className="text-slate-400">
+      <section className="bp-panel flex flex-col gap-3">
+        <h2 className="font-display text-2xl">Coin gate</h2>
+        <p className="text-ink/85">
           {gate.enabled
             ? 'On: Play games need play time from a code. Learn games are always free.'
             : 'Off: every game is free on this device.'}
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-3 pb-1">
           <button type="button" className={gate.enabled ? btnOn : btn} onClick={() => updateGate((s) => ({ ...s, enabled: true }))}>
             Gate on
           </button>
@@ -103,14 +102,14 @@ function Settings() {
       </section>
 
       {gate.enabled && (
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 flex flex-col gap-3">
-          <h2 className="text-xl font-bold">Unlock for a while</h2>
-          <p className="text-slate-400">
+        <section className="bp-panel flex flex-col gap-3">
+          <h2 className="font-display text-2xl">Unlock for a while</h2>
+          <p className="text-ink/85">
             {freeTimed
               ? `Free play until ${new Date(gate.freeUntil!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. The gate comes back on by itself.`
               : 'Every game is free for the time you pick, then the gate comes back on.'}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-3 pb-1">
             {[30, 60, 120, 240].map((m) => (
               <button key={m} type="button" className={btn} onClick={() => unlockFor(m)}>
                 +{m >= 60 ? `${m / 60} hour${m > 60 ? 's' : ''}` : `${m} min`}
@@ -126,13 +125,13 @@ function Settings() {
       )}
 
       {gate.enabled && (
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 flex flex-col gap-3">
-          <h2 className="text-xl font-bold">Play time left</h2>
-          <p className="text-3xl font-bold tabular-nums text-amber-300">
+        <section className="bp-panel flex flex-col gap-3">
+          <h2 className="font-display text-2xl">Play time left</h2>
+          <p className="font-display text-4xl tabular-nums">
             {formatTime(gate.bankSeconds)}
-            {free && <span className="ml-3 text-base font-semibold text-emerald-400">(not counting down during free play)</span>}
+            {free && <span className="ml-3 font-sans text-base font-extrabold text-emerald-800">(not counting down during free play)</span>}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-3 pb-1">
             {[10, 30, 60].map((m) => (
               <button key={m} type="button" className={btn} onClick={() => updateGate((s) => ({ ...s, bankSeconds: s.bankSeconds + m * 60 }))}>
                 Add {m} min
@@ -145,35 +144,35 @@ function Settings() {
         </section>
       )}
 
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 flex flex-col gap-2">
-        <h2 className="text-xl font-bold">Parent code</h2>
-        <p className="text-slate-400">
+      <section className="bp-panel flex flex-col gap-2">
+        <h2 className="font-display text-2xl">Parent code</h2>
+        <p className="text-ink/85">
           Type the parent code into any code box to open every game for {PARENT_FREE_MINUTES} minutes. It works every time, on any day, with no internet. Dino Convoy is the exception: it stays
           locked until the code is typed on its own page.
         </p>
       </section>
 
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 flex flex-col gap-3">
-        <h2 className="text-xl font-bold">Codes used on this device</h2>
+      <section className="bp-panel flex flex-col gap-3">
+        <h2 className="font-display text-2xl">Codes used on this device</h2>
         {recent.length ? (
-          <ul className="flex flex-col gap-1 text-slate-300">
+          <ul className="flex flex-col gap-1">
             {recent.map((u) => (
               <li key={u.code + u.at} className="flex flex-wrap gap-x-3">
                 <span className="font-mono">{u.code.slice(0, 3)}-{u.code.slice(3)}</span>
                 <span>{KIDS[u.player] ?? u.player}</span>
                 <span>{u.minutes} min</span>
-                <span className="text-slate-500">{new Date(u.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                <span className="text-ink/75">{new Date(u.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-slate-500">No codes used yet.</p>
+          <p className="text-ink/75">No codes used yet.</p>
         )}
       </section>
 
-      <p className="text-sm text-slate-500">
+      <p className="text-base text-slate-400">
         Everything here is saved in this browser and works without internet. To change the PIN, clear it with{' '}
-        <button type="button" className="text-sky-400 hover:text-sky-300" onClick={() => updateGate((s) => ({ ...s, pinHash: null }))}>
+        <button type="button" className="font-bold text-sun underline underline-offset-4 hover:text-white" onClick={() => updateGate((s) => ({ ...s, pinHash: null }))}>
           Reset PIN
         </button>{' '}
         and set a new one on your next visit.

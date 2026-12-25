@@ -147,7 +147,7 @@ await film('snake', '/#/snake/stage/3', { css: START, dpr: 2, secs: 14, setup: (
       return null; });
     if (dir) await key(p, dir);
   } } });
-await film('chess', '/#/chess/stage/6', { css: START, dpr: 2, secs: 1, setup: async () => {} });
+await film('chess', '/#/chess/stage/6', { css: START, dpr: 2, size: [960, 900], secs: 1, setup: async () => {} });
 await film('blaster', '/#/blaster/stage/3', { css: START, dpr: 2, secs: 5, setup: (p) => key(p, 'ArrowRight'), tick: async (p, s) => { const i = Math.round(s * 12); if (i % 10 === 4) await key(p, ' '); } });
 await film('dino', '/#/dino/stage/4', { css: START, dpr: 2, secs: 6, setup: (p) => key(p, 'ArrowRight') });
 await film('roboshooter', '/#/roboshooter/stage/4', { css: START, dpr: 2, secs: 7, setup: (p) => key(p, 'ArrowUp'), tick: async (p, s) => { const i = Math.round(s * 12); if (i % 24 === 20) await key(p, ' '); } });

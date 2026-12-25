@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync } from 
 import sharp from 'sharp';
 const root = process.env.FILM || 'film';
 const dirs = {};
-for (const a of readdirSync(root)) for (const s of readdirSync(`${root}/${a}`, { withFileTypes: true })) if (s.isDirectory()) dirs[s.name] = `${root}/${a}/${s.name}`;
+for (const r of root.split(',')) for (const a of existsSync(r) ? readdirSync(r) : []) for (const s of readdirSync(`${r}/${a}`, { withFileTypes: true })) if (s.isDirectory()) dirs[s.name] = `${r}/${a}/${s.name}`;
 const print = (name, buf) => { const b = buf.toString('base64'); for (let i = 0, k = 0; i < b.length; i += 60000, k++) console.log(`PIC ${name} ${k} ${b.slice(i, i + 60000)}`); console.log(`SIZE ${name} ${buf.length}`); };
 if (process.env.SHEETS) {
   for (const [n, d] of Object.entries(dirs)) {
@@ -20,6 +20,7 @@ if (process.env.SHEETS) {
     const at = (i) => `${d}/${String(i).padStart(3, '0')}.jpg`;
     const crop = (i) => { let s = sharp(at(i)); if (c.crop) { const [left, top, width, height] = c.crop; s = s.extract({ left, top, width, height }); } return s; };
     print(c.id + '.webp', await crop(c.still).resize(c.w || 800, Math.round((c.w || 800) * 0.625)).webp({ quality: 80, effort: 6 }).toBuffer());
+    if (c.from == null) continue;
     const w = c.lw || 480, h = Math.round(w * 0.625);
     const fr = []; for (let i = c.from; i < c.to; i++) fr.push(await crop(i).resize(w, h).png().toBuffer());
     print(c.id + '-live.webp', await sharp(fr, { join: { animated: true } }).webp({ quality: c.q || 50, effort: 5, loop: 0, delay: fr.map(() => 83), minSize: true }).toBuffer());

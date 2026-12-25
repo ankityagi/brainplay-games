@@ -13,11 +13,11 @@ env:
 jobs:
   film:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 7
     strategy:
       fail-fast: false
       matrix:
-        only: ['chess']
+        only: ['chess,jellyjam', 'dinoduel']
     env:
       ONLY: ${{ matrix.only }}
     steps:

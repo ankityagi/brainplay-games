@@ -81,7 +81,7 @@ await film('cricket', '/cricket/index.html', {
 });
 
 await film('jellyjam', '/jelly-jam/index.html', {
-  css: HIDE, warm: 0.5, secs: 5, dpr: 2,
+  css: HIDE + '#tools,.corner,#topBtns{display:none!important}', warm: 0, secs: 5, dpr: 2,
   setup: (p) => p.evaluate(() => (0, eval)(`
     JellyJam.start('level', 4); S.popups = [];
     window.__fill = () => { const g = S.game, ks = Object.keys(E.SHAPES).filter((k) => !E.SHAPES[k].bomb); const R = E.ROWS, C = E.COLS; const top = R - 7;
@@ -91,7 +91,8 @@ await film('jellyjam', '/jelly-jam/index.html', {
     __fill();
   `)),
   tick: (p, s) => p.evaluate((s2) => (0, eval)(`(() => { const g = S.game; if (!g || !g.cur) return; const i = ${Math.round(12)} * ${s2};
-    const m = Math.round(i) % 36; if (m > 4 && m < 14 && m % 2 === 0) g.move(1); if (m === 16) { while (g.cur && Math.min(...E.ROTATIONS[g.cur.key][g.cur.rot].map((c) => c[0] + g.cur.x)) > 6) g.move(-1); while (g.cur && Math.min(...E.ROTATIONS[g.cur.key][g.cur.rot].map((c) => c[0] + g.cur.x)) < 6 && g.move(1)); g.hardDrop(); } if (m === 33) __fill(); })()`), s),
+    const m = Math.round(i) % 36; const left = () => Math.min(...E.ROTATIONS[g.cur.key][g.cur.rot].map((c) => c[0] + g.cur.x));
+    if (m > 3 && m < 15 && m % 2 === 0 && left() < 6) g.move(1); if (m === 16) { for (let k = 0; k < 12 && left() !== 6; k++) g.move(left() < 6 ? 1 : -1); g.hardDrop(); } if (m === 35) __fill(); })()`), s),
 });
 
 const leaf = (lvl, warm, secs = 10) => ({

@@ -1554,5 +1554,42 @@ describe('Dino Convoy 3D tailgate survival page', () => {
     expect(exploded).toBe(true);
     expect(peakShake).toBeGreaterThan(0.1);
   });
+
+  it('lets agile dinos leap onto the pickup deck, scratch the bed, and get shot off point-blank', () => {
+    const g = E.createGame({ level: 1, seed: 23 });
+    const d = g.spawnDino('raptor');
+    // Position raptor right behind the tailgate so it immediately leaps onto the deck
+    d.x = g.state.truck.x;
+    d.z = g.state.truck.z - 5.5;
+    d.y = E.terrainHeight(d.x, d.z, g.state.biome);
+
+    let boarded = false;
+    let scratched = false;
+    const startHp = g.state.truck.hp;
+
+    for (let i = 0; i < 120; i++) {
+      g.update(1 / 60);
+      for (const ev of g.drainEvents()) {
+        if (ev.type === 'dino_boarded') boarded = true;
+        if (ev.type === 'dino_scratch') scratched = true;
+      }
+    }
+
+    expect(boarded).toBe(true);
+    expect(scratched).toBe(true);
+    expect(d.state).toBe('on_deck');
+    expect(g.state.truck.hp).toBeLessThan(startHp);
+
+    // Shoot the raptor point-blank off the deck
+    const origin = g.getGunnerWorldPos();
+    const dx = d.x - origin.x;
+    const dy = (d.y + d.headOffsetY * 0.82) - (origin.y - 0.10);
+    const dz = d.z - origin.z;
+    expect(g.fireBullet(dx, dy, dz)).toBe(true);
+    for (let i = 0; i < 10; i++) g.update(1 / 60);
+    expect(g.state.kills).toBeGreaterThanOrEqual(1);
+    expect(d.state).toBe('defeated');
+  });
 });
+
 

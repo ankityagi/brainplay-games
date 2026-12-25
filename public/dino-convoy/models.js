@@ -1271,23 +1271,35 @@
       frontR.hip.position.set(0.46 * bulk, -0.06, 0.62);
       bodyGroup.add(frontR.hip);
     } else {
-      var armLen = type === 'trex' ? 0.26 : 0.48;
+      var armLen = type === 'trex' ? 0.26 : 0.50;
       [-1, 1].forEach(function (side) {
         var armPivot = new THREE.Group();
-        armPivot.position.set(side * 0.28 * bulk, -0.06, 0.54);
+        armPivot.position.set(side * 0.28 * bulk, -0.04, 0.56);
         bodyGroup.add(armPivot);
-        var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.052 * bulk, 0.032 * bulk, armLen, 8), mat);
-        arm.position.set(0, -armLen * 0.42, 0.10);
-        arm.rotation.x = 0.75;
+        var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.054 * bulk, 0.034 * bulk, armLen, 8), mat);
+        arm.position.set(0, -armLen * 0.42, 0.14);
+        arm.rotation.x = 0.85;
         armPivot.add(arm);
 
-        // Feathered raptor forearm wing-quills!
+        // 3 curved razor claws at end of forearm (vividly visible while scratching on the truck deck!)
+        if (type !== 'trex') {
+          var handY = -armLen * 0.72;
+          var handZ = 0.34;
+          [-0.055, 0, 0.055].forEach(function (cx, ci) {
+            var claw = new THREE.Mesh(new THREE.ConeGeometry(0.022 * bulk, (ci === 1 ? 0.20 : 0.16) * bulk, 6), boneMat);
+            claw.position.set(cx * bulk, handY - 0.04, handZ + 0.08);
+            claw.rotation.x = Math.PI * 0.72;
+            armPivot.add(claw);
+          });
+        }
+
+        // Feathered raptor forearm wing-quills
         if (type === 'raptor') {
-          for (var af = 0; af < 4; af++) {
+          for (var af = 0; af < 2; af++) {
             addFeatherPlume(
               THREE, armPivot, featherMat,
-              side * 0.05, -0.12 - af * 0.08, -0.04 + af * 0.04,
-              0.14, 0.34,
+              side * 0.06, -0.14 - af * 0.14, 0.02 + af * 0.08,
+              0.20, 0.38,
               0.45, side * 0.35, side * 0.5
             );
           }
@@ -1330,23 +1342,19 @@
       ankleA = -0.20 - Math.max(0, -c) * 0.35;
       footA = -(hipA + kneeA + ankleA) * 0.7;
     } else if (p < 0.44) {
-      // GROUNDED STANCE / POWER PUSH PHASE (0 -> 0.44):
-      // Foot plants in front, leg compresses like a spring at mid-stance, then drives powerfully back!
       var st = p / 0.44;
       var springDip = Math.sin(st * Math.PI);
-      hipA = -0.62 + st * 1.12;          // femur sweeps from forward (-0.62) to back (+0.50)
-      kneeA = 0.58 + springDip * 0.34;   // tibia angled back, absorbs impact at mid-stance
-      ankleA = -0.58 - springDip * 0.26 + st * 0.25; // metatarsus springs forward then extends on toe-off
-      footA = -(hipA + kneeA + ankleA) * 0.88; // keep foot flat against dirt!
+      hipA = -0.62 + st * 1.12;
+      kneeA = 0.58 + springDip * 0.34;
+      ankleA = -0.58 - springDip * 0.26 + st * 0.25;
+      footA = -(hipA + kneeA + ankleA) * 0.88;
     } else {
-      // AIRBORNE SWING / RECOVERY PHASE (0.44 -> 1.0):
-      // Leg tucks sharply under body to clear ground, then whips forward to strike again!
       var sw = (p - 0.44) / 0.56;
       var tuck = Math.sin(sw * Math.PI);
-      hipA = 0.50 - sw * 1.12;           // femur whips forward
-      kneeA = 0.58 + tuck * 0.78;        // deep knee tuck during swing
-      ankleA = -0.33 - tuck * 0.65 - sw * 0.25; // heel folds tight
-      footA = 0.42 * tuck;               // toes curl down in mid-air
+      hipA = 0.50 - sw * 1.12;
+      kneeA = 0.58 + tuck * 0.78;
+      ankleA = -0.33 - tuck * 0.65 - sw * 0.25;
+      footA = 0.42 * tuck;
     }
 
     leg.hip.rotation.x = hipA;
@@ -1355,7 +1363,7 @@
     leg.foot.rotation.x = footA;
   }
 
-  function animateDinoMesh(mesh, dino, time) {
+  function animateDinoMesh(mesh, dino, time, truck, bed) {
     var u = mesh.userData;
     mesh.position.set(dino.x, dino.y, dino.z);
 
@@ -1366,44 +1374,128 @@
       return;
     }
 
-    mesh.rotation.set(0, dino.yaw, 0);
+    // --- Mid-Air Pounce onto the Pickup Truck Deck ---
+    if (dino.state === 'boarding') {
+      var bp = dino.boardProgress || 0;
+      var arcPitch = (0.5 - bp) * 0.85;
+      mesh.rotation.order = 'YXZ';
+      mesh.rotation.set(arcPitch, dino.yaw, 0);
 
-    var ph = dino.stridePhase;
-    solveDigitigradeLeg(u.legL, ph, u.isQuad);
-    solveDigitigradeLeg(u.legR, ph + Math.PI, u.isQuad);
-
-    if (u.isQuad && u.frontL && u.frontR) {
-      solveDigitigradeLeg(u.frontL, ph + Math.PI * 0.85, true);
-      solveDigitigradeLeg(u.frontR, ph - Math.PI * 0.15, true);
+      u.bodyGroup.position.y = 1.18;
+      u.bodyGroup.rotation.set(-0.22, 0, 0);
+      // Hind legs stretched back during leap, forearms outstretched forward to grab the deck!
+      [u.legL, u.legR].forEach(function (lg) {
+        lg.hip.rotation.x = 0.72 - bp * 1.15;
+        lg.knee.rotation.x = 0.65;
+        lg.ankle.rotation.x = -0.55;
+        lg.foot.rotation.x = 0.35;
+      });
+      for (var bi = 0; bi < u.arms.length; bi++) {
+        u.arms[bi].rotation.set(-1.05, 0, (bi === 0 ? -0.25 : 0.25));
+      }
+      u.neckPivot.rotation.set(0.15, 0, 0);
+      if (u.headGroup) u.headGroup.rotation.set(0.1, 0, 0);
+      u.jawPivot.rotation.x = 0.68; // wide open snarl mid-leap!
+      u.tail1.rotation.set(-0.25, Math.sin(time * 12) * 0.15, 0);
+      u.tail2.rotation.set(-0.15, Math.sin(time * 12 - 0.6) * 0.2, 0);
+      if (u.tail3) u.tail3.rotation.set(-0.1, Math.sin(time * 12 - 1.2) * 0.25, 0);
     }
+    // --- On the Pickup Truck Deck: Crouched Clinging & Furious Claw Scratching! ---
+    else if (dino.state === 'on_deck') {
+      var deckPitch = truck && bed ? (truck.pitch + bed.pitch) : 0;
+      var deckRoll = truck && bed ? -(truck.roll + bed.roll) : 0;
+      mesh.rotation.order = 'YXZ';
+      mesh.rotation.set(deckPitch, dino.yaw, deckRoll);
 
-    // Dynamic predatory horizontal crouch + double-frequency footfall hip bob
-    var lungeBoost = dino.lungeTimer > 0 ? Math.sin((dino.lungeTimer / 0.35) * Math.PI) : 0;
-    var hipBob = Math.abs(Math.sin(ph)) * 0.14;
-    var torsoPitch = (u.isQuad ? 0.0 : 0.14) + Math.sin(ph * 2) * 0.06 + lungeBoost * 0.24;
-    var torsoRoll = Math.sin(ph) * 0.075;
-    var torsoYaw = Math.cos(ph) * 0.055; // hip twist on each stride
+      // Slash cycle: rapid wind-up -> ferocious downward/inward claw rake!
+      var sFrac = dino.scratchTimer > 0 ? (1 - dino.scratchTimer / 0.44) : 0;
+      var isSlashing = dino.scratchTimer > 0;
+      var slashWave = isSlashing ? Math.sin(sFrac * Math.PI) : 0;
+      var side = dino.scratchSide || 1;
+      var idleFrenzy = Math.sin(time * 9.5 + dino.id);
 
-    u.bodyGroup.position.y = (u.isQuad ? 1.08 : 1.32) + hipBob + lungeBoost * 0.22;
-    u.bodyGroup.rotation.set(torsoPitch, torsoYaw, torsoRoll);
+      // Deep crouched stance gripping the diamond-plate deck
+      u.bodyGroup.position.y = 0.96 + (isSlashing ? (sFrac < 0.35 ? 0.16 : -0.06) : Math.abs(idleFrenzy) * 0.05);
+      u.bodyGroup.rotation.set(
+        0.34 + (isSlashing ? (sFrac < 0.35 ? -0.28 : 0.32) : idleFrenzy * 0.06),
+        isSlashing ? side * slashWave * 0.28 : Math.sin(time * 5.2 + dino.id) * 0.10,
+        isSlashing ? -side * slashWave * 0.18 : idleFrenzy * 0.05
+      );
 
-    // Bird-like head stabilization: neck & head counter-pitch/roll to keep eyes locked on the truck!
-    u.neckPivot.rotation.set(-torsoPitch * 0.65 + lungeBoost * 0.18, -torsoYaw * 0.7, -torsoRoll * 0.6);
-    if (u.headGroup) {
-      u.headGroup.rotation.set(-torsoPitch * 0.35, -torsoYaw * 0.3, -torsoRoll * 0.35);
+      // Planted hind legs gripping the shaking deck
+      [u.legL, u.legR].forEach(function (lg, idx) {
+        var bracing = Math.sin(time * 8 + idx * Math.PI) * 0.06;
+        lg.hip.rotation.x = -0.58 + bracing;
+        lg.knee.rotation.x = 1.18 - bracing;
+        lg.ankle.rotation.x = -0.82;
+        lg.foot.rotation.x = 0.22;
+      });
+
+      // Ferocious alternating claw-scratching forearm swipes!
+      for (var ai = 0; ai < u.arms.length; ai++) {
+        var armSide = ai === 0 ? -1 : 1;
+        var activeArm = isSlashing && (armSide === side);
+        if (activeArm) {
+          // Wind up high (-1.45), then rake claws fiercely downward across the deck (+0.55)!
+          var rakeX = sFrac < 0.32
+            ? (-0.4 - (sFrac / 0.32) * 1.15)
+            : (-1.55 + ((sFrac - 0.32) / 0.68) * 2.15);
+          var rakeZ = -armSide * (0.25 + slashWave * 0.55);
+          u.arms[ai].rotation.set(rakeX, armSide * slashWave * 0.4, rakeZ);
+        } else {
+          // Off-hand claw braces / scrapes rapidly against the bed rail
+          var offScrape = Math.sin(time * 16 + ai * 2.1) * 0.32;
+          u.arms[ai].rotation.set(-0.65 + offScrape, 0, armSide * 0.18);
+        }
+      }
+
+      // Snapping jaws & lunging head right in the gunner's face!
+      u.neckPivot.rotation.set(-0.18 + slashWave * 0.32, isSlashing ? -side * slashWave * 0.18 : 0, 0);
+      if (u.headGroup) u.headGroup.rotation.set(-0.12 + slashWave * 0.15, 0, idleFrenzy * 0.08);
+      u.jawPivot.rotation.x = 0.26 + Math.abs(Math.sin(time * 11 + dino.id)) * 0.32 + slashWave * 0.42;
+
+      // Tail whips frantically behind the tailgate for balance
+      u.tail1.rotation.set(-0.22, Math.sin(time * 10 + dino.id) * 0.32, 0);
+      u.tail2.rotation.set(-0.12, Math.sin(time * 10 + dino.id - 0.7) * 0.42, 0);
+      if (u.tail3) u.tail3.rotation.set(-0.08, Math.sin(time * 10 + dino.id - 1.4) * 0.48, 0);
     }
-    u.jawPivot.rotation.x = 0.08 + Math.abs(Math.sin(time * 4.2 + dino.id)) * 0.20 + lungeBoost * 0.58;
+    // --- Chasing on the Trail ---
+    else {
+      mesh.rotation.set(0, dino.yaw, 0);
 
-    // Traveling lateroflexion wave down 3-segment tail (controls angular momentum during sprint!)
-    u.tail1.rotation.set(-torsoPitch * 0.45 + Math.sin(ph * 2) * 0.05, Math.sin(ph) * 0.20, 0);
-    u.tail2.rotation.set(Math.sin(ph * 2 - 0.7) * 0.06, Math.sin(ph - 0.85) * 0.28, 0);
-    if (u.tail3) {
-      u.tail3.rotation.set(Math.sin(ph * 2 - 1.4) * 0.07, Math.sin(ph - 1.7) * 0.36, 0);
-    }
+      var ph = dino.stridePhase;
+      solveDigitigradeLeg(u.legL, ph, u.isQuad);
+      solveDigitigradeLeg(u.legR, ph + Math.PI, u.isQuad);
 
-    // Subtle forearm flutter while sprinting
-    for (var ai = 0; ai < u.arms.length; ai++) {
-      u.arms[ai].rotation.x = Math.sin(ph + ai * Math.PI) * 0.18;
+      if (u.isQuad && u.frontL && u.frontR) {
+        solveDigitigradeLeg(u.frontL, ph + Math.PI * 0.85, true);
+        solveDigitigradeLeg(u.frontR, ph - Math.PI * 0.15, true);
+      }
+
+      var lungeBoost = dino.lungeTimer > 0 ? Math.sin((dino.lungeTimer / 0.35) * Math.PI) : 0;
+      var hipBob = Math.abs(Math.sin(ph)) * 0.14;
+      var torsoPitch = (u.isQuad ? 0.0 : 0.14) + Math.sin(ph * 2) * 0.06 + lungeBoost * 0.24;
+      var torsoRoll = Math.sin(ph) * 0.075;
+      var torsoYaw = Math.cos(ph) * 0.055;
+
+      u.bodyGroup.position.y = (u.isQuad ? 1.08 : 1.32) + hipBob + lungeBoost * 0.22;
+      u.bodyGroup.rotation.set(torsoPitch, torsoYaw, torsoRoll);
+
+      u.neckPivot.rotation.set(-torsoPitch * 0.65 + lungeBoost * 0.18, -torsoYaw * 0.7, -torsoRoll * 0.6);
+      if (u.headGroup) {
+        u.headGroup.rotation.set(-torsoPitch * 0.35, -torsoYaw * 0.3, -torsoRoll * 0.35);
+      }
+      u.jawPivot.rotation.x = 0.08 + Math.abs(Math.sin(time * 4.2 + dino.id)) * 0.20 + lungeBoost * 0.58;
+
+      u.tail1.rotation.set(-torsoPitch * 0.45 + Math.sin(ph * 2) * 0.05, Math.sin(ph) * 0.20, 0);
+      u.tail2.rotation.set(Math.sin(ph * 2 - 0.7) * 0.06, Math.sin(ph - 0.85) * 0.28, 0);
+      if (u.tail3) {
+        u.tail3.rotation.set(Math.sin(ph * 2 - 1.4) * 0.07, Math.sin(ph - 1.7) * 0.36, 0);
+      }
+
+      for (var ci = 0; ci < u.arms.length; ci++) {
+        u.arms[ci].rotation.set(Math.sin(ph + ci * Math.PI) * 0.18, 0, 0);
+      }
     }
 
     if (dino.hitFlash > 0) {

@@ -252,6 +252,61 @@
       osc.stop(now + 0.05);
     }
 
+    function playDeckLand() {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      // Heavy metallic clank + thud when a dino lands on the steel bed!
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(165, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+      g.gain.setValueAtTime(0.28, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
+
+    function playClawScratch() {
+      var c = ensureCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      // High-resonance abrasive metallic scrape (claws raking diamond-plate steel!)
+      var src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      var bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 5.5;
+      bp.frequency.setValueAtTime(3400, now);
+      bp.frequency.exponentialRampToValueAtTime(1150, now + 0.24);
+
+      var g = c.createGain();
+      g.gain.setValueAtTime(0.26, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(c.destination);
+      src.start(now);
+      src.stop(now + 0.27);
+
+      // Subtle predator hiss/snarl layered underneath
+      var hiss = c.createOscillator();
+      var hg = c.createGain();
+      hiss.type = 'sawtooth';
+      hiss.frequency.setValueAtTime(310, now);
+      hiss.frequency.exponentialRampToValueAtTime(150, now + 0.18);
+      hg.gain.setValueAtTime(0.08, now);
+      hg.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
+      hiss.connect(hg);
+      hg.connect(c.destination);
+      hiss.start(now);
+      hiss.stop(now + 0.21);
+    }
+
     return {
       startEngine: startEngine,
       stopEngine: stopEngine,
@@ -262,6 +317,8 @@
       playExplosion: playExplosion,
       playSuspensionThud: playSuspensionThud,
       playTruckHit: playTruckHit,
+      playDeckLand: playDeckLand,
+      playClawScratch: playClawScratch,
       playRoar: playRoar,
       playHitMarker: playHitMarker,
       toggleMute: function () {

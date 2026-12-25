@@ -65,6 +65,7 @@
       frontArmor: 1.0,
       scale: 1.0,
       boss: false,
+      canBoard: true,
     },
     dilo: {
       id: 'dilo',
@@ -84,6 +85,7 @@
       frontArmor: 1.0,
       scale: 1.12,
       boss: false,
+      canBoard: true,
     },
     trike: {
       id: 'trike',
@@ -103,6 +105,7 @@
       frontArmor: 0.65,
       scale: 1.35,
       boss: false,
+      canBoard: false,
     },
     carno: {
       id: 'carno',
@@ -122,6 +125,7 @@
       frontArmor: 0.85,
       scale: 1.48,
       boss: false,
+      canBoard: false,
     },
     trex: {
       id: 'trex',
@@ -141,8 +145,16 @@
       frontArmor: 0.88,
       scale: 2.0,
       boss: true,
+      canBoard: false,
     },
   };
+
+  // Boarding slots on the pickup truck bed deck (truck local coordinates)
+  var DECK_SLOTS = [
+    { x: -0.58, y: 0.56, z: -2.02 },
+    { x: 0.0, y: 0.56, z: -2.18 },
+    { x: 0.56, y: 0.56, z: -2.00 },
+  ];
 
   var LEVELS = [
     {
@@ -443,12 +455,16 @@
     };
 
     function pushEvent(type, data) {
-      var ev = { type: type };
+      var ev = {};
       if (data) {
         for (var k in data) {
-          if (Object.prototype.hasOwnProperty.call(data, k)) ev[k] = data[k];
+          if (Object.prototype.hasOwnProperty.call(data, k)) {
+            if (k === 'type') ev.dinoType = data[k];
+            else ev[k] = data[k];
+          }
         }
       }
+      ev.type = type;
       state.events.push(ev);
     }
 
@@ -510,6 +526,7 @@
         score: sp.score,
         scale: sp.scale,
         boss: sp.boss,
+        canBoard: !!sp.canBoard,
         frontArmor: sp.frontArmor,
         weaveAmp: sp.weaveAmp,
         weaveFreq: sp.weaveFreq,
@@ -519,10 +536,17 @@
         attackCooldown: 0.6 + rng() * 0.5,
         attackInterval: sp.attackCooldown,
         lungeTimer: 0,
+        scratchTimer: 0,
+        scratchSide: rng() > 0.5 ? 1 : -1,
+        deckSlot: -1,
+        boardProgress: 0,
+        boardStartX: 0,
+        boardStartY: 0,
+        boardStartZ: 0,
         hitFlash: 0,
         stridePhase: rng() * Math.PI * 2,
         stunTimer: 0,
-        state: 'chasing', // 'chasing' | 'defeated'
+        state: 'chasing', // 'chasing' | 'boarding' | 'on_deck' | 'defeated'
         defeatTimer: 0,
         tumbleRotX: 0,
         tumbleRotZ: 0,
@@ -534,15 +558,60 @@
       return dino;
     }
 
+    function isDinoActive(d) {
+      return d.state === 'chasing' || d.state === 'boarding' || d.state === 'on_deck';
+    }
+
+    function bedLocalToWorld(lx, ly, lz) {
+      var t = state.truck;
+      var b = state.bed;
+      var sinY = Math.sin(t.yaw);
+      var cosY = Math.cos(t.yaw);
+      var totalPitch = t.pitch + b.pitch;
+      var totalRoll = t.roll + b.roll;
+      var localY = ly + b.heave;
+      // Apply pitch/roll vertical lift and lateral shift
+      var pitchLift = Math.sin(totalPitch) * lz;
+      var rollLift = Math.sin(totalRoll) * lx;
+      var rollShift = Math.sin(totalRoll) * localY * 0.35;
+      var rx = lx + rollShift;
+      return {
+        x: t.x + cosY * rx + sinY * lz,
+        y: t.y + localY - pitchLift + rollLift,
+        z: t.z - sinY * rx + cosY * lz,
+      };
+    }
+
+    function claimFreeDeckSlot(dinoX) {
+      var taken = [false, false, false];
+      for (var i = 0; i < state.dinos.length; i++) {
+        var od = state.dinos[i];
+        if ((od.state === 'boarding' || od.state === 'on_deck') && od.deckSlot >= 0) {
+          taken[od.deckSlot] = true;
+        }
+      }
+      var best = -1;
+      var bestDist = 1e9;
+      for (var s = 0; s < DECK_SLOTS.length; s++) {
+        if (taken[s]) continue;
+        var wp = bedLocalToWorld(DECK_SLOTS[s].x, DECK_SLOTS[s].y, DECK_SLOTS[s].z);
+        var dist = Math.abs(wp.x - dinoX);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = s;
+        }
+      }
+      return best;
+    }
+
     function getGunnerWorldPos() {
       var t = state.truck;
       var b = state.bed;
       var sinY = Math.sin(t.yaw);
       var cosY = Math.cos(t.yaw);
-      // Gunner stands/sits in the pickup bed behind the cab (local z = -1.25, y = 1.65)
-      var localZ = -1.25;
-      var localY = 1.65 + b.heave;
-      // Pitch tilts rear bed vertically
+      // Gunner stands/sits in the pickup bed behind the cab (local z = -0.65, y = 1.75)
+      var localZ = -0.65;
+      var localY = 1.75 + b.heave;
       var pitchLift = -Math.sin(t.pitch + b.pitch) * localZ;
       var rollShift = Math.sin(t.roll + b.roll) * localY * 0.45;
       return {
@@ -568,13 +637,14 @@
 
       var origin = getGunnerWorldPos();
       var muzzleSpeed = 135;
+      // Spawn close to gunner so point-blank shots hit dinos scratching right on the deck
       var bullet = {
         id: state.nextId++,
-        x: origin.x + dirX * 1.1,
-        y: origin.y + dirY * 1.1 - 0.12,
-        z: origin.z + dirZ * 1.1,
+        x: origin.x + dirX * 0.42,
+        y: origin.y + dirY * 0.42 - 0.10,
+        z: origin.z + dirZ * 0.42,
         prevX: origin.x,
-        prevY: origin.y - 0.12,
+        prevY: origin.y - 0.10,
         prevZ: origin.z,
         vx: dirX * muzzleSpeed,
         vy: dirY * muzzleSpeed,
@@ -645,7 +715,8 @@
     }
 
     function damageDino(dino, dmg, isHeadshot, knockX, knockY, knockZ) {
-      if (dino.state !== 'chasing') return;
+      if (!isDinoActive(dino)) return;
+      var wasOnDeck = dino.state === 'on_deck' || dino.state === 'boarding';
       dino.hp -= dmg;
       dino.hitFlash = 0.14;
       if (isHeadshot) state.headshots++;
@@ -653,10 +724,11 @@
       if (dino.hp <= 0) {
         dino.hp = 0;
         dino.state = 'defeated';
+        dino.deckSlot = -1;
         dino.defeatTimer = 1.6;
         dino.vx = knockX || (rng() - 0.5) * 8;
-        dino.vy = knockY || 6.5;
-        dino.vz = (knockZ !== undefined ? knockZ : -6) + state.truck.vz * 0.1;
+        dino.vy = wasOnDeck ? 7.8 : (knockY || 6.5);
+        dino.vz = wasOnDeck ? (state.truck.vz - 11.5) : ((knockZ !== undefined ? knockZ : -6) + state.truck.vz * 0.1);
         state.kills++;
         state.combo++;
         state.comboTimer = 4.0;
@@ -670,8 +742,13 @@
           z: dino.z,
           boss: dino.boss,
           headshot: isHeadshot,
+          fromDeck: wasOnDeck,
         });
       } else {
+        // Brief stagger if blasted right in the face on the deck
+        if (wasOnDeck && isHeadshot) {
+          dino.stunTimer = Math.max(dino.stunTimer, 0.25);
+        }
         pushEvent('dino_hit', {
           id: dino.id,
           x: dino.x,
@@ -697,7 +774,7 @@
       var hits = 0;
       for (var i = 0; i < state.dinos.length; i++) {
         var d = state.dinos[i];
-        if (d.state !== 'chasing') continue;
+        if (!isDinoActive(d)) continue;
         var dx = d.x - g.x;
         var dy = d.y + d.height * 0.5 - g.y;
         var dz = d.z - g.z;
@@ -707,7 +784,7 @@
           var invD = dist > 0.01 ? 1 / dist : 1;
           var impulse = 14 * falloff;
           d.stunTimer = Math.max(d.stunTimer, d.boss ? 0.4 : 0.95);
-          d.z -= 3.2 * falloff;
+          if (d.state === 'chasing') d.z -= 3.2 * falloff;
           damageDino(
             d,
             g.damage * falloff,
@@ -934,13 +1011,14 @@
         // Check against dinosaurs (segment-sphere intersection for fast bullets)
         for (var j = 0; j < state.dinos.length; j++) {
           var d = state.dinos[j];
-          if (d.state !== 'chasing') continue;
+          if (!isDinoActive(d)) continue;
 
-          // Head sphere
+          // Head sphere (lower crouch when on deck!)
+          var crouchMult = d.state === 'on_deck' ? 0.82 : 1.0;
           var hx = d.x;
-          var hy = d.y + d.headOffsetY;
+          var hy = d.y + d.headOffsetY * crouchMult;
           var hz = d.z + d.radius * 0.45;
-          if (segSphereHit(bl.prevX, bl.prevY, bl.prevZ, bl.x, bl.y, bl.z, hx, hy, hz, d.headRadius + 0.25)) {
+          if (segSphereHit(bl.prevX, bl.prevY, bl.prevZ, bl.x, bl.y, bl.z, hx, hy, hz, d.headRadius + 0.28)) {
             state.shotsHit++;
             damageDino(d, bl.damage * 2.0, true, bl.vx * 0.04, 5.5, -5.0);
             hit = true;
@@ -949,9 +1027,9 @@
 
           // Body sphere
           var bx = d.x;
-          var by = d.y + d.height * 0.5;
+          var by = d.y + d.height * 0.5 * crouchMult;
           var bz = d.z;
-          if (segSphereHit(bl.prevX, bl.prevY, bl.prevZ, bl.x, bl.y, bl.z, bx, by, bz, d.radius + 0.22)) {
+          if (segSphereHit(bl.prevX, bl.prevY, bl.prevZ, bl.x, bl.y, bl.z, bx, by, bz, d.radius + 0.25)) {
             state.shotsHit++;
             damageDino(d, bl.damage * d.frontArmor, false, bl.vx * 0.03, 4.5, -4.0);
             hit = true;
@@ -1000,7 +1078,7 @@
         var directHit = false;
         for (var j = 0; j < state.dinos.length; j++) {
           var d = state.dinos[j];
-          if (d.state !== 'chasing') continue;
+          if (!isDinoActive(d)) continue;
           var dx = g.x - d.x;
           var dy = g.y - (d.y + d.height * 0.5);
           var dz = g.z - d.z;
@@ -1065,7 +1143,85 @@
           d.stunTimer = Math.max(0, d.stunTimer - dt);
         }
 
-        // Target point is just behind the truck's tailgate
+        // --- Parabolic Leap onto the Pickup Truck Bed Deck ---
+        if (d.state === 'boarding') {
+          var bSlot = DECK_SLOTS[d.deckSlot] || DECK_SLOTS[1];
+          var targetPos = bedLocalToWorld(bSlot.x, bSlot.y, bSlot.z);
+          d.boardProgress = Math.min(1, d.boardProgress + dt / 0.42);
+          var bp = d.boardProgress;
+          d.x = lerp(d.boardStartX, targetPos.x, bp);
+          d.z = lerp(d.boardStartZ, targetPos.z, bp);
+          d.y = lerp(d.boardStartY, targetPos.y, bp) + Math.sin(bp * Math.PI) * 1.45;
+          d.yaw = lerp(d.yaw, t.yaw, Math.min(1, dt * 14));
+          d.vx = t.vx;
+          d.vz = t.vz;
+
+          if (d.boardProgress >= 1) {
+            d.state = 'on_deck';
+            d.attackCooldown = 0.28; // immediately starts scratching the deck!
+            d.scratchTimer = 0;
+            // Heavy landing thud rocks the pickup bed!
+            state.bed.heaveVel -= 1.8;
+            state.bed.shake = Math.min(1.2, state.bed.shake + 0.45);
+            state.truck.pitchVel -= 0.35;
+            state.truck.rollVel += (bSlot.x > 0 ? -0.32 : bSlot.x < 0 ? 0.32 : 0);
+            pushEvent('dino_boarded', { id: d.id, type: d.type, slot: d.deckSlot, x: d.x, y: d.y, z: d.z });
+          }
+          continue;
+        }
+
+        // --- On the Pickup Deck: Clinging & Furiously Scratching! ---
+        if (d.state === 'on_deck') {
+          var oSlot = DECK_SLOTS[d.deckSlot] || DECK_SLOTS[1];
+          // Subtle lateral shift during claw slashes
+          var slashShift = d.scratchTimer > 0 ? Math.sin((d.scratchTimer / 0.44) * Math.PI) * 0.14 * d.scratchSide : 0;
+          var deckPos = bedLocalToWorld(oSlot.x + slashShift, oSlot.y, oSlot.z);
+          d.x = deckPos.x;
+          d.y = deckPos.y;
+          d.z = deckPos.z;
+          d.vx = t.vx;
+          d.vz = t.vz;
+          d.yaw = t.yaw;
+
+          if (d.scratchTimer > 0) d.scratchTimer = Math.max(0, d.scratchTimer - dt);
+          d.attackCooldown -= dt;
+
+          if (d.attackCooldown <= 0 && d.stunTimer <= 0) {
+            d.scratchTimer = 0.44;
+            d.scratchSide = -d.scratchSide;
+            d.attackCooldown = 0.92;
+            var scratchDmg = Math.max(5, Math.round(d.damage * 0.85));
+            t.hp = Math.max(0, t.hp - scratchDmg);
+            t.damageFlash = 0.48;
+
+            // Claws raking the steel bed rock & vibrate the deck!
+            state.bed.shake = Math.min(1.3, state.bed.shake + 0.55);
+            state.bed.heaveVel += 0.95;
+            state.bed.rollVel += d.scratchSide * 0.65;
+            state.combo = 0;
+
+            var sparkPos = bedLocalToWorld(oSlot.x + d.scratchSide * 0.25, oSlot.y + 0.28, oSlot.z + 0.45);
+            pushEvent('dino_scratch', {
+              dinoId: d.id,
+              type: d.type,
+              side: d.scratchSide,
+              damage: scratchDmg,
+              hp: t.hp,
+              x: sparkPos.x,
+              y: sparkPos.y,
+              z: sparkPos.z,
+            });
+
+            if (t.hp <= 0) {
+              state.phase = 'lost';
+              pushEvent('game_over', { score: state.score, kills: state.kills });
+              return;
+            }
+          }
+          continue;
+        }
+
+        // --- Chasing on the Trail ---
         var tailgateZ = t.z - 2.9;
         var distZ = tailgateZ - d.z;
         var weave = Math.sin(state.time * d.weaveFreq + d.weavePhase) * d.weaveAmp * clamp(distZ / 22, 0.12, 1.0);
@@ -1077,7 +1233,6 @@
         var desiredSpeed = Math.max(d.speed, t.speed + 2.6) * catchUp * speedMult;
 
         if (distZ < d.attackRange) {
-          // Match truck speed right behind the tailgate and lunge!
           desiredSpeed = t.speed * (distZ < 1.2 ? 0.85 : 1.03);
         }
 
@@ -1091,7 +1246,6 @@
         d.x += d.vx * dt;
         d.z += d.vz * dt;
 
-        // Keep behind truck bumper
         if (d.z > t.z - 2.4) {
           d.z = t.z - 2.4;
         }
@@ -1107,7 +1261,22 @@
           }
         }
 
-        // Lunge & attack tailgate when in range
+        // Agile dinos (Velociraptors & Dilophosaurs) leap right onto the pickup deck!
+        if (d.canBoard && d.stunTimer <= 0 && distZ <= 6.2 && Math.abs(d.x - t.x) < 4.5) {
+          var freeSlot = claimFreeDeckSlot(d.x);
+          if (freeSlot >= 0) {
+            d.deckSlot = freeSlot;
+            d.state = 'boarding';
+            d.boardProgress = 0;
+            d.boardStartX = d.x;
+            d.boardStartY = d.y;
+            d.boardStartZ = d.z;
+            pushEvent('dino_leap', { id: d.id, type: d.type, slot: freeSlot });
+            continue;
+          }
+        }
+
+        // Heavy dinos (or agile dinos if deck is full) lunge & slam the tailgate
         if (d.lungeTimer > 0) d.lungeTimer = Math.max(0, d.lungeTimer - dt);
         d.attackCooldown -= dt;
         var distToTailgate = Math.sqrt(Math.pow(d.x - t.x, 2) + Math.pow(d.z - tailgateZ, 2));
@@ -1116,7 +1285,6 @@
           d.lungeTimer = 0.35;
           t.hp = Math.max(0, t.hp - d.damage);
           t.damageFlash = 0.55;
-          // Heavy slam rocks the truck bed & suspension!
           state.bed.shake = Math.min(1.3, state.bed.shake + (d.boss ? 1.0 : 0.65));
           state.bed.heaveVel += d.boss ? 2.2 : 1.3;
           state.truck.pitchVel += d.boss ? 0.9 : 0.5;
@@ -1152,7 +1320,7 @@
       // Check if current wave is cleared
       var activeDinos = 0;
       for (var j = 0; j < state.dinos.length; j++) {
-        if (state.dinos[j].state === 'chasing') activeDinos++;
+        if (isDinoActive(state.dinos[j])) activeDinos++;
       }
 
       if (state.spawnQueue.length === 0 && activeDinos === 0) {
@@ -1235,6 +1403,7 @@
     SPECIES: SPECIES,
     LEVELS: LEVELS,
     WHEEL_OFFSETS: WHEEL_OFFSETS,
+    DECK_SLOTS: DECK_SLOTS,
     roadCenterX: roadCenterX,
     roadSlopeX: roadSlopeX,
     terrainHeight: terrainHeight,

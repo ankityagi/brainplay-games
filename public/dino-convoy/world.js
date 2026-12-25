@@ -6,6 +6,7 @@
   function h1(n) { var s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
   function h2(a, b) { return h1(a * 1.37 + b * 17.13); }
   function mix(a, b, t) { return a + (b - a) * t; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
   var LOOKS = {
     forest: {
@@ -29,13 +30,13 @@
   };
 
   var tex = {}, envBin = {};
-  var SRGB = { g_moss: 1, g_leaves: 1, g_dirt: 1, g_rocks: 1, g_cliff: 1, bark: 1, bough: 1, fern: 1, grass: 1, sky_day: 1, puff: 1 };
-  var NAMES = ['g_moss', 'g_leaves', 'g_dirt', 'g_rocks', 'g_cliff', 'n_moss', 'n_leaves', 'n_dirt', 'n_rocks', 'n_cliff', 'bark', 'bark_n', 'bough', 'fern', 'grass', 'noise', 'puff', 'sky_day'];
+  var SRGB = { g_moss: 1, g_leaves: 1, g_dirt: 1, g_rocks: 1, g_cliff: 1, bark: 1, bough: 1, leafy: 1, fern: 1, grass: 1, sky_day: 1, puff: 1 };
+  var NAMES = ['g_moss', 'g_leaves', 'g_dirt', 'g_rocks', 'g_cliff', 'n_moss', 'n_leaves', 'n_dirt', 'n_rocks', 'n_cliff', 'bark', 'bark_n', 'bough', 'leafy', 'fern', 'grass', 'noise', 'puff', 'sky_day'];
 
   function load(THREE, base, loadTexture, step) {
     var jobs = NAMES.map(function (n) {
       return loadTexture(base + n + '.webp', !!SRGB[n]).then(function (t) {
-        if (n !== 'bough' && n !== 'fern' && n !== 'grass' && n !== 'puff') t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        if (n !== 'bough' && n !== 'leafy' && n !== 'fern' && n !== 'grass' && n !== 'puff') t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = 8;
         tex[n] = t; if (step) step();
       });
@@ -231,12 +232,12 @@
       var m = keep(new THREE.MeshStandardMaterial({ map: map, alphaTest: o.cut || 0.4, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, envMapIntensity: K.envI * 0.9, color: col(o.color || 0xffffff) }));
       m.onBeforeCompile = function (sh) {
         sh.uniforms.uTime = uTime; sh.uniforms.uSway = { value: o.sway }; sh.uniforms.uTrans = { value: o.trans };
-        sh.vertexShader = 'uniform float uTime, uSway;\nattribute float aBend;\nvarying float vShade;\n' + sh.vertexShader
-          .replace('#include <begin_vertex>', ['#include <begin_vertex>', 'vShade = 1.0;', '#ifdef USE_INSTANCING', 'float wp = uTime * 1.7 + instanceMatrix[ 3 ].x * 0.35 + instanceMatrix[ 3 ].z * 0.27;', 'vShade = 0.80 + 0.40 * fract( instanceMatrix[ 3 ].x * 3.17 + instanceMatrix[ 3 ].z * 1.93 );', '#else', 'float wp = uTime * 1.7;', '#endif', 'transformed.x += ( sin( wp + position.y ) + 0.5 * sin( wp * 2.3 + position.x * 2.0 ) ) * uSway * aBend;', 'transformed.z += cos( wp * 0.83 + position.y ) * uSway * 0.7 * aBend;'].join('\n'));
-        sh.fragmentShader = 'uniform float uTrans;\nvarying float vShade;\n' + sh.fragmentShader
-          .replace('#include <map_fragment>', 'vec4 texelColor = mapTexelToLinear( texture2D( map, vUv, -1.6 ) );\ndiffuseColor *= texelColor;\ndiffuseColor.rgb *= vShade;\n')
+        sh.vertexShader = 'uniform float uTime, uSway;\nattribute float aBend;\nvarying float vShade;\nvarying float vIn;\n' + sh.vertexShader
+          .replace('#include <begin_vertex>', ['#include <begin_vertex>', 'vShade = 1.0; vIn = smoothstep( 0.0, 0.75, aBend );', '#ifdef USE_INSTANCING', 'float wp = uTime * 1.7 + instanceMatrix[ 3 ].x * 0.35 + instanceMatrix[ 3 ].z * 0.27;', 'vShade = 0.80 + 0.40 * fract( instanceMatrix[ 3 ].x * 3.17 + instanceMatrix[ 3 ].z * 1.93 );', '#else', 'float wp = uTime * 1.7;', '#endif', 'transformed.x += ( sin( wp + position.y ) + 0.5 * sin( wp * 2.3 + position.x * 2.0 ) ) * uSway * aBend;', 'transformed.z += cos( wp * 0.83 + position.y ) * uSway * 0.7 * aBend;'].join('\n'));
+        sh.fragmentShader = 'uniform float uTrans;\nvarying float vShade;\nvarying float vIn;\n' + sh.fragmentShader
+          .replace('#include <map_fragment>', 'vec4 texelColor = mapTexelToLinear( texture2D( map, vUv, -1.6 ) );\ndiffuseColor *= texelColor;\ndiffuseColor.rgb *= vShade * mix( 0.50, 1.0, vIn );\n')
           .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal );\nvec3 geometryNormal = normal;\n')
-          .replace('#include <aomap_fragment>', ['reflectedLight.directSpecular *= 0.22;', '#if NUM_DIR_LIGHTS > 0', ' float bk = max( dot( normalize( -vViewPosition ), directionalLights[ 0 ].direction ), 0.0 );', ' reflectedLight.directDiffuse += diffuseColor.rgb * vec3( 1.0, 1.08, 0.55 ) * directionalLights[ 0 ].color * uTrans * ( 0.10 + 0.55 * pow( bk, 4.0 ) ) * shT;', '#endif'].join('\n'))
+          .replace('#include <aomap_fragment>', ['reflectedLight.directSpecular *= 0.22; reflectedLight.indirectDiffuse *= mix( 0.62, 1.0, vIn );', '#if NUM_DIR_LIGHTS > 0', ' float bk = max( dot( normalize( -vViewPosition ), directionalLights[ 0 ].direction ), 0.0 );', ' reflectedLight.directDiffuse += diffuseColor.rgb * vec3( 1.0, 1.08, 0.55 ) * directionalLights[ 0 ].color * uTrans * ( 0.10 + 0.55 * pow( bk, 4.0 ) ) * shT;', '#endif'].join('\n'))
           .replace('#include <lights_fragment_begin>', 'float shT = 1.0;\n#include <lights_fragment_begin>\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n shT = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, vDirectionalShadowCoord[ 0 ] );\n#endif');
       };
       m.customProgramCacheKey = function () { return 'convoy-leaf'; };
@@ -245,7 +246,7 @@
     function leafDepth(map, cut) { return keep(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: map, alphaTest: cut, side: THREE.DoubleSide })); }
 
     // ---- geometry builders
-    function Soup() { this.p = []; this.n = []; this.u = []; this.b = []; this.i = []; }
+    function Soup(u0, u1) { this.u0 = u0 === undefined ? 0.02 : u0; this.u1 = u1 === undefined ? 0.98 : u1; this.p = []; this.n = []; this.u = []; this.b = []; this.i = []; }
     Soup.prototype.v = function (p, n, u, v, b) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.u.push(u, v); this.b.push(b); return this.b.length - 1; };
     Soup.prototype.geo = function () {
       var g = keep(new THREE.BufferGeometry());
@@ -260,42 +261,111 @@
         if (k) { x += cy * Math.cos(ang) * len / segs; z += sy * Math.cos(ang) * len / segs; y += Math.sin(ang) * len / segs; }
         var w = wid * 0.5, nx = mix(x - center[0], 0, nUp), ny = mix(y - center[1], 1, nUp), nz = mix(z - center[2], 0, nUp), l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
         var n = [nx * l, ny * l, nz * l], sag = -0.24 * wid, b = bend0 + t * (1 - bend0);
-        var a = [s.v([x - sy * w, y + sag, z + cy * w], n, 0.02, t, b), s.v([x, y, z], n, 0.5, t, b), s.v([x + sy * w, y + sag, z - cy * w], n, 0.98, t, b)];
+        var a = [s.v([x - sy * w, y + sag, z + cy * w], n, s.u0, t, b), s.v([x, y, z], n, (s.u0 + s.u1) / 2, t, b), s.v([x + sy * w, y + sag, z - cy * w], n, s.u1, t, b)];
         if (prev) s.i.push(prev[0], prev[1], a[0], a[0], prev[1], a[1], prev[1], prev[2], a[1], a[1], prev[2], a[2]);
         prev = a;
       }
     }
-    function firTree(seed) {
-      var s = new Soup(), tr = new Soup(), Ht = mix(15, 23, h1(seed)), rad = mix(0.24, 0.40, h1(seed + 1)), bare = mix(0.16, 0.34, h1(seed + 2));
-      var lx = (h1(seed + 3) - 0.5) * 0.8, lz = (h1(seed + 4) - 0.5) * 0.8, seg = 9, rows = 9;
-      var at = function (t) { return [lx * t * t, Ht * t, lz * t * t]; };
+    // One tapering, bent length of wood along a list of points
+    function wood(tr, pts, r0, r1, sides, vs) {
+      var last = pts.length - 1, base = tr.b.length, len = 0, w = sides + 1;
+      for (var i = 0; i <= last; i++) {
+        var a = pts[Math.max(0, i - 1)], b = pts[Math.min(last, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = 1 / (Math.hypot(dx, dy, dz) || 1); dx *= l; dy *= l; dz *= l;
+        if (i) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
+        var ux = dz, uy = 0, uz = -dx; if (Math.abs(dy) > 0.94) { ux = 1; uz = 0; } var d = ux * dx + uy * dy + uz * dz; ux -= d * dx; uy -= d * dy; uz -= d * dz; l = 1 / Math.hypot(ux, uy, uz); ux *= l; uy *= l; uz *= l;
+        var vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux, rr = mix(r0, r1, i / last);
+        for (var k = 0; k <= sides; k++) {
+          var q = k / sides * Math.PI * 2, c = Math.cos(q), e = Math.sin(q), nx = ux * c + vx * e, ny = uy * c + vy * e, nz = uz * c + vz * e;
+          tr.v([pts[i][0] + nx * rr, pts[i][1] + ny * rr, pts[i][2] + nz * rr], [nx, ny, nz], k / sides * (vs || 0.5), len / 2.2, 0);
+          if (i && k) { var o = base + i * w + k; tr.i.push(o - w - 1, o - w, o - 1, o - w, o, o - 1); }
+        }
+      }
+    }
+    function trunkOf(tr, seed, Ht, rad, at, flute) {
+      var seg = 11, rows = 10;
       for (var r = 0; r <= rows; r++) {
-        var t = Math.pow(r / rows, 1.5), c = at(t), rr = rad * (1 - t * 0.93) * (1 + 0.9 * Math.exp(-t * 60)) + 0.01;
+        var t = Math.pow(r / rows, 1.6), c = at(t), rr = rad * (1 - t * 0.93) * (1 + 0.95 * Math.exp(-t * 55)) + 0.01;
         for (var k = 0; k <= seg; k++) {
-          var q = k / seg * Math.PI * 2, fl = 1 + 0.10 * Math.sin(q * 5 + seed) * Math.exp(-t * 40);
-          tr.v([c[0] + Math.cos(q) * rr * fl, c[1] - (r === 0 ? 0.6 : 0), c[2] + Math.sin(q) * rr * fl], [Math.cos(q), 0.05, Math.sin(q)], k / seg * 2, c[1] / 2.2, 0);
+          var q = k / seg * Math.PI * 2, fl = 1 + (0.12 * Math.sin(q * 5 + seed) + 0.07 * Math.sin(q * 3 + seed * 2)) * Math.exp(-t * flute);
+          tr.v([c[0] + Math.cos(q) * rr * fl, c[1] - (r === 0 ? Math.max(0.7, rad * 2.2) : 0), c[2] + Math.sin(q) * rr * fl], [Math.cos(q), 0.05, Math.sin(q)], Math.round(rad * 6 + 1) * k / seg, c[1] / 2.2, 0);
           if (r && k) { var o = tr.b.length - 1, w = seg + 1; tr.i.push(o - w - 1, o - 1, o - w, o - w, o - 1, o); }
         }
       }
-      var whorls = rich ? 17 : 12;
-      for (var i = 0; i < whorls; i++) {
-        var f = i / (whorls - 1), ty = mix(bare, 0.985, Math.pow(f, 0.86)), n = f > 0.9 ? 3 : 5, L = mix(3.7, 0.7, Math.pow(f, 0.9)) * mix(0.85, 1.15, h2(seed, i)) * (f < 0.12 ? 0.75 : 1), root = at(ty);
-        for (k = 0; k < n; k++) {
-          var yaw = (k + h2(seed + 5, i * 7 + k) * 0.7) / n * Math.PI * 2 + i * 1.1, ll = L * mix(0.72, 1.12, h2(seed + 9, i * 5 + k));
-          strip(s, [root[0], root[1] + (h2(seed, k * 3 + i) - 0.5) * 0.5, root[2]], yaw, mix(-0.02, 0.62, f), ll, ll * 0.86, mix(0.62, 0.35, f), 3, 0.45, 0.10, at(ty - 0.10));
+    }
+    // A conifer in two versions that share every branch: the near one carries real limbs with sprays hanging off
+    // both sides, the far one a single card per limb.
+    // o: height, radius, bare (share of trunk without crown), limb, whorls, per (limbs per whorl), droop, ragged
+    function conifer(seed, o) {
+      var near = new Soup(), far = new Soup(), tr = new Soup(), trFar = new Soup(), Ht = o.height, lx = (h1(seed + 3) - 0.5) * 0.045 * Ht, lz = (h1(seed + 4) - 0.5) * 0.045 * Ht;
+      var at = function (t) { return [lx * t * t, Ht * t, lz * t * t]; };
+      trunkOf(tr, seed, Ht, o.radius, at, o.flute || 40); trunkOf(trFar, seed, Ht, o.radius, at, o.flute || 40);
+      for (var i = 0; i < o.whorls; i++) {
+        var f = i / (o.whorls - 1), ty = mix(o.bare, 0.99, Math.pow(f, 0.88)), n = f > 0.92 ? 3 : o.per;
+        var L = o.limb * mix(1, 0.13, Math.pow(f, o.shape || 0.95)) * mix(0.82, 1.15, h2(seed, i)) * (f < 0.10 ? 0.72 : 1);
+        for (var k = 0; k < n; k++) {
+          if (h2(seed + 31, i * 9 + k) < (o.ragged || 0) * (1 - f)) continue;
+          var yaw = (k + h2(seed + 5, i * 7 + k) * 0.75) / n * Math.PI * 2 + i * 1.1, ll = L * mix(0.62, 1.18, h2(seed + 9, i * 5 + k)), rise = mix(0.10, 0.72, f) + (h2(seed + 11, i * 5 + k) - 0.5) * 0.24, dr = mix(o.droop, 0.25, f);
+          var root = at(clamp(ty + (h2(seed, k * 3 + i) - 0.5) * 0.030, 0, 1)), cy = Math.cos(yaw), sy = Math.sin(yaw), cen = at(Math.max(0, ty - 0.06));
+          strip(far, root, yaw, rise, ll * 1.06, ll * 0.84, dr, 3, 0.45, 0.06, cen);
+          // the limb: sags under its load, then turns up at the tip
+          var M = 5, pts = [root], ang = [rise], x = root[0], y = root[1], z = root[2];
+          for (var m = 1; m <= M; m++) { var t = m / M, a = rise - dr * Math.sin(t * Math.PI * 0.72); x += cy * Math.cos(a) * ll / M; z += sy * Math.cos(a) * ll / M; y += Math.sin(a) * ll / M; pts.push([x, y, z]); ang.push(a); }
+          if (ll < 0.95) { strip(near, root, yaw, rise, ll * 1.1, ll * 0.8, dr, 2, 0.45, 0.25, cen); strip(near, root, yaw + 0.7, rise + 0.3, ll * 0.8, ll * 0.6, dr, 1, 0.45, 0.2, cen); continue; }
+          wood(tr, [pts[0], pts[2], pts[3], pts[4]], Math.min(o.radius * 0.30, 0.016 + ll * 0.011), 0.007, 3, 0.3);
+          var pairs = ll > 2.1 ? 3 : 2;
+          for (var q = 0; q < pairs; q++) for (var sd = -1; sd <= 1; sd += 2) {
+            var u = mix(0.30, 0.80, (q + (sd > 0 ? 0.42 : 0)) / (pairs - 0.4)) + (h2(seed + 13, i * 31 + k * 7 + q * 2 + sd) - 0.5) * 0.08, iu = Math.min(M - 1, Math.floor(u * M)), fu = u * M - iu, A = pts[iu], B = pts[iu + 1];
+            var sl = ll * mix(0.56, 0.36, u) * mix(0.8, 1.15, h2(seed + 17, i * 13 + k * 5 + q + sd)), p0 = [mix(A[0], B[0], fu), mix(A[1], B[1], fu), mix(A[2], B[2], fu)];
+            strip(near, p0, yaw + sd * mix(1.02, 0.62, u), ang[iu] * 0.6 + (h2(seed + 19, i * 3 + k + q * 5 + sd) - 0.45) * 0.36, sl, sl * 0.66, 0.42 + o.droop * 0.5, 2, 0.40, 0.10 + u * 0.62, cen);
+          }
+          strip(near, pts[3], yaw, ang[M] - 0.05, ll * 0.50, ll * 0.36, 0.15, 2, 0.45, 0.72, cen);
         }
       }
-      // a few dead, bare stubs below the crown
-      for (i = 0; i < 7; i++) {
-        var y = Ht * mix(0.09, bare + 0.04, h2(seed + 21, i)), aa = h2(seed + 23, i) * 6.28, len = mix(0.5, 1.5, h2(seed + 25, i)), b0 = tr.b.length, R = 0.028;
-        for (r = 0; r < 2; r++) for (k = 0; k < 3; k++) { q = k / 3 * 6.28; var e = r ? 0.25 : 1; tr.v([Math.cos(aa) * len * r + Math.cos(q) * R * e * Math.sin(aa), y - r * len * 0.28 + Math.sin(q) * R * e, Math.sin(aa) * len * r - Math.cos(q) * R * e * Math.cos(aa)], [0, 1, 0], k * 0.1, r * 0.6, 0); }
-        for (k = 0; k < 3; k++) { var k2 = (k + 1) % 3; tr.i.push(b0 + k, b0 + 3 + k, b0 + k2, b0 + k2, b0 + 3 + k, b0 + 3 + k2); }
+      // dead, bare stubs below the crown
+      for (i = 0; i < 9; i++) {
+        var yy = Ht * mix(0.08, o.bare + 0.05, h2(seed + 21, i)), aa = h2(seed + 23, i) * 6.28, len = o.radius * mix(1.6, 5.5, h2(seed + 25, i)), ca = Math.cos(aa), sa = Math.sin(aa), c0 = at(yy / Ht);
+        wood(tr, [c0, [c0[0] + ca * len * 0.6, yy - len * 0.06, c0[2] + sa * len * 0.6], [c0[0] + ca * len, yy - len * mix(0.1, 0.42, h2(seed + 27, i)), c0[2] + sa * len]], o.radius * 0.085, 0.006, 3, 0.3);
       }
-      return { crown: s.geo(), trunk: tr.geo() };
+      return { near: near.geo(), far: far.geo(), trunk: tr.geo(), trunkFar: trFar.geo() };
     }
-    function fernPlant(seed) {
-      var s = new Soup(), n = 9;
-      for (var i = 0; i < n; i++) { var yaw = (i + h2(seed, i) * 0.8) / n * 6.283, L = mix(0.62, 1.0, h2(seed + 1, i)); strip(s, [0, 0.03, 0], yaw, mix(0.95, 1.25, h2(seed + 2, i)), L, L * 0.42, mix(1.3, 1.9, h2(seed + 3, i)), 4, 0.75, 0.0, [0, -0.5, 0]); }
+    // A plant that forks again and again. out gets a {p, yaw, rise, s} at every twig end for leaves to sit on.
+    // o: segs, bend (wander per step), up (pull to the light), kids, spread, shrink, sides
+    function limb(tr, out, rnd, p, yaw, rise, len, rad, depth, o) {
+      var pts = [p], x = p[0], y = p[1], z = p[2], n = o.segs, forks = [];
+      for (var i = 1; i <= n; i++) {
+        yaw += (rnd() - 0.5) * o.bend * 1.4; rise += (rnd() - 0.5) * o.bend + (1.35 - rise) * o.up;
+        x += Math.cos(yaw) * Math.cos(rise) * len / n; z += Math.sin(yaw) * Math.cos(rise) * len / n; y += Math.sin(rise) * len / n; pts.push([x, y, z]);
+        if (depth > 0 && i >= Math.ceil(n * 0.4)) forks.push([[x, y, z], yaw, rise, i / n]);
+        if (out && depth < (o.leafDepth || 1) && i < n && rnd() < 0.75) out.push({ p: [x, y, z], yaw: yaw + (rnd() < 0.5 ? 1 : -1) * 1.1, rise: rise * 0.5, s: 0.8 });
+      }
+      wood(tr, pts, rad, rad * (depth ? 0.55 : 0.18), depth ? o.sides || 5 : 3, 0.5);
+      if (out && !depth) out.push({ p: pts[n], yaw: yaw, rise: rise, s: 1 });
+      for (var f = 0; f < forks.length; f++) for (var k = 0; k < o.kids; k++) {
+        var F = forks[f], sd = (f + k) % 2 ? 1 : -1;
+        limb(tr, out, rnd, F[0], F[1] + sd * o.spread * mix(0.6, 1.3, rnd()), F[2] + (rnd() - 0.4) * o.spread * 0.9, len * o.shrink * mix(0.7, 1.15, rnd()), rad * mix(0.62, 0.45, F[3]), depth - 1, o);
+      }
+    }
+    function dice(seed) { var i = 0; return function () { return h2(seed, ++i * 1.37); }; }
+    // Stems from one root with leafy sprigs. o adds: stems, height, rad, depth, leaf (size), half (which sprig), base (spread of the stems), each (sprigs per twig)
+    function bush(seed, o) {
+      var tr = new Soup(), s = o.half === 1 ? new Soup(0.51, 0.99) : o.half === 0 ? new Soup(0.01, 0.49) : new Soup(), rnd = dice(seed), tips = [], cen = [0, o.height * 0.35, 0];
+      for (var i = 0; i < o.stems; i++) { var a = (i + rnd() * 0.7) / o.stems * 6.283, b = o.base || 0.05; limb(tr, tips, rnd, [Math.cos(a) * b, -0.06, Math.sin(a) * b], a, o.stems > 1 ? mix(0.75, 1.35, rnd()) : 1.45, o.height * mix(0.5, 0.75, rnd()), o.rad, o.depth, o); }
+      tips.forEach(function (t) {
+        for (var e = 0; e < (o.each || 1); e++) {
+          var l = o.leaf * t.s * mix(0.75, 1.2, rnd()), far = Math.min(1, Math.hypot(t.p[0] / (o.height * 0.55), (t.p[1] - cen[1]) / (o.height * 0.65), t.p[2] / (o.height * 0.55)));
+          strip(s, t.p, t.yaw + e * 2.2 + (rnd() - 0.5) * 0.8, clamp(t.rise, -0.1, 1.2) * 0.7 + (rnd() - 0.4) * 0.5, l, l * (o.wide || 0.55), 0.55, o.leaf > 0.9 ? 2 : 1, 0.4, 0.15 + 0.6 * far, cen);
+        }
+      });
+      return { leaves: s.geo(), wood: tr.geo() };
+    }
+    function bare(seed, o) { var tr = new Soup(), rnd = dice(seed); for (var i = 0; i < o.stems; i++) { var a = (i + rnd() * 0.7) / o.stems * 6.283; limb(tr, null, rnd, [0, -0.1, 0], a, o.stems > 1 ? mix(0.5, 1.2, rnd()) : 1.5, o.height * mix(0.6, 0.9, rnd()), o.rad, o.depth, o); } return tr.geo(); }
+    function fernPlant(seed, n) {
+      var s = new Soup();
+      for (var i = 0; i < n; i++) {
+        // young fronds stand up in the middle, old ones lie out flat around them
+        var g = (i + 0.5) / n, yaw = i * 2.4 + h2(seed, i) * 0.6, L = mix(1.05, 0.55, g * g) * mix(0.8, 1.15, h2(seed + 1, i));
+        strip(s, [Math.cos(yaw) * 0.04, 0.02 + g * 0.05, Math.sin(yaw) * 0.04], yaw, mix(0.75, 1.42, g) + (h2(seed + 2, i) - 0.5) * 0.2, L, L * mix(0.36, 0.46, h2(seed + 4, i)), mix(1.75, 1.0, g) * mix(0.85, 1.2, h2(seed + 3, i)), 5, 0.72, 0.05, [0, -0.5, 0]);
+      }
       return s.geo();
     }
     function grassTuft(seed) {
@@ -352,7 +422,7 @@
         .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular *= 0.15; reflectedLight.indirectDiffuse *= mix( 0.55, 1.0, smoothstep( -0.6, 0.5, wn0.y ) );');
     };
     rockMat.customProgramCacheKey = function () { return 'convoy-rock'; };
-    var barkMat = keep(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, roughness: 0.94, metalness: 0, envMapIntensity: K.envI, color: col(biomeId === 'volcanic' ? 0x4a4442 : 0xb3a897) }));
+    var barkMat = keep(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, roughness: 0.94, metalness: 0, envMapIntensity: K.envI, color: col(biomeId === 'volcanic' ? 0x3d3b3a : 0xb3a897) }));
 
     // ---- scattering: every kind has slots that hop to the front once the truck has left them behind
     var FAR = 108, NEAR = 42, SPAN = FAR + NEAR, sets = [], dm = new THREE.Object3D();
@@ -361,12 +431,28 @@
       meshes.forEach(function (list) { list.forEach(function (m) { m.count = 0; m.frustumCulled = false; scene.add(m); }); });
       for (var i = 0; i < count; i++) { var v = i % meshes.length; slots.push({ v: v, k: used[v] = (used[v] === undefined ? 0 : used[v] + 1), z: 0, lap: NaN, n: i }); }
       meshes.forEach(function (list, v) { list.forEach(function (m) { m.count = (used[v] || 0) + 1; }); });
-      sets.push({ slots: slots, meshes: meshes, place: place, count: count });
+      var lod = meshes[0].some(function (m) { return m.userData.lod; });
+      sets.push({ slots: slots, meshes: meshes, place: place, count: count, mats: lod ? new Float32Array(count * 16) : null, seen: [NaN, NaN] });
     }
     function inst(geo, mat, n, shadow, receive, depth) {
       var m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = !!shadow; m.receiveShadow = receive !== false; if (depth) m.customDepthMaterial = depth; keep(m); return m;
     }
-    function updateScatter(tz) {
+    // Plants with two versions show the detailed one only close by; the lists are redone every few metres
+    var NEAR_IN = rich ? 22 : 12;
+    function sortNear(S, tx, tz) {
+      S.seen[0] = tx; S.seen[1] = tz;
+      S.meshes.forEach(function (list, v) {
+        var a = 0, b = 0, i, k;
+        for (i = v; i < S.count; i += S.meshes.length) {
+          var s = S.slots[i], o = i * 16, dx = S.mats[o + 12] - tx, dz = S.mats[o + 14] - tz, lim = NEAR_IN + (s.close ? 3 : 0), at = i * 16;
+          s.close = dx * dx + dz * dz < lim * lim; var n = s.close ? a++ : b++;
+          for (k = 0; k < list.length; k++) if ((list[k].userData.lod === 1) === s.close) list[k].instanceMatrix.array.set(S.mats.subarray(at, at + 16), n * 16);
+        }
+        for (k = 0; k < list.length; k++) { list[k].count = list[k].userData.lod === 1 ? a : b; list[k].visible = list[k].count > 0; list[k].instanceMatrix.needsUpdate = true; }
+      });
+    }
+    function lod(list) { list.forEach(function (m, i) { m.userData.lod = i < 2 ? 1 : 2; }); return list; }
+    function updateScatter(tx, tz) {
       for (var q = 0; q < sets.length; q++) {
         var S = sets[q], dirty = {};
         for (var i = 0; i < S.count; i++) {
@@ -379,8 +465,10 @@
           dm.rotation.set(0, h1(seed + 1.5) * 6.283, 0);
           S.place(s, z, seed, dm);
           dm.updateMatrix(); dirty[s.v] = 1;
+          if (S.mats) { dm.matrix.toArray(S.mats, i * 16); s.close = false; continue; }
           var L = S.meshes[s.v]; for (var k = 0; k < L.length; k++) L[k].setMatrixAt(s.k, dm.matrix);
         }
+        if (S.mats) { var fresh = false; for (var d in dirty) fresh = true; if (fresh || !(Math.abs(tx - S.seen[0]) + Math.abs(tz - S.seen[1]) < 2.5)) sortNear(S, tx, tz); continue; }
         for (var v in dirty) S.meshes[v].forEach(function (m) { m.instanceMatrix.needsUpdate = true; });
       }
     }
@@ -390,29 +478,69 @@
       dm.position.set(x, H(x, z) - sink, z);
     }
     var N = rich ? 1 : 0.6, cnt = function (n) { return Math.max(3, Math.round(n * N)); };
-    var grassM = leafMaterial(tex.grass, { sway: 0.05, trans: 0.55, cut: 0.35, color: biomeId === 'forest' ? 0xb8c49a : biomeId === 'canyon' ? 0xe6cf96 : 0x6d6258 });
+    var grassM = leafMaterial(tex.grass, { sway: 0.05, trans: 0.55, cut: 0.35, color: biomeId === 'forest' ? 0xe0dba0 : biomeId === 'canyon' ? 0xe6cf96 : 0x6d6258 });
 
     if (biomeId === 'forest') {
       var crownM = leafMaterial(tex.bough, { sway: 0.10, trans: 0.42, cut: 0.42, color: 0xb9b793 }), crownD = leafDepth(tex.bough, 0.42);
-      var nT = cnt(168), V = 4, trees = [];
-      for (var t = 0; t < V; t++) { var ft = firTree(11 + t * 37), per = Math.ceil(nT / V); trees.push([inst(ft.trunk, barkMat, per, true), inst(ft.crown, crownM, per, true, true, crownD)]); }
-      scatter(nT, trees, function (s, z, seed, o) {
-        var ring = h1(seed + 4.5), off = ring < 0.42 ? mix(1.0, 7, h1(seed + 5.5)) : ring < 0.75 ? mix(6, 20, h1(seed + 5.5)) : mix(18, 44, h1(seed + 5.5));
-        onSide(z, seed, off, 0.15); o.scale.setScalar(mix(0.72, 1.18, h1(seed + 6.5)));
+      var redM = keep(barkMat.clone()); redM.color = col(0xb98a6c);
+      var stand = function (seed, n, o, wood) { var g = conifer(seed, o); return lod([inst(g.trunk, wood || barkMat, n, true), inst(g.near, crownM, n, true, true, crownD), inst(g.trunkFar, wood || barkMat, n, true), inst(g.far, crownM, n, true, true, crownD)]); };
+      // tall firs of different ages and shapes
+      var nT = cnt(156), per = Math.ceil(nT / 3), firs = [
+        stand(11, per, { height: 21, radius: 0.36, bare: 0.20, limb: 3.7, whorls: rich ? 17 : 12, per: 5, droop: 0.62 }),
+        stand(48, per, { height: 16, radius: 0.27, bare: 0.12, limb: 3.0, whorls: rich ? 15 : 11, per: 5, droop: 0.50, shape: 0.8 }),
+        stand(85, per, { height: 24, radius: 0.42, bare: 0.36, limb: 3.3, whorls: rich ? 15 : 11, per: 4, droop: 0.86, ragged: 0.42, shape: 1.3 }),
+      ];
+      scatter(nT, firs, function (s, z, seed, o) {
+        var ring = h1(seed + 4.5), off = ring < 0.36 ? mix(1.2, 7, h1(seed + 5.5)) : ring < 0.75 ? mix(6, 20, h1(seed + 5.5)) : mix(18, 44, h1(seed + 5.5));
+        onSide(z, seed, off, 0.15); o.scale.setScalar(mix(0.70, 1.16, h1(seed + 6.5)));
+      });
+      // a few old giants with red, furrowed bark
+      scatter(cnt(17), [stand(23, cnt(17), { height: 34, radius: 1.05, bare: 0.33, limb: 4.4, whorls: rich ? 15 : 10, per: 5, droop: 0.95, ragged: 0.35, flute: 12, shape: 0.7 }, redM)], function (s, z, seed, o) {
+        onSide(z, seed, mix(3.4, 26, h1(seed + 5.5)), 0.2); o.scale.setScalar(mix(0.78, 1.22, h1(seed + 6.5)));
       });
       // young firs whose boughs reach the ground
-      var yg = new Soup(); for (var w = 0; w < 7; w++) for (var b = 0; b < 5; b++) { var fw = w / 6; strip(yg, [0, 0.15 + fw * 2.4, 0], (b + h2(3, w * 5 + b) * 0.6) / 5 * 6.283 + w, mix(0.05, 0.9, fw), mix(1.25, 0.45, fw), mix(1.15, 0.42, fw), 0.4, 2, 0.45, 0.1, [0, 0.6 + fw, 0]); }
-      scatter(cnt(46), [[inst(yg.geo(), crownM, cnt(46), true, true, crownD)]], function (s, z, seed, o) { onSide(z, seed, mix(0.6, 13, h1(seed + 5.5)), 0.05); o.scale.setScalar(mix(0.5, 1.35, h1(seed + 6.5))); });
-      var fernM = leafMaterial(tex.fern, { sway: 0.035, trans: 0.5, cut: 0.35, color: 0xb9c69c });
-      var fA = fernPlant(1), fB = fernPlant(2);
-      scatter(cnt(330), [[inst(fA, fernM, cnt(170), false)], [inst(fB, fernM, cnt(170), false)]], function (s, z, seed, o) { onSide(z, seed, -0.5 + 17 * Math.pow(h1(seed + 5.5), 1.7), 0.04); o.scale.setScalar(mix(0.7, 1.55, h1(seed + 6.5))); });
+      scatter(cnt(44), [stand(67, cnt(44), { height: 3.4, radius: 0.055, bare: 0.05, limb: 1.35, whorls: 9, per: 5, droop: 0.45 })], function (s, z, seed, o) { onSide(z, seed, mix(0.8, 14, h1(seed + 5.5)), 0.05); o.scale.setScalar(mix(0.45, 1.35, h1(seed + 6.5))); });
+      // leafy bushes and small, leaning trees that reach for the light over the road
+      var leafyM = leafMaterial(tex.leafy, { sway: 0.05, trans: 0.75, cut: 0.38, color: 0xdcd9b0 }), leafyD = leafDepth(tex.leafy, 0.38);
+      var shrub = function (seed, n, o) { var g = bush(seed, o); return [inst(g.wood, barkMat, n, false), inst(g.leaves, leafyM, n, true, true, leafyD)]; };
+      var nB = cnt(96), hB = Math.ceil(nB / 3), opt = { segs: 3, bend: 0.5, up: 0.10, kids: 1, spread: 0.75, shrink: 0.6, sides: 4 };
+      var mk = function (o) { for (var k in opt) if (o[k] === undefined) o[k] = opt[k]; return o; };
+      scatter(nB, [shrub(5, hB, mk({ stems: 9, height: 1.35, rad: 0.014, depth: 1, leaf: 0.66, half: 0, each: 3, wide: 0.7 })), shrub(17, hB, mk({ stems: 8, height: 1.7, rad: 0.015, depth: 1, leaf: 0.80, half: 1, each: 3, wide: 0.7 })), shrub(29, hB, mk({ stems: 10, height: 0.8, rad: 0.010, depth: 1, leaf: 0.52, half: 1, each: 3, wide: 0.7 }))], function (s, z, seed, o) {
+        onSide(z, seed, mix(0.7, 15, Math.pow(h1(seed + 5.5), 1.4)), 0.04); o.scale.setScalar(mix(0.6, 1.35, h1(seed + 6.5)));
+      });
+      scatter(cnt(26), [shrub(41, cnt(26), mk({ stems: 3, height: 5.4, rad: 0.060, depth: 2, segs: 4, leaf: 1.15, half: 0, base: 0.16, bend: 0.42, up: 0.06, each: 2, wide: 0.75, leafDepth: 2 }))], function (s, z, seed, o) { onSide(z, seed, mix(1.8, 12, h1(seed + 5.5)), 0.1); o.scale.setScalar(mix(0.7, 1.2, h1(seed + 6.5))); });
+      var fernM = leafMaterial(tex.fern, { sway: 0.035, trans: 0.7, cut: 0.35, color: 0xd9d59c }), oldM = leafMaterial(tex.fern, { sway: 0.02, trans: 0.3, cut: 0.35, color: 0xb08a5c });
+      scatter(cnt(330), [[inst(fernPlant(1, 13), fernM, cnt(110), false)], [inst(fernPlant(2, 10), fernM, cnt(110), false)], [inst(fernPlant(3, 15), fernM, cnt(110), false)]], function (s, z, seed, o) { onSide(z, seed, -0.5 + 17 * Math.pow(h1(seed + 5.5), 1.7), 0.04); o.scale.setScalar(mix(0.55, 1.6, h1(seed + 6.5))); });
+      scatter(cnt(40), [[inst(fernPlant(7, 6), oldM, cnt(40), false)]], function (s, z, seed, o) { onSide(z, seed, -0.3 + 12 * h1(seed + 5.5), 0.05); o.scale.set(1, 0.55, 1).multiplyScalar(mix(0.7, 1.3, h1(seed + 6.5))); });
       // fallen, mossy logs
       var logG = keep(new THREE.CylinderGeometry(0.30, 0.38, 6.5, 12, 6)); logG.rotateZ(Math.PI / 2); var lu = logG.attributes.uv; for (var i = 0; i < lu.count; i++) lu.setXY(i, lu.getX(i) * 2, lu.getY(i) * 3);
       scatter(7, [[inst(logG, barkMat, 7, true)]], function (s, z, seed, o) { onSide(z, seed, mix(3.6, 10, h1(seed + 5.5)), -0.12); o.rotation.z = (h1(seed + 8) - 0.5) * 0.16; o.scale.setScalar(mix(0.7, 1.25, h1(seed + 6.5))); });
     }
     if (biomeId === 'volcanic') {
-      var snag = firTree(48);
-      scatter(cnt(44), [[inst(snag.trunk, barkMat, cnt(44), true)]], function (s, z, seed, o) { onSide(z, seed, mix(1.2, 26, h1(seed + 5.5)), 0.2); o.rotation.x = (h1(seed + 8) - 0.5) * 0.22; o.rotation.z = (h1(seed + 9) - 0.5) * 0.22; o.scale.setScalar(mix(0.28, 0.72, h1(seed + 6.5))); });
+      // a burnt forest: standing poles, broken crowns, and the first green coming back
+      var W = { segs: 4, bend: 0.34, up: 0.05, kids: 1, spread: 0.8, shrink: 0.50, sides: 5 }, wd = function (o) { for (var k in W) if (o[k] === undefined) o[k] = W[k]; return o; };
+      var pole = conifer(48, { height: 13, radius: 0.27, bare: 0.94, limb: 1.0, whorls: 2, per: 1, droop: 0.4, ragged: 1 }), nV = cnt(54), pv = Math.ceil(nV / 3);
+      scatter(nV, [[inst(pole.trunk, barkMat, pv, true)], [inst(bare(9, wd({ stems: 1, height: 8.5, rad: 0.24, depth: 2, segs: 6 })), barkMat, pv, true)], [inst(bare(31, wd({ stems: 1, height: 6.5, rad: 0.20, depth: 2, segs: 5, bend: 0.5 })), barkMat, pv, true)]], function (s, z, seed, o) {
+        onSide(z, seed, mix(1.6, 28, h1(seed + 5.5)), 0.2); o.rotation.x = (h1(seed + 8) - 0.5) * 0.24; o.rotation.z = (h1(seed + 9) - 0.5) * 0.24; o.scale.setScalar(mix(0.45, 1.0, h1(seed + 6.5)));
+      });
+      scatter(cnt(60), [[inst(bare(15, wd({ stems: 5, height: 1.1, rad: 0.016, depth: 2, sides: 3, segs: 3, shrink: 0.6 })), barkMat, cnt(60), true)]], function (s, z, seed, o) { onSide(z, seed, mix(0.4, 14, h1(seed + 5.5)), 0.03); o.scale.setScalar(mix(0.6, 1.4, h1(seed + 6.5))); });
+      var fernV = leafMaterial(tex.fern, { sway: 0.03, trans: 0.4, cut: 0.35, color: 0x7f8160 });
+      scatter(cnt(70), [[inst(fernPlant(4, 8), fernV, cnt(70), false)]], function (s, z, seed, o) { onSide(z, seed, mix(0.2, 12, h1(seed + 5.5)), 0.04); o.scale.setScalar(mix(0.3, 0.85, h1(seed + 6.5))); });
+    }
+    if (biomeId === 'canyon') {
+      // dry country: grey sagebrush, dead brush, and junipers twisted by the wind
+      var sageM = leafMaterial(tex.leafy, { sway: 0.03, trans: 0.35, cut: 0.38, color: 0xf4cdc6 }), sageD = leafDepth(tex.leafy, 0.38), junM = leafMaterial(tex.bough, { sway: 0.04, trans: 0.3, cut: 0.42, color: 0xcdb08c }), junD = leafDepth(tex.bough, 0.42);
+      var Y = { segs: 3, bend: 0.8, up: 0.10, kids: 1, spread: 0.85, shrink: 0.62, sides: 4 }, dry = function (o) { for (var k in Y) if (o[k] === undefined) o[k] = Y[k]; return o; };
+      var greyM = keep(barkMat.clone()); greyM.color = col(0xc9bda8);
+      var nS = cnt(150), hS = Math.ceil(nS / 2);
+      scatter(nS, [3, 13].map(function (q) { var g = bush(q, dry({ stems: 7, height: 0.80, rad: 0.012, depth: 1, leaf: 0.36, half: 1, wide: 0.7, each: 4 })); return [inst(g.wood, greyM, hS, false), inst(g.leaves, sageM, hS, true, true, sageD)]; }), function (s, z, seed, o) {
+        onSide(z, seed, mix(0.3, 20, Math.pow(h1(seed + 5.5), 1.4)), 0.04); var sc = mix(0.5, 1.3, h1(seed + 6.5)); o.scale.set(sc, sc * 0.85, sc);
+      });
+      scatter(cnt(60), [[inst(bare(15, dry({ stems: 6, height: 0.9, rad: 0.013, depth: 2, sides: 3 })), greyM, cnt(60), true)]], function (s, z, seed, o) { onSide(z, seed, mix(0.2, 14, h1(seed + 5.5)), 0.03); o.scale.setScalar(mix(0.6, 1.4, h1(seed + 6.5))); });
+      var nJ = cnt(34), hJ = Math.ceil(nJ / 2);
+      scatter(nJ, [22, 57].map(function (q) { var g = bush(q, dry({ stems: 3, height: 3.0, rad: 0.12, depth: 2, segs: 4, leaf: 0.66, wide: 0.9, base: 0.12, each: 4, spread: 0.75, leafDepth: 2, up: 0.02 })); return [inst(g.wood, greyM, hJ, true), inst(g.leaves, junM, hJ, true, true, junD)]; }), function (s, z, seed, o) {
+        onSide(z, seed, mix(2.2, 24, h1(seed + 5.5)), 0.1); o.scale.setScalar(mix(0.65, 1.3, h1(seed + 6.5)));
+      });
     }
     // big formations
     if (biomeId !== 'forest') {
@@ -458,7 +586,7 @@
       look: K, sun: sun, biome: biomeId,
       update: function (tx, tz, time, cam) {
         if (time !== undefined) uTime.value = time;
-        updateGround(tz); updateScatter(tz); updateShafts(tz);
+        updateGround(tz); updateScatter(tx === undefined ? engine.roadCenterX(tz, biomeId) : tx, tz); updateShafts(tz);
         if (cam) sky.position.copy(cam.position);
         // follow the road behind the truck; snap to whole shadow texels so edges don't crawl
         var cx = engine.roadCenterX(tz - 11, biomeId), cy = H(cx, tz - 11), g = 54 / sun.shadow.mapSize.x * 8;

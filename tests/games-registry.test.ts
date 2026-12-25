@@ -1480,6 +1480,21 @@ describe('Dino Convoy 3D tailgate survival page', () => {
     }
   });
 
+  it('plays only sounds that are in the repo, and credits the recordings behind them', () => {
+    const src = readFileSync(resolve(__dirname, '../public/dino-convoy/audio.js'), 'utf8');
+    const box: Record<string, unknown> = {};
+    new Function('window', src)(box);
+    const names = (box.DinoConvoyAudio as { NAMES: string[] }).NAMES;
+    expect(names.length).toBeGreaterThan(30);
+    for (const n of names) {
+      expect(existsSync(resolve(__dirname, '../public/dino-convoy/assets/sound', `${n}.mp3`)), n).toBe(true);
+    }
+    const game = readFileSync(resolve(__dirname, '../public/dino-convoy/game.js'), 'utf8');
+    for (const m of game.matchAll(/audio\.play\('(\w+)'/g)) expect(names, m[1]).toContain(m[1]);
+    const credits = readFileSync(resolve(__dirname, '../public/dino-convoy/assets/CREDITS.md'), 'utf8');
+    for (const who of ['Wildfire Games', 'CC BY-SA 3.0', 'Nonoo', 'Sergenious']) expect(credits).toContain(who);
+  });
+
   it('ships 6 campaign levels across 3 biomes, 5 dinosaur species, iPad touch & reload button, and no endless mode', () => {
     expect(E.LEVELS).toHaveLength(6);
     expect(Object.keys(E.BIOMES).sort()).toEqual(['canyon', 'forest', 'volcanic']);

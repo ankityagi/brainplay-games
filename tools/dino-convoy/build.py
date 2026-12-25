@@ -486,12 +486,29 @@ def bake(name, b, pk, v, f, uv, n0, TX, H, L, st, s, nb, soft, S, h):
     hornc = mix(np.repeat(hexc('#4a4036')[None], len(p), 0), hexc('#a8987c'), np.clip(.45 + kr, 0, 1))
     if name != 'dilo': col = np.where((mat == HORN)[:, None], hornc, col)
     col = np.where((mat == BEAK)[:, None], hornc * .62, col)
-    mo = mix(np.repeat(hexc('#8a4a46')[None], len(p), 0), hexc('#4a2023'), sm(-.2, .5, med + fine * .5))
+    mo = mix(np.repeat(hexc('#7d443f')[None], len(p), 0), hexc('#3a1a1b'), sm(-.2, .5, med + fine * .5))
     col = np.where((mat == MOUTH)[:, None], mo, col)
-    col = np.where((mat == TONGUE)[:, None], hexc('#a5605a') * (1 + fine[:, None] * .15), col)
+    col = np.where((mat == TONGUE)[:, None], hexc('#96544f') * (1 + fine[:, None] * .15), col)
     col = np.where((mat == LID)[:, None], col * .55, col)
     eyed = np.linalg.norm(p - b['eye'][0], axis=1) / b['eye'][1]
     col = col * (1 - .45 * (1 - sm(1.1, 2.3, eyed)))[:, None]
+    # faces: dark wet nostrils, a stripe through the eye, paler lips and throat, old scars, stained gums
+    hx, hy = p[:, 0] / L, (p[:, 1] - b['J'][1]) / L + hz * math.tan(b['pitch'])
+    if name != 'trike':
+        no = np.linalg.norm((p - b['nost'][0]) / (b['nost'][1] * L), axis=1)
+        col = col * (1 - .80 * (1 - sm(.7, 1.25, no)))[:, None]
+        ey = (b['eye'][0] - b['J']) / L; ey1 = ey[1] + ey[2] * math.tan(b['pitch'])
+        stripe = headm * np.exp(-((hy - ey1 + .10 * np.maximum(hz - ey[2], 0) + .28 * np.maximum(ey[2] - hz, 0) + .02 * med) / .034) ** 2) * sm(-.10, .12, hz) * (1 - sm(.50, .78, hz)) * sm(.02, .06, hx)
+        col = mix(col, C['bar'], stripe * dict(raptor=.75, dilo=.7, carno=.55, trex=.6)[name] * skin)
+        pale = headm * (1 - sm(-.02, .07, hy + .05 * med)) * skin
+        col = mix(col, C['belly'], pale * dict(raptor=.35, dilo=.35, carno=.30, trex=.30)[name])
+        crown = headm * sm(.12, .22, hy) * sm(.30, .55, hz) * skin
+        if name in ('trex', 'carno'): col = mix(col, C['accent'], crown * sm(-.1, .35, med + big * .4) * .55)
+        for (a, c1) in (((.10, .10, .60), (.12, -.01, .50)), ((.09, .13, .72), (.11, .05, .66)), ((.16, .02, .16), (.17, -.06, .30))):
+            if name == 'raptor': break
+            A0, B0 = np.array(a), np.array(c1); q = np.stack([hx, hy, hz], 1) - A0; ab = B0 - A0; tt = np.clip((q @ ab) / (ab @ ab), 0, 1)
+            dl = np.linalg.norm((q - tt[:, None] * ab)[:, 1:], axis=1) + .004 * med
+            col = mix(col, hexc('#a98e7c'), (1 - sm(.003, .010, dl)) * headm * skin * .55 * np.sin(np.pi * np.clip(tt, .02, .98)) ** .5)
     # dust and dried mud on the feet, belly shade
     hgt = p[:, 1] / H
     mud = (1 - sm(.03, .34, hgt + big * .12 + med * .08)) * skin
@@ -509,7 +526,7 @@ def bake(name, b, pk, v, f, uv, n0, TX, H, L, st, s, nb, soft, S, h):
     ci = tex(np.clip(col, 0, 1), col.mean(0))
     y0, y1 = int(TX * .957), TX
     u = np.linspace(0, 1, TX)
-    tooth = mix(np.repeat(hexc('#8d7a55')[None], TX, 0), hexc('#e6dcc4'), sm(.0, .55, u)) * (1 - .10 * sm(.9, 1, u))[:, None]
+    tooth = mix(np.repeat(hexc('#5f4a30')[None], TX, 0), hexc('#cfc09c'), sm(.0, .70, u)) * (1 - .10 * sm(.9, 1, u))[:, None]
     claw = mix(np.repeat(hexc('#3a332b')[None], TX, 0), hexc('#1b1815'), sm(.2, .9, u)) if name != 'trike' else mix(np.repeat(hexc('#6e6250')[None], TX, 0), hexc('#574c3e'), u)
     ci[y0:int(TX * .982)] = tooth[None]; ci[int(TX * .982):] = claw[None]
     R['col'] = ((ci * 255 + .5).astype('uint8'), 84)
@@ -615,7 +632,7 @@ def write(name, b, out, V_, N_, U_, F_, A_, nbody, ex):
     # the open edge down the middle must sit exactly on x = 0 or a slit shows once mirrored
     V_ = np.array(V_, float); F2 = np.asarray(F_); u, inv = np.unique(np.round(V_ / b['H'], 5), axis=0, return_inverse=True); W = inv.ravel()[F2]
     e, c = np.unique(np.sort(np.concatenate([W[:, [0, 1]], W[:, [1, 2]], W[:, [2, 0]]]), 1), axis=0, return_counts=True)
-    rim = np.isin(inv.ravel(), np.unique(e[c == 1])) & (V_[:, 0] < .022 * b['H']); V_[rim, 0] = 0
+    rim = np.isin(inv.ravel(), np.unique(e[c == 1])) & (V_[:, 0] < .022 * b['H']) & (np.arange(len(V_)) < nbody); V_[rim, 0] = 0  # skin only: teeth have open roots
     s = b['s']
     lo, hi = V_.min(0), V_.max(0); ext = float((hi - lo).max())
     q = np.clip(np.round((V_ - lo) / ext * 65535), 0, 65535).astype('<u2')

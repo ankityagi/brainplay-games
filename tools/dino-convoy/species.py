@@ -19,6 +19,20 @@ def rot_x(p, a):
     return V(p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c)
 
 
+def sp_at(sp, u):
+    n = len(sp); u = max(0, min(n - 1.001, u + n - 1 if u < 0 else u)); i = int(u); t = u - i
+    a = sp[i] * (1 - t) + sp[i + 1] * t; d = sp[i + 1][:2] - sp[i][:2]; return a, d / np.linalg.norm(d)
+
+
+def sp_y(sp, u, v):
+    """Height of a point v of the way from the neck's middle (-1 throat, 1 nape) at station u counted back from the skull."""
+    a, d = sp_at(sp, u); return a[1] + d[0] * a[2] * v
+
+
+def sp_z(sp, u, v):
+    a, d = sp_at(sp, u); return a[0] - d[1] * a[2] * v
+
+
 def outline(rows):
     """(z, top, bottom, halfwidth[, egg, power]) -> tube stations (z, yc, ry, rx, egg, power)."""
     out = []
@@ -38,6 +52,11 @@ def curved_claw(s, grp, bone, base, d, down, length, r, mat=CLAW, k=0.004, seg=3
         r0, r1 = r * (1 - i / seg) ** 0.8, r * max(0.06, (1 - (i + 1) / seg)) ** 0.8
         s.cone(grp, bone, p, q, r0, r1, k=k if i == 0 else 0.6 * r1 + 1e-4, mat=mat)
         p = q
+
+
+def snout(rows, egg, power=2.05):
+    """Skull rows whose muzzle is narrower along the top than at the lips, as in real skulls."""
+    return [tuple(r) + (egg * min(1, max(0, (r[0] - .22) / .22)), 2.3 + (power - 2.3) * min(1, max(0, (r[0] - .15) / .25))) for r in rows]
 
 
 def theropod(p):
@@ -106,14 +125,22 @@ def theropod(p):
         s.cone('head', 'head', HL((bx * 0.92, 0.0, bz - 0.05)), HL((bx * 0.62, -0.005, bz + 0.22)), 0.028 * L, 0.02 * L, k=0.05 * L)  # cheek bone
     for q, r, rr in p.get('bumps', []):
         s.ell('head', 'head', HL(q), V(*r) * L, k=rr * L, rx=pitch)
+    if 'extra' in p:
+        p['extra'](s, HL, JL, L, H)
+    # ridge along the edge of the muzzle, from the brow to above the nostril, and a full upper lip over the tooth roots
+    n = p['nostril']; rg = p.get('ridge', 1); nk = p.get('nosk', 1)
+    s.cone('head', 'head', HL((bx * 0.72, by * .93, bz + .13)), HL((n[0] * .80, n[1] + .036, n[2] - .10)), .024 * rg * L, .017 * rg * L, k=.035 * L * (2 - rg))
+    for q in p.get('muzzle', []):
+        s.ell('head', 'head', HL(q[0]), V(*q[1]) * L, k=.06 * L, rx=pitch)
     # hollows in front of the eye, nostril, eye socket
     e = p['eye']
     ec, er = HL(e[:3]), e[3] * L
     ec[0] = surface_x(s, ec[1], ec[2]) - er * 0.62
     s.ell('head', None, HL(p['fossa'][0]), V(*p['fossa'][1]) * L, k=0.06 * L, op=CUT, rx=pitch)
     s.ell('head', None, ec + V(0.35 * er, 0, 0), V(1.02, 1.0, 1.05) * er, k=0.02 * L, op=CUT)
-    n = p['nostril']
-    s.ell('head', None, HL(n), V(0.012, 0.012, 0.024) * L, k=0.012 * L, op=CUT, rx=pitch - 0.4)
+    s.ell('body', None, ec + V(0.35 * er, 0, 0), V(1.12, 1.1, 1.15) * er, k=0.02 * L, op=CUT)  # a thick neck must not cover the eye
+    s.ell('head', 'head', HL((n[0] * .92, n[1] + .004, n[2] - .012)), V(.026, .026, .040) * L * nk, k=.030 * L * (2 - nk), rx=pitch - .4)  # fleshy rim
+    s.ell('head', None, HL((n[0] * 1.32, n[1], n[2])), V(.022, .013, .024) * L * nk, k=.010 * L, op=CUT, rx=pitch - .5)
     # eyelids
     for i in range(6):
         for lo, th in ((1, 0.30), (-1, 0.22)):
@@ -130,40 +157,63 @@ def theropod(p):
         if i:
             s.cone('jaw', 'jaw', JL((0, py, pz)), JL((0, y, z)), pr * L, r * L, k=0.012 * L, mat=TONGUE, flat=rot_x(V(0, 1, 0), pitch + op), s=0.45)
         py, pz, pr = y, z, r
-    # skin at the corner of the mouth
+    # cheek skin stretched across the corner of the mouth
     s.cone('head', 'jaw', HL((bx * 0.72, -0.055, 0.20)), JL((bx * 0.70, -0.085, 0.24)), 0.026 * L, 0.026 * L, k=0.05 * L)
-    # lips
-    lz = np.linspace(0.24, 0.965, 9)
-    for z0, z1 in zip(lz, lz[1:]):
-        q = [(float(np.interp(z, [r[0] for r in p['skull']], [r[3] for r in p['skull']])) * 0.93, float(np.interp(z, [r[0] for r in p['skull']], [r[2] for r in p['skull']])) + 0.016, z) for z in (z0, z1)]
-        s.cone('head', 'head', HL(q[0]), HL(q[1]), 0.018 * L, 0.018 * L, k=0.045 * L)
-        q = [(float(np.interp(z, [r[0] for r in p['jaw']], [r[3] for r in p['jaw']])) * 0.92, float(np.interp(z, [r[0] for r in p['jaw']], [r[1] for r in p['jaw']])) - 0.012, z) for z in (z0, min(z1, 0.95))]
-        s.cone('jaw', 'jaw', JL(q[0]), JL(q[1]), 0.017 * L, 0.017 * L, k=0.025 * L)
-    # teeth
-    T = p['teeth']
-    zt = np.linspace(T['z0'], T['z1'], T['n'])
+    for t in (.25, .6):
+        s.cone('head', 'jaw' if t > .5 else 'head', HL((bx * .70, -.058, .20 + .05 * t)), JL((bx * .68, -.082, .25 + .05 * t)), .016 * L, .016 * L, k=.035 * L)
     sk = np.array([[r[0], r[2], r[3]] for r in p['skull']], float)
     jw = np.array([[r[0], r[1], r[3]] for r in p['jaw']], float)
-    rng = np.random.RandomState(5)
+    T = p['teeth']
+    # lips, wavering a little; wet pink gums inside them, and a floor to the mouth
+    lz = np.linspace(0.24, 0.965, 11)
+    wob = lambda z: .0045 * math.sin(z * 31) + .003 * math.sin(z * 57 + 1)
+    for z0, z1 in zip(lz, lz[1:]):
+        q = [(float(np.interp(z, sk[:, 0], sk[:, 2])) * .95, float(np.interp(z, sk[:, 0], sk[:, 1])) + .008 + wob(z), z) for z in (z0, z1)]
+        s.cone('head', 'head', HL(q[0]), HL(q[1]), .0165 * L, .0165 * L, k=.040 * L)
+        q = [(float(np.interp(z, jw[:, 0], jw[:, 2])) * .93, float(np.interp(z, jw[:, 0], jw[:, 1])) - .004 - wob(z + .1), z) for z in (z0, min(z1, .95))]
+        s.cone('jaw', 'jaw', JL(q[0]), JL(q[1]), .0165 * L, .0165 * L, k=.022 * L)
+        if z0 < .37:
+            continue
+        q = [(float(np.interp(z, jw[:, 0], jw[:, 2])) * (T['in'] - .13), float(np.interp(z, jw[:, 0], jw[:, 1])) - .008, z) for z in (z0, min(z1, .93))]
+        s.cone('jaw', 'jaw', JL(q[0]), JL(q[1]), .0135 * L, .0135 * L, k=.010 * L, mat=MOUTH)
+        q = [(float(np.interp(z, sk[:, 0], sk[:, 2])) * (T['in'] - .10), float(np.interp(z, sk[:, 0], sk[:, 1])) + .016, z) for z in (z0, min(z1, .94))]
+        s.cone('head', 'head', HL(q[0]), HL(q[1]), .0145 * L, .0145 * L, k=.010 * L, mat=MOUTH)
+    fy = lambda z: float(np.interp(z, jw[:, 0], jw[:, 1])) - .038
+    s.cone('jaw', 'jaw', JL((0, fy(.45), .45)), JL((0, fy(.88) + .010, .88)), mw * .62 * L, mw * .36 * L, k=.010 * L, mat=MOUTH, flat=rot_x(V(0, 1, 0), pitch + op), s=.30)
+    # teeth: grown, half grown and missing ones side by side, as they were replaced through life
+    zt = np.linspace(T['z0'], T['z1'], T['n'])
+    rng = np.random.RandomState(T.get('seed', 5))
+    age = [1.0, .62, .92, .40, 1.05, .78, .30, 1.0, .70, .95, .45, 1.0, .82, .58, .9, .5]
     for i, z in enumerate(zt):
-        big = 0.62 + 0.55 * math.exp(-((z - T['peak']) / 0.17) ** 2) + 0.16 * rng.rand()
+        z = z + (rng.rand() - .5) * .35 * (zt[1] - zt[0])
+        big = (.60 + .62 * math.exp(-((z - T['peak']) / .18) ** 2)) * age[i % len(age)] * (.92 + .16 * rng.rand())
         w = np.interp(z, sk[:, 0], sk[:, 2]) * T['in']
-        yb = np.interp(z, sk[:, 0], sk[:, 1])
-        ln, r = T['len'] * big, T['r'] * (0.7 + 0.3 * big)
-        yb += 0.012
-        a0, a1 = HL((w * 0.92, yb + 0.020, z)), HL((w * 0.95, yb - ln * 0.55, z - ln * 0.10))
-        a2 = HL((w * 0.93, yb - ln, z - ln * 0.34))
-        s.cone('hard', 'head', a0, a1, r * L, r * 0.72 * L, k=1e-4, mat=TOOTH)
-        s.cone('hard', 'head', a1, a2, r * 0.72 * L, r * 0.10 * L, k=1e-4, mat=TOOTH)
+        yb = np.interp(z, sk[:, 0], sk[:, 1]) + .014
+        ln, r = T['len'] * big, T['r'] * (.62 + .40 * big)
+        lean, tw = (rng.rand() - .35) * .10, (rng.rand() - .5) * .30
+        a0, a1 = HL((w * .93, yb + .022, z)), HL((w * .955 + lean * ln * .4, yb - ln * .52, z - ln * (.08 + tw * .3)))
+        a2 = HL((w * .94 + lean * ln * .5, yb - ln, z - ln * (.34 + tw)))
+        s.cone('hard', 'head', a0, a1, r * L, r * .74 * L, k=1e-4, mat=TOOTH)
+        s.cone('hard', 'head', a1, a2, r * .74 * L, r * .10 * L, k=1e-4, mat=TOOTH)
         if i < T['n'] - 1:
-            z2 = z + 0.5 * (zt[1] - zt[0])
-            w2 = np.interp(z2, jw[:, 0], jw[:, 2]) * (T['in'] - 0.05)
-            y2 = np.interp(z2, jw[:, 0], jw[:, 1])
-            ln2 = ln * 0.72
-            b0, b1 = JL((w2, y2 - 0.03, z2)), JL((w2 * 0.98, y2 + ln2 * 0.6, z2 - ln2 * 0.05))
-            b2 = JL((w2 * 0.97, y2 + ln2, z2 - ln2 * 0.25))
-            s.cone('hard', 'jaw', b0, b1, r * 0.85 * L, r * 0.6 * L, k=1e-4, mat=TOOTH)
-            s.cone('hard', 'jaw', b1, b2, r * 0.6 * L, r * 0.09 * L, k=1e-4, mat=TOOTH)
+            z2 = z + .5 * (zt[1] - zt[0]); g2 = age[(i * 5 + 3) % len(age)]
+            w2 = np.interp(z2, jw[:, 0], jw[:, 2]) * (T['in'] - .06); y2 = np.interp(z2, jw[:, 0], jw[:, 1])
+            ln2 = T['len'] * .66 * g2 * (.75 + .35 * math.exp(-((z2 - .72) / .25) ** 2)); r2 = T['r'] * .80 * (.65 + .35 * g2)
+            b0, b1 = JL((w2, y2 - .03, z2)), JL((w2 * 1.0, y2 + ln2 * .5, z2 - ln2 * .05))
+            b2 = JL((w2 * .99, y2 + ln2, z2 - ln2 * (.26 + tw * .6)))
+            s.cone('hard', 'jaw', b0, b1, r2 * L, r2 * .72 * L, k=1e-4, mat=TOOTH)
+            s.cone('hard', 'jaw', b1, b2, r2 * .72 * L, r2 * .10 * L, k=1e-4, mat=TOOTH)
+    # throat: a loose pouch under the jaw with a few hanging folds running down the neck
+    if 'pouch' in p:
+        pw_, pd = p['pouch']
+        s.ell('head', 'jaw', JL((0, -.13 * pd, .10)), V(.62 * bx * pw_, .085 * pd, .20) * L, k=.07 * L, rx=pitch + op)
+        s.ell('body', 'neck2', V(0, sp_y(sp, -2, -.80), sp_z(sp, -2, -.80)), V(sp[-2][3] * .50, sp[-2][2] * .20, sp[-2][2] * .95), k=.08 * H, rx=.9)
+        for i in range(5):
+            u = -2 - i * .75; ww = 1 - .13 * i
+            s.ell('body', None, V(0, sp_y(sp, u, -.98), sp_z(sp, u, -.98)), V(sp[-2][3] * .52 * ww * pw_, sp[-2][2] * .16 * pd, .016 * H), k=.022 * H, rx=.62)
+        for sd in ((.62, -.35), (.50, .30)):  # long neck muscles show under the skin
+            a_, b_ = -1.6, -5.2
+            s.cone('body', None, V(sp[-2][3] * sd[0], sp_y(sp, a_, sd[1]), sp_z(sp, a_, sd[1])), V(sp[-5][3] * sd[0] * 1.1, sp_y(sp, b_, sd[1]), sp_z(sp, b_, sd[1])), sp[-2][2] * .36, sp[-5][2] * .36, k=.04 * H)
 
     # ---- hind leg
     fl = V(1, 0, 0)
@@ -229,9 +279,7 @@ def theropod(p):
         curved_claw(s, 'hard', 'handL', f2, V(off * 0.1, -0.72, 0.62), V(0, -0.35, -1), hd * 0.36, fr * 0.66, curl=0.45)
     for q, r, k in p.get('body_bumps', []):
         s.ell('body', None, V(*q) * H, V(*r) * H, k=k * H)
-    if 'extra' in p:
-        p['extra'](s, HL, JL, L, H)
-    return dict(s=s, eye=(ec, er), H=H, L=L, J=J, HL=HL, pitch=pitch, hip=hip, open=op)
+    return dict(s=s, nost=(HL(n), V(.040, .026, .036) * nk ** 1.5), eye=(ec, er), H=H, L=L, J=J, HL=HL, pitch=pitch, hip=hip, open=op)
 
 
 RAPTOR = dict(
@@ -241,11 +289,11 @@ RAPTOR = dict(
            (.825, 1.150, .094, .076), (.905, 1.265, .078, .062), (.975, 1.365, .070, .058), (1.045, 1.425, .064, .056)],
     tail=[-.28, -.62, -1.0, -1.38, -1.72],
     leg=[(.085, .93, -.02), (.112, .655, .195), (.104, .335, -.075), (.104, .070, .025)],
-    skull=[(-.03, .13, -.02, .085), (.07, .185, -.045, .135), (.20, .205, -.06, .155, -.05), (.34, .185, -.062, .130), (.48, .150, -.062, .098), (.64, .128, -.060, .080),
-           (.80, .105, -.054, .066), (.93, .080, -.040, .048), (1.0, .035, -.012, .022)],
+    skull=snout([(-.03, .13, -.02, .085), (.07, .185, -.045, .135), (.20, .205, -.06, .155, -.05), (.34, .185, -.062, .130), (.48, .150, -.062, .098), (.64, .128, -.060, .080),
+           (.80, .105, -.054, .066), (.93, .080, -.040, .048), (1.0, .035, -.012, .022)], -0.30),
     jaw=[(.02, -.050, -.15, .115), (.16, -.066, -.182, .125), (.34, -.068, -.165, .104), (.55, -.066, -.145, .082), (.76, -.062, -.134, .066), (.90, -.056, -.118, .048), (.965, -.060, -.100, .022)],
     brow=(.24, .150, .125, .028), eye=(.118, .092, .262, .046), fossa=((.115, .040, .46), (.028, .040, .10)), nostril=(.050, .060, .89), mouthw=.088,
-    teeth=dict(n=13, z0=.30, z1=.95, len=.058, r=.0115, peak=.55, **{'in': .83}),
+    teeth=dict(n=15, z0=.30, z1=.95, len=.068, r=.0118, peak=.55, **{'in': .83}),
     arm=dict(x=.108, y=.925, z=.60, hum=.20, fore=.17, hand=.20, r=.037, fingers=3),
 )
 
@@ -256,11 +304,11 @@ DILO = dict(
            (.835, 1.155, .088, .068), (.915, 1.290, .069, .053), (.985, 1.410, .061, .049), (1.055, 1.480, .056, .047)],
     tail=[-.28, -.62, -1.0, -1.38, -1.72],
     leg=[(.080, .93, -.02), (.105, .640, .190), (.098, .325, -.070), (.098, .066, .020)],
-    skull=[(-.03, .12, -.02, .075), (.07, .170, -.040, .118), (.20, .185, -.055, .138), (.34, .170, -.058, .115), (.50, .140, -.058, .084), (.68, .118, -.056, .068),
-           (.79, .102, -.036, .054), (.89, .096, -.052, .054), (.97, .060, -.034, .032), (1.0, .03, -.010, .016)],
+    skull=snout([(-.03, .12, -.02, .075), (.07, .170, -.040, .118), (.20, .185, -.055, .138), (.34, .170, -.058, .115), (.50, .140, -.058, .084), (.68, .118, -.056, .068),
+           (.79, .102, -.036, .054), (.89, .096, -.052, .054), (.97, .060, -.034, .032), (1.0, .03, -.010, .016)], -0.25),
     jaw=[(.02, -.048, -.12, .100), (.16, -.062, -.140, .108), (.34, -.064, -.120, .088), (.55, -.062, -.104, .068), (.76, -.056, -.098, .054), (.90, -.054, -.094, .044), (.965, -.058, -.084, .020)],
-    brow=(.24, .134, .108, .022), eye=(.102, .080, .262, .042), fossa=((.098, .036, .47), (.024, .036, .11)), nostril=(.044, .056, .90), mouthw=.076,
-    teeth=dict(n=13, z0=.30, z1=.95, len=.055, r=.0105, peak=.62, **{'in': .83}),
+    pouch=(.9, .8), brow=(.24, .134, .108, .022), eye=(.102, .080, .262, .042), fossa=((.098, .036, .47), (.024, .036, .11)), nostril=(.044, .056, .90), mouthw=.076,
+    teeth=dict(n=15, z0=.30, z1=.95, len=.066, r=.0105, seed=8, peak=.62, **{'in': .83}),
     arm=dict(x=.098, y=.915, z=.60, hum=.15, fore=.13, hand=.17, r=.031, fingers=3),
 )
 
@@ -274,17 +322,19 @@ def dilo_extra(s, HL, JL, L, H):
 DILO['extra'] = dilo_extra
 
 CARNO = dict(
-    H=2.05, lt=1.22, L=0.33, pitch=0.16, open=0.34, neckk=1.2, toe=0.155, claw=0.036, nneck=9, chestz=0.40,
+    H=2.05, nosk=.85, lt=1.22, L=0.33, pitch=0.16, open=0.34, neckk=1.2, toe=0.155, claw=0.036, nneck=9, chestz=0.40,
     spine=[(-2.0, 1.03, .012, .012), (-1.58, 1.02, .040, .038), (-1.12, 1.005, .078, .074), (-.74, .985, .118, .106), (-.40, .970, .156, .132),
            (-.12, .958, .194, .152), (.12, .938, .222, .170, -.04), (.36, .940, .226, .176, -.04), (.56, .985, .205, .162), (.71, 1.055, .172, .136),
-           (.825, 1.145, .146, .112), (.905, 1.245, .128, .098), (.975, 1.325, .116, .092), (1.040, 1.365, .108, .090)],
+           (.825, 1.145, .146, .112), (.905, 1.245, .128, .098), (.975, 1.325, .114, .088), (1.035, 1.365, .098, .072)],
     tail=[-.28, -.62, -1.0, -1.38, -1.72],
     leg=[(.105, .92, -.02), (.135, .645, .190), (.124, .325, -.065), (.124, .072, .022)],
-    skull=[(-.03, .22, -.05, .13), (.07, .285, -.085, .185), (.20, .325, -.110, .205), (.34, .325, -.115, .175), (.50, .300, -.115, .135), (.66, .270, -.110, .118),
-           (.82, .228, -.100, .104), (.94, .165, -.074, .078), (1.0, .080, -.020, .040)],
+    skull=snout([(-.03, .22, -.05, .13), (.07, .285, -.085, .185), (.20, .325, -.110, .205), (.34, .325, -.115, .175), (.50, .300, -.115, .135), (.66, .270, -.110, .118),
+           (.82, .228, -.100, .104), (.94, .165, -.074, .078), (1.0, .080, -.020, .040)], -0.22),
     jaw=[(.02, -.090, -.20, .150), (.16, -.115, -.235, .160), (.34, -.120, -.215, .135), (.55, -.118, -.195, .108), (.76, -.112, -.182, .090), (.90, -.100, -.165, .068), (.965, -.10, -.145, .034)],
-    brow=(.22, .255, .165, .038), eye=(.158, .175, .262, .036), fossa=((.150, .085, .46), (.035, .070, .10)), nostril=(.082, .150, .88), mouthw=.115, jowl=1.25,
-    teeth=dict(n=12, z0=.30, z1=.95, len=.060, r=.0135, peak=.55, **{'in': .84}),
+    pouch=(1.0, 1.0), brow=(.22, .255, .165, .038), eye=(.158, .175, .262, .036), fossa=((.150, .085, .46), (.035, .070, .10)), nostril=(.082, .150, .88), mouthw=.115, jowl=1.25,
+    teeth=dict(n=14, z0=.30, z1=.95, len=.072, r=.0135, seed=11, peak=.55, **{'in': .84}),
+    bumps=[((.0, .305, .50), (.030, .020, .05), .03), ((.0, .280, .62), (.030, .020, .05), .03), ((.0, .245, .75), (.028, .020, .05), .03)],
+    muzzle=[((.080, .0, .62), (.040, .055, .18))],
     arm=dict(x=.128, y=.900, z=.60, hum=.105, fore=.045, hand=.075, r=.030, fingers=3), sh=1.15,
     body_bumps=[((0, 1.02, .82), (.07, .10, .16), .10)],
 )
@@ -300,19 +350,20 @@ def carno_extra(s, HL, JL, L, H):
 CARNO['extra'] = carno_extra
 
 TREX = dict(
-    H=2.75, lt=1.34, L=0.505, pitch=0.10, open=0.36, neckk=1.3, toe=0.165, claw=0.040, nneck=9, chestz=0.40,
+    H=2.75, ridge=.50, nosk=.66, lt=1.34, L=0.505, pitch=0.10, open=0.36, neckk=1.3, toe=0.165, claw=0.040, nneck=9, chestz=0.40,
     spine=[(-1.95, 1.04, .012, .012), (-1.55, 1.025, .038, .036), (-1.10, 1.005, .078, .074), (-.74, .985, .122, .110), (-.40, .970, .168, .142),
            (-.12, .955, .214, .168), (.12, .925, .252, .196, -.04), (.36, .925, .258, .206, -.04), (.56, .975, .232, .190), (.71, 1.055, .194, .162),
            (.810, 1.140, .168, .138), (.880, 1.230, .152, .124), (.945, 1.305, .140, .118), (1.005, 1.345, .130, .114)],
     tail=[-.28, -.62, -1.0, -1.38, -1.72],
     leg=[(.115, .92, -.02), (.148, .640, .185), (.136, .315, -.055), (.136, .076, .020)],
-    skull=[(-.03, .19, -.05, .15), (.07, .250, -.080, .205), (.19, .285, -.100, .222, -.05), (.31, .280, -.105, .190, -.08), (.44, .250, -.100, .134), (.60, .228, -.098, .112),
-           (.77, .198, -.094, .100), (.90, .158, -.080, .082), (.975, .092, -.046, .050), (1.0, .04, -.010, .022)],
+    skull=snout([(-.03, .19, -.05, .15), (.07, .250, -.080, .205), (.19, .285, -.100, .222, -.05), (.31, .280, -.105, .190, -.08), (.44, .250, -.100, .134), (.60, .228, -.098, .112),
+           (.77, .198, -.094, .100), (.90, .158, -.080, .082), (.975, .092, -.046, .050), (1.0, .04, -.010, .022)], -0.30),
     jaw=[(.02, -.080, -.19, .165), (.16, -.102, -.245, .172), (.34, -.106, -.228, .140), (.55, -.102, -.200, .106), (.76, -.096, -.188, .092), (.90, -.086, -.152, .070), (.965, -.09, -.130, .034)],
-    brow=(.25, .248, .165, .050), eye=(.152, .165, .292, .032), fossa=((.142, .080, .50), (.036, .062, .115)), nostril=(.074, .142, .89), mouthw=.112, jowl=1.25,
-    teeth=dict(n=12, z0=.32, z1=.95, len=.082, r=.0150, peak=.62, **{'in': .85}),
+    pouch=(1.0, 1.15), brow=(.25, .248, .165, .044), eye=(.152, .165, .292, .032), fossa=((.142, .080, .50), (.036, .062, .115)), nostril=(.074, .142, .89), mouthw=.112, jowl=1.25,
+    teeth=dict(n=13, z0=.30, z1=.95, len=.088, r=.0150, seed=3, peak=.62, **{'in': .85}),
     arm=dict(x=.150, y=.885, z=.60, hum=.135, fore=.095, hand=.110, r=.031, fingers=2), sh=1.2,
-    bumps=[((.10, .235, .40), (.030, .030, .07), .05), ((.0, .215, .62), (.03, .022, .12), .05), ((.0, .20, .78), (.03, .02, .06), .05)],
+    bumps=[((.105, .245, .36), (.030, .030, .055), .04), ((.0, .232, .54), (.024, .024, .05), .03), ((.0, .222, .64), (.024, .022, .045), .03), ((.0, .208, .74), (.022, .020, .045), .03)],
+    muzzle=[((.072, -.005, .62), (.040, .050, .20)), ((.050, .02, .90), (.032, .055, .05))],
     body_bumps=[((0, .97, .80), (.08, .12, .14), .12)],
 )
 
@@ -412,9 +463,10 @@ def trike():
     # beak
     s.cone('head', 'head', HL((0, -.01, .74)), HL((0, -.075, .90)), .072 * L, .040 * L, k=.02 * L, mat=BEAK, flat=fl, s=.72)
     s.cone('head', 'head', HL((0, -.075, .90)), HL((0, -.17, .945)), .040 * L, .012 * L, k=.02 * L, mat=BEAK, flat=fl, s=.72)
-    ec, er = HL((.158, .055, .235)), .021 * L
+    ec, er = HL((.158, .055, .235)), .024 * L
     ec[0] = surface_x(s, ec[1], ec[2]) - er * 0.62
     s.ell('head', None, ec + V(.35 * er, 0, 0), V(1.02, 1, 1.05) * er, k=.02 * L, op=CUT)
+    s.ell('body', None, ec + V(.35 * er, 0, 0), V(1.6, 1.6, 1.6) * er, k=.02 * L, op=CUT)  # the thick neck must not cover the eye
     s.ell('head', None, HL((.078, .0, .64)), V(.022, .038, .052) * L, k=.03 * L, op=CUT, rx=pitch)  # big nostril
     for i in range(6):
         for lo, th in ((1, .32), (-1, .24)):
@@ -425,7 +477,7 @@ def trike():
     jw = outline([(.02, -.14, -.23, .14), (.18, -.158, -.300, .130), (.38, -.160, -.300, .100), (.58, -.152, -.28, .074), (.74, -.140, -.262, .052), (.84, -.135, -.225, .030), (.87, -.15, -.18, .012)])
     s.tube('jaw', 'jaw', [[q[2], q[1], r[2] * L, r[3] * L, r[4], r[5]] for r in jw for q in [JL((0, r[1], r[0]))]], k=.01 * L)
     s.cone('jaw', 'jaw', JL((0, -.19, .70)), JL((0, -.155, .86)), .046 * L, .018 * L, k=.02 * L, mat=BEAK, flat=fl, s=.7)
-    return dict(s=s, eye=(ec, er), H=H, L=L, J=J, HL=HL, pitch=pitch, hip=hip, open=op)
+    return dict(s=s, eye=(ec + V(.40 * er, 0, 0), er), H=H, L=L, J=J, HL=HL, pitch=pitch, hip=hip, open=op)
 
 
 def build(name):

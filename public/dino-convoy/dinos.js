@@ -6,13 +6,13 @@
   var TYPES = ['raptor', 'dilo', 'trike', 'carno', 'trex'];
 
   // Eye look, stride and posture per animal. back = how far the hips sit behind the rules' position,
-  // so the snout lands where the rules place the front of the animal.
+  // so the snout lands where the rules place the front of the animal. lid = eyelid colour; mass = how hard its feet land.
   var LOOK = {
-    raptor: { perch: 0.42, hold: [0.50, -0.30, -0.90, 1.15], iris: ['#d9912a', '#6e3a0c'], slit: 0.0, back: 1.0, stride: 4.6, duty: 0.34, reach: 1.22, lift: 0.46, crouch: 0.10, tail: 1.0 },
-    dilo: { perch: 0.19, hold: [0.52, -0.55, -0.72, 1.18], iris: ['#a8842a', '#4a360c'], slit: 0.55, back: 1.2, stride: 5.2, duty: 0.34, reach: 1.20, lift: 0.44, crouch: 0.09, tail: 1.0 },
-    trike: { jab: [0.02, -0.02, -0.42], iris: ['#8a5a2c', '#33200e'], slit: 0.0, back: 1.35, stride: 4.6, duty: 0.46, reach: 0.80, lift: 0.26, crouch: 0.03, tail: 0.5 },
-    carno: { jab: [0.08, 0.16, -0.40], iris: ['#d8a030', '#6a2f0a'], slit: 0.55, back: 1.5, stride: 6.6, duty: 0.36, reach: 1.12, lift: 0.38, crouch: 0.08, tail: 0.8 },
-    trex: { jab: [0.34, 0.16, -0.62], iris: ['#c98a2a', '#54290a'], slit: 0.0, back: 2.15, stride: 8.6, duty: 0.40, reach: 1.02, lift: 0.32, crouch: 0.07, tail: 0.7 },
+    raptor: { lid: 0x3d372f, mass: 0.10, perch: 0.42, hold: [0.50, -0.30, -0.90, 1.15], iris: ['#a96a1c', '#4a2508'], slit: 0.0, back: 1.0, stride: 4.6, duty: 0.34, reach: 1.22, lift: 0.46, crouch: 0.10, tail: 1.0 },
+    dilo: { lid: 0x3a3a2a, mass: 0.16, perch: 0.19, hold: [0.52, -0.55, -0.72, 1.18], iris: ['#8d7426', '#3a2c0c'], slit: 0.55, back: 1.2, stride: 5.2, duty: 0.34, reach: 1.20, lift: 0.44, crouch: 0.09, tail: 1.0 },
+    trike: { lid: 0x4d4136, mass: 1.00, jab: [0.02, -0.02, -0.42], iris: ['#8a5a2c', '#33200e'], slit: 0.0, back: 1.35, stride: 4.6, duty: 0.46, reach: 0.80, lift: 0.26, crouch: 0.03, tail: 0.5 },
+    carno: { lid: 0x43291f, mass: 0.62, jab: [0.08, 0.16, -0.40], iris: ['#a8701e', '#4d2408'], slit: 0.55, back: 1.5, stride: 6.6, duty: 0.36, reach: 1.12, lift: 0.38, crouch: 0.08, tail: 0.8 },
+    trex: { lid: 0x322b24, mass: 1.00, jab: [0.34, 0.16, -0.62], iris: ['#a0651c', '#3f1f08'], slit: 0.0, back: 2.15, stride: 8.6, duty: 0.40, reach: 1.02, lift: 0.32, crouch: 0.07, tail: 0.7 },
   };
 
   var lib = {};       // per type: geometry, textures, bone table
@@ -123,18 +123,23 @@
   function eyeTexture(THREE, look) {
     var c = document.createElement('canvas'); c.width = 256; c.height = 128;
     var x = c.getContext('2d');
-    x.fillStyle = '#1a1512'; x.fillRect(0, 0, 256, 128);
-    // u wraps around the ball: the iris faces u = 0.25 .. drawn as an ellipse there
-    var cx = 128, cy = 64, r = 33;
-    var g = x.createRadialGradient(cx, cy, 5, cx, cy, r);
-    g.addColorStop(0, look.iris[1]); g.addColorStop(0.45, look.iris[0]); g.addColorStop(0.82, look.iris[0]); g.addColorStop(1, '#1c120a');
+    x.fillStyle = '#17110d'; x.fillRect(0, 0, 256, 128);
+    // u wraps around the ball: the iris sits in the middle, drawn as a disc there
+    var cx = 128, cy = 64, r = 37;
+    var g = x.createRadialGradient(cx, cy, 4, cx, cy, r);
+    g.addColorStop(0, look.iris[1]); g.addColorStop(0.40, look.iris[0]); g.addColorStop(0.66, look.iris[0]); g.addColorStop(0.88, look.iris[1]); g.addColorStop(1, '#0e0805');
     x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
-    for (var i = 0; i < 90; i++) {
-      var a = i / 90 * Math.PI * 2 + Math.sin(i * 12.9) * 0.05;
-      x.strokeStyle = i % 2 ? 'rgba(40,18,4,0.35)' : 'rgba(255,226,150,0.22)'; x.lineWidth = 1;
-      x.beginPath(); x.moveTo(cx + Math.cos(a) * 11, cy + Math.sin(a) * 11); x.lineTo(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3)); x.stroke();
+    // threads of colour running out from the pupil, and the dark flecks real irises have
+    for (var i = 0; i < 170; i++) {
+      var h = Math.sin(i * 78.233) * 43758.5453; h -= Math.floor(h);
+      var a = i / 170 * Math.PI * 2 + h * 0.05, r0 = 9 + h * 7, r1 = r * (0.62 + 0.34 * ((h * 7.3) % 1));
+      x.strokeStyle = i % 3 ? 'rgba(24,10,2,' + (0.16 + 0.3 * h).toFixed(2) + ')' : 'rgba(255,214,130,' + (0.10 + 0.2 * h).toFixed(2) + ')'; x.lineWidth = 0.6 + h;
+      x.beginPath(); x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); x.lineTo(cx + Math.cos(a + 0.03) * r1, cy + Math.sin(a + 0.03) * r1); x.stroke();
     }
-    x.fillStyle = '#050403'; x.beginPath(); x.ellipse(cx, cy, 13 * (1 - look.slit * 0.75), 13 * (1 + look.slit * 0.75), 0, 0, 7); x.fill();
+    // the brow keeps the top of the eye in shade
+    g = x.createLinearGradient(0, cy - r, 0, cy + r); g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.42, 'rgba(0,0,0,0.12)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+    x.fillStyle = '#040302'; x.beginPath(); x.ellipse(cx, cy, 14 * (1 - look.slit * 0.72), 14 * (1 + look.slit * 0.70), 0, 0, 7); x.fill();
     var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
     return t;
   }
@@ -150,6 +155,7 @@
         L.col = r[1]; L.nrm = r[2]; L.orm = r[3];
         L.eyeTex = eyeTexture(THREE, LOOK[type]);
         L.eyeGeo = new THREE.SphereGeometry(L.h.eyeR, 20, 14);
+        L.lidGeo = new THREE.SphereGeometry(L.h.eyeR * 1.07, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2);
         lib[type] = L; pool[type] = [];
         if (step) step();
       });
@@ -160,6 +166,21 @@
   }
 
   // ------------------------------------------------------------ materials
+  // Flesh that moves by itself, worked out in the resting pose before the bones bend it: ribs that swell with
+  // each breath, a belly and throat that lag behind every footfall, thighs that bunch as they take the weight.
+  var FLESH = [
+    'uniform vec4 uRib, uThroat, uThigh; uniform vec4 uLife; uniform vec2 uPush;',
+    'vec3 flesh( vec3 p, vec3 n ) {',
+    '  vec3 a = ( p - uRib.xyz ) / uRib.w; a.z *= 0.62; float rib = exp( - dot( a, a ) );',
+    '  vec3 b = ( p - uThroat.xyz ) / uThroat.w; float thr = exp( - dot( b, b ) );',
+    '  vec3 c = ( vec3( abs( p.x ), p.yz ) - uThigh.xyz ) / uThigh.w; float thi = exp( - dot( c, c ) );',
+    '  float low = smoothstep( 0.25, -0.75, n.y );',
+    '  vec3 o = n * ( rib * uLife.x * ( 0.35 + 0.65 * abs( n.x ) ) + thr * uLife.z + thi * ( p.x > 0.0 ? uPush.x : uPush.y ) );',
+    '  o.y += ( rib * 0.8 + thr ) * low * uLife.y; o.x += thr * low * uLife.w;',
+    '  return o;',
+    '}', ''].join('\n');
+  function fleshUniforms(sh, uni) { ['uRib', 'uThroat', 'uThigh', 'uLife', 'uPush'].forEach(function (k) { sh.uniforms[k] = uni[k]; }); }
+
   function skinMaterial(THREE, L, uni) {
     var m = new THREE.MeshStandardMaterial({ map: L.col, roughness: 1, metalness: 0, envMapIntensity: 0.9, skinning: true });
     m.extensions = { derivatives: true };
@@ -169,7 +190,9 @@
       sh.uniforms.uScales = { value: shared.scales };
       sh.uniforms.uTint = uni.tint;
       sh.uniforms.uFlash = uni.flash;
-      sh.vertexShader = 'attribute float aSide;\nvarying float vSide;\nvarying mat3 vRot;\nvarying vec3 vBindN;\n' + sh.vertexShader
+      fleshUniforms(sh, uni);
+      sh.vertexShader = FLESH + 'attribute float aSide;\nvarying float vSide;\nvarying mat3 vRot;\nvarying vec3 vBindN;\n' + sh.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += flesh( position, normal );\n')
         .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvSide = aSide;\nvBindN = normal;\nvRot = normalMatrix * mat3( skinMatrix );\n');
       sh.fragmentShader = 'uniform sampler2D uNrm;\nuniform sampler2D uOrm;\nuniform sampler2D uScales;\nuniform vec3 uTint;\nuniform float uFlash;\nvarying float vSide;\nvarying mat3 vRot;\nvarying vec3 vBindN;\n' + sh.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 orm = texture2D( uOrm, vUv ).rgb;\ndiffuseColor.rgb *= uTint;\n')
@@ -211,8 +234,9 @@
     var m = new THREE.MeshStandardMaterial({ map: shared.feather, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.82, metalness: 0, envMapIntensity: 0.8, skinning: true });
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uTint = uni.tint; sh.uniforms.uFlash = uni.flash; sh.uniforms.uTime = uni.time;
-      sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\ntransformed += normal * ( uv.y * uv.y ) * 0.010 * sin( uTime * 17.0 + position.z * 23.0 + position.y * 31.0 );\n');
+      fleshUniforms(sh, uni);
+      sh.vertexShader = FLESH + 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ntransformed += normal * ( uv.y * uv.y ) * 0.010 * sin( uTime * 17.0 + position.z * 23.0 + position.y * 31.0 ) + flesh( position, normalize( normal ) );\n');
       sh.fragmentShader = 'uniform vec3 uTint;\nuniform float uFlash;\n' + sh.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= uTint;\n')
         // soft body normal on both faces so the coat shades as one surface
@@ -231,7 +255,13 @@
       return again;
     }
     var L = lib[type], h = L.h, g = new THREE.Group();
-    var uni = { tint: { value: new THREE.Vector3(1, 1, 1) }, flash: { value: 0 }, time: { value: 0 } };
+    var at = function (n) { return h.bones.filter(function (b) { return b[0] === n; })[0][2]; }, HH = h.H;
+    var ch = at('chest'), hp = h.bones[0][2], nk = at('neck1'), hd = at('head'), fe = at('femurL'), ti = at('tibiaL'), V4 = function (a, b, c, d) { return { value: new THREE.Vector4(a, b, c, d) }; };
+    var uni = {
+      tint: { value: new THREE.Vector3(1, 1, 1) }, flash: { value: 0 }, time: { value: 0 },
+      uRib: V4(0, mix(ch[1], hp[1], 0.4) - 0.10 * HH, mix(ch[2], hp[2], 0.42), 0.40 * HH), uThroat: V4(0, mix(nk[1], hd[1], 0.45) - 0.08 * HH, mix(nk[2], hd[2], 0.62), 0.24 * HH),
+      uThigh: V4(Math.abs(fe[0]) * 1.25, mix(fe[1], ti[1], 0.42), mix(fe[2], ti[2], 0.42), 0.22 * HH), uLife: V4(0, 0, 0, 0), uPush: { value: new THREE.Vector2() },
+    };
     var bones = [], B = {};
     h.bones.forEach(function (b, i) {
       var bone = new THREE.Bone(), par = b[1] < 0 ? null : h.bones[b[1]];
@@ -250,7 +280,8 @@
       m.frustumCulled = false; m.castShadow = i === 0; m.receiveShadow = true;
       g.add(m); m.bind(skel, new THREE.Matrix4());
     });
-    var eyeMat = new THREE.MeshStandardMaterial({ map: L.eyeTex, roughness: 0.06, metalness: 0, envMapIntensity: 1.6 });
+    var eyeMat = new THREE.MeshStandardMaterial({ map: L.eyeTex, roughness: 0.05, metalness: 0, envMapIntensity: 1.3 });
+    var lidMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(LOOK[type].lid).convertSRGBToLinear(), roughness: 0.62, metalness: 0, envMapIntensity: 0.7 }), eyes = [];
     [1, -1].forEach(function (s) {
       var e = new THREE.Mesh(L.eyeGeo, eyeMat);
       var hb = h.bones.filter(function (b) { return b[0] === 'head'; })[0][2];
@@ -258,6 +289,9 @@
       e.rotation.order = 'YXZ';
       e.rotation.y = s > 0 ? -0.38 : Math.PI + 0.38;
       B.head.add(e);
+      // the lid is half a shell that rolls down over the front of the ball
+      var turn = new THREE.Group(), lid = new THREE.Mesh(L.lidGeo, lidMat); turn.position.copy(e.position); turn.rotation.y = e.rotation.y; turn.add(lid); B.head.add(turn);
+      eyes.push({ ball: e, lid: lid, side: s, y: e.rotation.y });
     });
 
     var legs = [];
@@ -278,7 +312,7 @@
     g.userData = {
       type: type, look: LOOK[type], h: h, B: B, bones: bones, legs: legs, uni: uni, parts: parts, rest: rest, H: h.H,
       quad: type === 'trike', state: '', blend: 1, prev: new Float32Array(bones.length * 3 + 3), cur: new Float32Array(bones.length * 3 + 3),
-      fall: 0, lastYaw: 0, sway: 0, swayV: 0, jaw: 0.1, seed: 0, lastT: 0,
+      fall: 0, lastYaw: 0, sway: 0, swayV: 0, jaw: 0.1, seed: 0, lastT: 0, eyes: eyes,
     };
     reset(g);
     return g;
@@ -287,6 +321,7 @@
   function reset(g) {
     var u = g.userData;
     u.state = ''; u.blend = 1; u.fall = 0; u.sway = u.swayV = 0; u.lastT = 0; u.seed = Math.random() * 100;
+    u.call = 0; u.lid = 0; u.blink = 0; u.nextBlink = 1 + Math.random() * 3; u.gaze = [0, 0, 0, 0]; u.nextGaze = 0; u.jolt = u.joltV = u.jig = u.jigV = 0; u.air = Math.random() * 6; u.feet = [0, 0, 0, 0]; u.landed = 0;
     u.size = 0.95 + Math.random() * 0.10;
     var t = 0.88 + Math.random() * 0.22;
     u.uni.tint.value.set(t * (0.98 + Math.random() * 0.05), t, t * (0.95 + Math.random() * 0.06));
@@ -366,6 +401,38 @@
     var p = u.bones[0].position; p.set(mix(a[n * 3], p.x, t), mix(a[n * 3 + 1], p.y, t), mix(a[n * 3 + 2], p.z, t));
   }
 
+  // ------------------------------------------------------------ life
+  // Breath, blinking, glances and the shock of each heavy step
+  function live(u, dino, dt, tired) {
+    var H = u.H, m = u.look.mass, U = u.uni, i;
+    // a stiff spring for the frame, a loose one for the flesh hanging from it
+    u.joltV += (-u.jolt * 420 - u.joltV * 22) * dt; u.jolt = clamp(u.jolt + u.joltV * dt, -1, 1);
+    u.jigV += (-u.jig * 210 - u.jigV * 7 - u.joltV * 9) * dt; u.jig = clamp(u.jig + u.jigV * dt, -1, 1);
+    u.air += dt * (tired ? 3.0 : mix(9.0, 5.2, m));
+    var br = Math.sin(u.air), roar = u.roar || 0;
+    U.uLife.value.set((br * 0.5 + 0.5) * 0.022 * H * (tired ? 1 - u.fall * 0.6 : 1) - roar * 0.012 * H, u.jig * 0.045 * H * (0.5 + 0.5 * m), roar * (0.024 + 0.006 * Math.sin(u.air * 9)) * H, clamp(u.sway, -0.3, 0.3) * 0.05 * H);
+    // blinking: quick shut, slower open
+    u.nextBlink -= dt;
+    if (u.nextBlink < 0) { u.blink = 1; u.nextBlink = Math.random() < 0.18 ? 0.28 : 1.6 + Math.random() * 4.2; }
+    u.blink = Math.max(0, u.blink - dt * 4.6);
+    var shut = u.blink > 0.72 ? (1 - u.blink) / 0.28 : u.blink / 0.72;
+    if (dino.hitFlash > 0) shut = 1;
+    if (tired) shut = Math.max(shut, u.fall * 0.92);
+    shut = Math.max(shut, roar * 0.30);
+    u.lid += (shut - u.lid) * Math.min(1, dt * 38);
+    // the eyes jump from one thing to the next instead of gliding
+    u.nextGaze -= dt;
+    if (u.nextGaze < 0) { u.nextGaze = 0.35 + Math.random() * 1.5; u.gaze[2] = (Math.random() - 0.35) * 0.34; u.gaze[3] = (Math.random() - 0.5) * 0.22; }
+    for (i = 0; i < 2; i++) u.gaze[i] += (u.gaze[i + 2] - u.gaze[i]) * Math.min(1, dt * 34);
+    for (i = 0; i < u.eyes.length; i++) {
+      var e = u.eyes[i];
+      e.ball.rotation.y = e.y - e.side * u.gaze[0]; e.ball.rotation.z = u.gaze[1];
+      e.lid.rotation.z = mix(0.66, -0.95, u.lid) + u.gaze[1] * 0.5;
+    }
+  }
+  // Called when a foot takes the weight; k = 0..1
+  function land(u, k) { u.joltV -= 15 * k; u.landed = Math.max(u.landed, k); }
+
   // ------------------------------------------------------------ animation
   function animateDinoMesh(mesh, dino, time, truck, bed, terrain) {
     var u = mesh.userData, L = u.look, H = u.H, B = u.B, S = u.size;
@@ -398,9 +465,15 @@
 
     var id = dino.id * 1.7, breathe = Math.sin(time * 5.5 + id) * 0.5 + 0.5, wantJaw = 0.10 + breathe * 0.07;
     var headYaw = 0, headPitch = 0;
+    // a call: the neck swells and lifts, the head shakes, the jaws gape
+    u.call = Math.max(0, (u.call || 0) - dt / (0.9 + 0.7 * L.mass));
+    var roar = u.roar = u.call > 0 ? smooth(0, 0.16, 1 - u.call) * smooth(0, 0.34, u.call) : 0, rattle = roar * Math.sin(time * 31 + id) * 0.5;
+    live(u, dino, dt, dino.state === 'defeated');
+    u.uni.uPush.value.set(0, 0);
 
     if (dino.state === 'defeated') {
       u.fall = Math.min(1, u.fall + dt * 2.3);
+      if (u.fall > 0.62 && !u.down) { u.down = 1; land(u, 1); } else if (u.fall < 0.5) u.down = 0;
       poseFall(u, dino, time, smooth(0, 1, u.fall));
       wantJaw = 0.30 * (1 - u.fall) + 0.08;
     } else if (dino.state === 'boarding') {
@@ -410,7 +483,7 @@
       // rock with the bed, whichever edge it hangs on
       var rel = dino.yaw - (truck ? truck.yaw : 0), tp = truck && bed ? truck.pitch + bed.pitch : 0, tr = truck && bed ? -(truck.roll + bed.roll) : 0;
       mesh.rotation.set(tp * Math.cos(rel) - tr * Math.sin(rel), dino.yaw, tr * Math.cos(rel) + tp * Math.sin(rel));
-      wantJaw = poseCling(u, dino, time);
+      wantJaw = Math.max(poseCling(u, dino, time), roar * 0.62);
     } else {
       // ---- running
       var ph = (dino.stridePhase / (Math.PI * 2)) % 1;
@@ -419,7 +492,7 @@
       var w = Math.PI * 2 * ph, bob = Math.cos(2 * w - Math.PI * 2 * L.duty);
       var pitch = -slope + (q ? 0.03 * Math.sin(w * 1) : 0.035 * Math.sin(2 * w + 0.6)) - Math.max(0, lunge) * (q ? 0.16 : 0.04) + stun * 0.12;
       var roll = clamp(-yawRate * 0.10, -0.16, 0.16) + Math.sin(w) * (q ? 0.030 : 0.040), yaw = Math.cos(w) * (q ? 0.03 : 0.07);
-      var pel = u.bones[0], hy = u.rest.y - H * L.crouch - bob * H * (q ? 0.018 : 0.032) - stun * 0.05 * H + (q ? Math.max(0, lunge) * 0.12 : 0), hz = u.rest.z + lunge * 0.30 * H;
+      var pel = u.bones[0], hy = u.rest.y - H * L.crouch - bob * H * (q ? 0.018 : 0.032) - stun * 0.05 * H + u.jolt * 0.10 * H * L.mass + (q ? Math.max(0, lunge) * 0.12 : 0), hz = u.rest.z + lunge * 0.30 * H;
       pel.position.set(0, hy, hz);
       pel.rotation.set(pitch, yaw, roll);
       for (var i = 0; i < u.legs.length; i++) {
@@ -427,16 +500,20 @@
         if (q && !lg.front) off = lg.side > 0 ? 0 : 0.40;
         var ry = lg.j[0][1] - u.rest.y, rz = lg.j[0][2] - u.rest.z, cp = Math.cos(pitch), sp = Math.sin(pitch);
         var ly = hy + ry * cp - rz * sp + lg.side * lg.j[0][0] * roll, lz = hz + ry * sp + rz * cp - lg.side * lg.j[0][0] * yaw;
-        gait(u, lg, (ph + off) % 1, ly, lz, pitch, L.duty, L.reach * (lg.front ? 0.9 : 1), L.lift, groundAt);
+        var lp = (ph + off) % 1, take = lp < L.duty ? Math.sin(Math.PI * Math.pow(lp / L.duty, 0.7)) : 0;
+        if (lp < u.feet[i] - 0.5) land(u, lg.front ? 0.6 : 1);
+        u.feet[i] = lp;
+        if (!lg.front) u.uni.uPush.value[lg.side > 0 ? 'x' : 'y'] = (take - 0.25) * 0.030 * H;
+        gait(u, lg, lp, ly, lz, pitch, L.duty, L.reach * (lg.front ? 0.9 : 1), L.lift, groundAt);
       }
       put(u, 'chest', -pitch * 0.35 + 0.02 * Math.sin(2 * w + 1.4), -yaw * 1.25 + clamp(yawRate * 0.05, -0.1, 0.1), -roll * 0.7);
       headYaw = truck ? Math.atan2(truck.x - px, truck.z - 1 - pz) - dino.yaw : 0;
       headYaw = clamp(Math.atan2(Math.sin(headYaw), Math.cos(headYaw)), -1.0, 1.0);
       headPitch = -pitch * 0.65;
       var nod = Math.sin(2 * w + 2.2) * (q ? 0.02 : 0.035), hit = Math.max(0, lunge), back = Math.min(0, lunge), J = L.jab || [0, 0, 0]; // jab: how neck and head swing in a bite
-      put(u, 'neck1', headPitch * 0.4 + nod + back * 0.30 + hit * J[0], headYaw * 0.36 + yaw * 0.2, roll * -0.2);
-      put(u, 'neck2', headPitch * 0.3 - nod * 0.6 + back * 0.12 + hit * J[1], headYaw * 0.36, 0);
-      put(u, 'head', headPitch * 0.3 - nod * 0.4 - back * 0.32 + hit * J[2] + 0.04, headYaw * 0.36 + Math.sin(time * 1.3 + id) * 0.05, -roll * 0.4 + Math.sin(time * 0.9 + id) * 0.04);
+      put(u, 'neck1', headPitch * 0.4 + nod + back * 0.30 + hit * J[0] - u.jolt * 0.30 * L.mass - roar * (q ? 0.04 : 0.20), headYaw * 0.36 + yaw * 0.2, roll * -0.2);
+      put(u, 'neck2', headPitch * 0.3 - nod * 0.6 + back * 0.12 + hit * J[1] - u.jig * 0.16 * L.mass - roar * 0.06, headYaw * 0.36 + rattle * 0.05, 0);
+      put(u, 'head', headPitch * 0.3 - nod * 0.4 - back * 0.32 + hit * J[2] + 0.04 + u.jig * 0.12 * L.mass + roar * (q ? -0.16 : 0.12), headYaw * 0.36 + Math.sin(time * 1.3 + id) * 0.05, -roll * 0.4 + Math.sin(time * 0.9 + id) * 0.04 + rattle * 0.10);
       tail(u, u.sway * L.tail, -pitch * 0.25 + 0.015, w, 0.055 * L.tail, 0.75);
       if (!q) {
         for (var k = 0; k < 2; k++) {
@@ -448,9 +525,10 @@
       }
       var close = truck ? clamp(1 - (truck.z - dino.z - 3) / 16, 0, 1) : 0;
       wantJaw += close * 0.14 * (0.6 + 0.4 * Math.sin(time * 3.1 + id)) + lunge * 0.40 + stun * 0.15;
+      wantJaw = mix(wantJaw, 0.66 + rattle * 0.12, roar);
       if (lf > 0) wantJaw = lf < 0.52 ? 0.62 : lf < 0.72 ? 0.04 : wantJaw;
     }
-    if (u.quad) wantJaw *= 0.35;
+    if (u.quad) wantJaw *= 0.35 + 0.30 * roar;
     u.jaw += (wantJaw - u.jaw) * Math.min(1, dt * 22);
     if (u.blend < 1) { u.blend = Math.min(1, u.blend + dt * (dino.state === 'defeated' ? 5.5 : 6.5)); applyBlend(u, smooth(0, 1, u.blend)); }
     B.jaw.rotation.set(u.jaw - u.h.open, 0, 0);

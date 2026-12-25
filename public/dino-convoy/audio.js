@@ -1,355 +1,108 @@
+/* Dino Convoy sound: plays the recordings in assets/sound (made by tools/dino-convoy/sounds.py) where things happen around the player.
+   Nothing sounds until wake() runs inside a tap or key press, as browsers ask. */
 (function (root) {
   'use strict';
 
-  function createAudio() {
-    var ctx = null;
-    var muted = false;
-    var engineOsc1 = null;
-    var engineOsc2 = null;
-    var engineGain = null;
-    var noiseBuf = null;
+  var ONE = ['trex_1', 'trex_2', 'trex_bite', 'carno_1', 'carno_2', 'trike_1', 'trike_2', 'raptor_1', 'raptor_2', 'raptor_3', 'raptor_4', 'dilo_1', 'dilo_2', 'snarl_1', 'snarl_2', 'die_small', 'die_big',
+    'shot_1', 'shot_2', 'shot_3', 'reload_out', 'reload_in', 'empty', 'throw', 'blast', 'thud_1', 'thud_2', 'land', 'scratch_1', 'scratch_2', 'step', 'fall', 'hit', 'gasp', 'bird_1', 'bird_2', 'crow', 'rumble'];
+  var BEDS = ['engine', 'road', 'wind', 'fire'], EDGE = 0.15; // beds carry this much extra at both ends
+  var CALLS = { raptor: ['raptor_1', 'raptor_2', 'raptor_3', 'raptor_4'], dilo: ['dilo_1', 'dilo_2'], trike: ['trike_1', 'trike_2'], carno: ['carno_1', 'carno_2'], trex: ['trex_1', 'trex_2'] };
+  var LOUD = { raptor: 0.42, dilo: 0.46, trike: 0.62, carno: 0.75, trex: 1.0 };
+  var SCENE = { forest: { wind: 0.30, birds: ['bird_1', 'bird_2', 'bird_1', 'crow'], vol: 0.20, gap: 5 }, canyon: { wind: 0.46, birds: ['crow'], vol: 0.14, gap: 11 }, volcanic: { wind: 0.34, fire: 0.42, birds: ['rumble'], vol: 0.5, gap: 9 } };
 
-    function ensureCtx() {
-      if (muted) return null;
+  function createAudio(base) {
+    var ctx = null, out = null, muted = false, raw = {}, buf = {}, beds = null, running = false, place = 'forest';
+    var ear = { x: 0, z: 0, yaw: 0 }, lastCall = {}, nextBird = 4, clock = 0, lastPick = {};
+
+    // Fetch early, decode once the browser lets sound start
+    ONE.concat(BEDS).forEach(function (n) {
+      if (typeof fetch !== 'function') return;
+      fetch(base + 'sound/' + n + '.mp3').then(function (r) { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).then(function (b) { raw[n] = b; if (ctx) decode(n); }).catch(function () { /* the game plays on without this one */ });
+    });
+    function decode(n) {
+      var b = raw[n]; if (!b) return; delete raw[n];
+      ctx.decodeAudioData(b, function (a) { buf[n] = a; if (running && BEDS.indexOf(n) >= 0) startBeds(); }, function () { /* skip it */ });
+    }
+    function wake() {
       if (!ctx) {
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return null;
+        var AC = root.AudioContext || root.webkitAudioContext; if (!AC) return null;
         ctx = new AC();
-        // Pre-bake 1s white noise buffer for gunfire, blasts, and suspension thuds
-        var sr = ctx.sampleRate;
-        noiseBuf = ctx.createBuffer(1, sr, sr);
-        var data = noiseBuf.getChannelData(0);
-        for (var i = 0; i < sr; i++) data[i] = Math.random() * 2 - 1;
+        var squash = ctx.createDynamicsCompressor(); // keeps a blast and three roars at once from crackling
+        squash.threshold.value = -14; squash.ratio.value = 5; squash.attack.value = 0.004; squash.release.value = 0.22;
+        out = ctx.createGain(); out.gain.value = muted ? 0 : 1; out.connect(squash); squash.connect(ctx.destination);
+        Object.keys(raw).forEach(decode);
       }
-      if (ctx.state === 'suspended') ctx.resume();
+      if (ctx.state !== 'running' && ctx.resume) { var p = ctx.resume(); if (p && p.catch) p.catch(function () { /* needs another tap */ }); }
       return ctx;
     }
 
-    function startEngine() {
-      var c = ensureCtx();
-      if (!c || engineOsc1) return;
-      engineGain = c.createGain();
-      engineGain.gain.value = 0.055;
-      var filter = c.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 180;
-
-      engineOsc1 = c.createOscillator();
-      engineOsc1.type = 'sawtooth';
-      engineOsc1.frequency.value = 46;
-
-      engineOsc2 = c.createOscillator();
-      engineOsc2.type = 'triangle';
-      engineOsc2.frequency.value = 92;
-
-      engineOsc1.connect(filter);
-      engineOsc2.connect(filter);
-      filter.connect(engineGain);
-      engineGain.connect(c.destination);
-
-      engineOsc1.start();
-      engineOsc2.start();
+    // o: { vol, rate, vary, at: {x, z}, delay, near } near: metres at which a placed sound has lost half its level
+    function play(n, o) {
+      if (!ctx || muted || !buf[n]) return;
+      o = o || {};
+      var s = ctx.createBufferSource(), g = ctx.createGain(), v = o.vol === undefined ? 1 : o.vol, end = g;
+      s.buffer = buf[n]; s.playbackRate.value = (o.rate || 1) * (1 + (Math.random() - 0.5) * (o.vary === undefined ? 0.10 : o.vary));
+      s.connect(g);
+      if (o.at) {
+        var dx = o.at.x - ear.x, dz = o.at.z - ear.z, d = Math.sqrt(dx * dx + dz * dz), side = Math.sin(Math.atan2(-dx, -dz) - ear.yaw);
+        v *= 1 / (1 + d / (o.near || 14));
+        if (d > 14) { var far = ctx.createBiquadFilter(); far.type = 'lowpass'; far.frequency.value = Math.max(1200, 16000 - d * 260); g.connect(far); end = far; } // distance dulls
+        if (ctx.createStereoPanner) { var p = ctx.createStereoPanner(); p.pan.value = Math.max(-0.85, Math.min(0.85, -side * Math.min(1, d / 2.5))); end.connect(p); end = p; }
+      }
+      if (v < 0.012) return;
+      g.gain.value = v; end.connect(out); s.start(ctx.currentTime + (o.delay || 0));
     }
+    function pick(list) { var k = list.join(), i = Math.floor(Math.random() * list.length); if (list.length > 1 && i === lastPick[k]) i = (i + 1) % list.length; lastPick[k] = i; return list[i]; }
 
+    // ---- engine, road and weather
+    function startBeds() {
+      if (!ctx) return;
+      beds = beds || {};
+      BEDS.forEach(function (n) {
+        if (beds[n] || !buf[n]) return;
+        var s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf[n]; s.loop = true; s.loopStart = EDGE; s.loopEnd = EDGE + 4.2;
+        g.gain.value = 0; s.connect(g); g.connect(out); s.start(0, EDGE + Math.random() * 3); beds[n] = { s: s, g: g };
+      });
+    }
+    function startEngine() { running = true; if (wake()) startBeds(); }
     function stopEngine() {
-      if (engineOsc1) {
-        try {
-          engineOsc1.stop();
-          engineOsc2.stop();
-        } catch (e) { /* ignore */ }
-        engineOsc1 = null;
-        engineOsc2 = null;
-        engineGain = null;
-      }
+      running = false; if (!beds) return;
+      Object.keys(beds).forEach(function (n) { var b = beds[n]; b.g.gain.setTargetAtTime(0, ctx.currentTime, 0.12); b.s.stop(ctx.currentTime + 0.7); });
+      beds = null;
+    }
+    function updateEngine(dt, speed, braking) {
+      clock += dt; if (!ctx || !beds) return;
+      var S = SCENE[place] || SCENE.forest, now = ctx.currentTime, set = function (n, v, r) { if (beds[n]) { beds[n].g.gain.setTargetAtTime(v, now, 0.12); beds[n].s.playbackRate.setTargetAtTime(r, now, 0.15); } };
+      set('engine', braking ? 0.20 : 0.30, Math.max(0.7, 0.55 + speed * 0.026 - (braking ? 0.12 : 0)));
+      set('road', 0.10 + speed * 0.009, 0.75 + speed * 0.014);
+      set('wind', S.wind, 0.9 + speed * 0.006); set('fire', S.fire || 0, 1);
+      nextBird -= dt;
+      if (nextBird <= 0) { nextBird = S.gap * (0.6 + Math.random()); var a = Math.random() * 6.28; play(pick(S.birds), { vol: S.vol, at: { x: ear.x + Math.cos(a) * 9, z: ear.z + Math.sin(a) * 9 }, near: 30, vary: 0.2 }); }
     }
 
-    function updateEngine(speed, braking) {
-      if (!engineOsc1 || !ctx) return;
-      var baseFreq = 38 + speed * 1.45 - (braking ? 8 : 0);
-      engineOsc1.frequency.setTargetAtTime(baseFreq, ctx.currentTime, 0.08);
-      engineOsc2.frequency.setTargetAtTime(baseFreq * 1.98, ctx.currentTime, 0.08);
-      if (engineGain) {
-        engineGain.gain.setTargetAtTime(muted ? 0 : 0.055, ctx.currentTime, 0.08);
-      }
-    }
-
-    function playShot() {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime;
-
-      // Punchy rifle crack (filtered noise + low kick)
-      var src = c.createBufferSource();
-      src.buffer = noiseBuf;
-      var bp = c.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1400, now);
-      bp.frequency.exponentialRampToValueAtTime(320, now + 0.09);
-      bp.Q.value = 1.2;
-
-      var g = c.createGain();
-      g.gain.setValueAtTime(0.24, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-
-      src.connect(bp);
-      bp.connect(g);
-      g.connect(c.destination);
-      src.start(now);
-      src.stop(now + 0.12);
-
-      var kick = c.createOscillator();
-      var kg = c.createGain();
-      kick.type = 'sine';
-      kick.frequency.setValueAtTime(190, now);
-      kick.frequency.exponentialRampToValueAtTime(48, now + 0.07);
-      kg.gain.setValueAtTime(0.22, now);
-      kg.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-      kick.connect(kg);
-      kg.connect(c.destination);
-      kick.start(now);
-      kick.stop(now + 0.085);
-    }
-
-    function playReload(done) {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime;
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(done ? 680 : 420, now);
-      osc.frequency.exponentialRampToValueAtTime(done ? 980 : 280, now + 0.06);
-      g.gain.setValueAtTime(0.08, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.075);
-    }
-
-    function playGrenadeThrow() {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime;
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(320, now);
-      osc.frequency.exponentialRampToValueAtTime(120, now + 0.16);
-      g.gain.setValueAtTime(0.11, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.18);
-    }
-
-    function playExplosion() {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime;
-
-      var src = c.createBufferSource();
-      src.buffer = noiseBuf;
-      var lp = c.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(620, now);
-      lp.frequency.exponentialRampToValueAtTime(75, now + 0.65);
-
-      var g = c.createGain();
-      g.gain.setValueAtTime(0.42, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
-      src.connect(lp);
-      lp.connect(g);
-      g.connect(c.destination);
-      src.start(now);
-      src.stop(now + 0.75);
-
-      var boom = c.createOscillator();
-      var bg = c.createGain();
-      boom.type = 'sine';
-      boom.frequency.setValueAtTime(110, now);
-      boom.frequency.exponentialRampToValueAtTime(28, now + 0.45);
-      bg.gain.setValueAtTime(0.4, now);
-      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
-      boom.connect(bg);
-      bg.connect(c.destination);
-      boom.start(now);
-      boom.stop(now + 0.5);
-    }
-
-    function playSuspensionThud(strength) {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime;
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(92, now);
-      osc.frequency.exponentialRampToValueAtTime(34, now + 0.12);
-      g.gain.setValueAtTime(0.12 * (strength || 0.5), now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.14);
-    }
-
-    function playTruckHit() {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime;
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(135, now);
-      osc.frequency.exponentialRampToValueAtTime(40, now + 0.22);
-      g.gain.setValueAtTime(0.26, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.25);
-    }
-
-    // A throat: two slightly detuned voices shaken by a slow rattle, breath on top, all through mouth resonances
-    function playRoar(isBoss) {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime, vary = 0.88 + Math.random() * 0.26;
-      var dur = isBoss ? 1.9 : 0.48 + Math.random() * 0.18, f = (isBoss ? 58 : 205) * vary;
-      var out = c.createGain(), body = c.createGain(), rattle = c.createOscillator(), depth = c.createGain();
-      var level = isBoss ? 0.62 : 0.20;
-      out.gain.setValueAtTime(0.0001, now);
-      out.gain.linearRampToValueAtTime(level, now + dur * 0.14);
-      out.gain.linearRampToValueAtTime(level * 0.8, now + dur * 0.55);
-      out.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      out.connect(c.destination);
-      body.gain.value = 0.55; depth.gain.value = 0.45;
-      rattle.type = 'sawtooth'; rattle.frequency.setValueAtTime(isBoss ? 24 : 46, now); rattle.frequency.linearRampToValueAtTime(isBoss ? 17 : 34, now + dur);
-      rattle.connect(depth); depth.connect(body.gain); rattle.start(now); rattle.stop(now + dur + 0.05);
-      [[isBoss ? 190 : 640, 2.2, 1.0], [isBoss ? 420 : 1350, 3.2, 0.75], [isBoss ? 980 : 2700, 2.5, 0.30]].forEach(function (r) {
-        var bp = c.createBiquadFilter(), g = c.createGain();
-        bp.type = 'bandpass'; bp.Q.value = r[1]; g.gain.value = r[2];
-        bp.frequency.setValueAtTime(r[0] * 0.75, now); bp.frequency.linearRampToValueAtTime(r[0] * 1.2, now + dur * 0.3); bp.frequency.linearRampToValueAtTime(r[0] * 0.65, now + dur);
-        body.connect(bp); bp.connect(g); g.connect(out);
-      });
-      if (isBoss) { var low = c.createBiquadFilter(), lg = c.createGain(); low.type = 'lowpass'; low.frequency.value = 110; lg.gain.value = 0.8; body.connect(low); low.connect(lg); lg.connect(out); }
-      [1, 1.013, 0.503].forEach(function (m) {
-        var o = c.createOscillator(); o.type = 'sawtooth';
-        o.frequency.setValueAtTime(f * m * 0.8, now); o.frequency.linearRampToValueAtTime(f * m * 1.25, now + dur * 0.25); o.frequency.exponentialRampToValueAtTime(f * m * 0.62, now + dur);
-        o.connect(body); o.start(now); o.stop(now + dur + 0.05);
-      });
-      var n = c.createBufferSource(), ng = c.createGain(); n.buffer = noiseBuf; n.loop = true; ng.gain.value = isBoss ? 0.9 : 1.1; n.connect(ng); ng.connect(body); n.start(now); n.stop(now + dur + 0.05);
-    }
-
-    // A heavy foot landing, felt more than heard
-    function playFootstep(near) {
-      var c = ensureCtx();
-      if (!c || near <= 0.05) return;
-      var now = c.currentTime, o = c.createOscillator(), g = c.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(72, now); o.frequency.exponentialRampToValueAtTime(30, now + 0.2);
-      g.gain.setValueAtTime(0.5 * near, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-      o.connect(g); g.connect(c.destination); o.start(now); o.stop(now + 0.32);
-    }
-
-    function playHitMarker(crit) {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime;
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(crit ? 1320 : 880, now);
-      g.gain.setValueAtTime(0.07, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.05);
-    }
-
-    function playDeckLand() {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime;
-      // Heavy metallic clank + thud when a dino lands on the steel bed!
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(165, now);
-      osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
-      g.gain.setValueAtTime(0.28, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.19);
-    }
-
-    function playClawScratch() {
-      var c = ensureCtx();
-      if (!c) return;
-      var now = c.currentTime;
-      // High-resonance abrasive metallic scrape (claws raking diamond-plate steel!)
-      var src = c.createBufferSource();
-      src.buffer = noiseBuf;
-      var bp = c.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = 5.5;
-      bp.frequency.setValueAtTime(3400, now);
-      bp.frequency.exponentialRampToValueAtTime(1150, now + 0.24);
-
-      var g = c.createGain();
-      g.gain.setValueAtTime(0.26, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-
-      src.connect(bp);
-      bp.connect(g);
-      g.connect(c.destination);
-      src.start(now);
-      src.stop(now + 0.27);
-
-      // Subtle predator hiss/snarl layered underneath
-      var hiss = c.createOscillator();
-      var hg = c.createGain();
-      hiss.type = 'sawtooth';
-      hiss.frequency.setValueAtTime(310, now);
-      hiss.frequency.exponentialRampToValueAtTime(150, now + 0.18);
-      hg.gain.setValueAtTime(0.08, now);
-      hg.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
-      hiss.connect(hg);
-      hg.connect(c.destination);
-      hiss.start(now);
-      hiss.stop(now + 0.21);
+    // ---- animals. kind: call (roar while running), bite, snarl, die
+    function voice(type, kind, at) {
+      var big = type === 'trex' || type === 'carno' || type === 'trike', v = LOUD[type] || 0.45, gap = kind === 'call' ? (type === 'trex' ? 5 : 1.1) : 0.12, key = kind + type;
+      if (clock - (lastCall[key] === undefined ? -99 : lastCall[key]) < gap) return;
+      lastCall[key] = clock;
+      if (kind === 'die') play(big ? 'die_big' : 'die_small', { vol: v * 0.9, at: at, rate: type === 'trex' ? 0.78 : type === 'dilo' ? 0.86 : 1 });
+      else if (kind === 'snarl') play(pick(['snarl_1', 'snarl_2']), { vol: 0.55, at: at, rate: type === 'dilo' ? 0.86 : 1.06 });
+      else if (kind === 'bite' && type === 'trex') play('trex_bite', { vol: 0.95, at: at });
+      else play(pick(CALLS[type] || CALLS.raptor), { vol: v * (kind === 'bite' ? 0.8 : 1), at: at, near: big ? 26 : 16, rate: kind === 'bite' ? 1.12 : 1 });
     }
 
     return {
-      wake: ensureCtx,
-      playFootstep: playFootstep,
-      startEngine: startEngine,
-      stopEngine: stopEngine,
-      updateEngine: updateEngine,
-      playShot: playShot,
-      playReload: playReload,
-      playGrenadeThrow: playGrenadeThrow,
-      playExplosion: playExplosion,
-      playSuspensionThud: playSuspensionThud,
-      playTruckHit: playTruckHit,
-      playDeckLand: playDeckLand,
-      playClawScratch: playClawScratch,
-      playRoar: playRoar,
-      playHitMarker: playHitMarker,
-      toggleMute: function () {
-        muted = !muted;
-        if (muted && engineGain && ctx) {
-          engineGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
-        }
-        return muted;
-      },
+      wake: wake, play: play, voice: voice, startEngine: startEngine, stopEngine: stopEngine, updateEngine: updateEngine,
+      setPlace: function (b) { place = b; nextBird = 3; },
+      listen: function (x, z, yaw) { ear.x = x; ear.z = z; ear.yaw = yaw; },
+      shot: function () { play(pick(['shot_1', 'shot_2', 'shot_3']), { vol: 0.34, vary: 0.05 }); },
+      step: function (at, near) { play('step', { vol: near, at: at, near: 22 }); },
+      thud: function (k) { play(pick(['thud_1', 'thud_2']), { vol: 0.30 * k, vary: 0.25 }); },
+      toggleMute: function () { muted = !muted; if (out) out.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.04); return muted; },
       isMuted: function () { return muted; },
+      ready: function () { return Object.keys(buf).length; }, names: ONE.concat(BEDS),
     };
   }
 
-  root.DinoConvoyAudio = { createAudio: createAudio };
+  root.DinoConvoyAudio = { createAudio: createAudio, NAMES: ONE.concat(BEDS) };
 })(typeof window !== 'undefined' ? window : globalThis);

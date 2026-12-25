@@ -16,7 +16,7 @@
   }
   function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
   var save = loadSave();
-  var audio = window.DinoConvoyAudio.createAudio();
+  var audio = window.DinoConvoyAudio.createAudio(ASSETS);
 
   // ---------------------------------------------------------------- picture
   var renderer;
@@ -108,6 +108,7 @@
     rig = rig || T.createPickupTruck(THREE); scene.add(rig.root);
     fx = F.createFx(THREE, scene, env, E);
     controls.setPlayers(players); controls.center();
+    audio.setPlace(opts.biome);
     kick = tremor = hurt = jolt = 0; view.yaw = 0; view.look = null; taught = false;
     $('menu-overlay').classList.add('hidden'); $('result-overlay').classList.add('hidden');
     $('hud').style.display = 'block';
@@ -356,15 +357,17 @@
       var d = st.dinos[i], m = dinoMeshes[d.id]; seen[d.id] = 1;
       if (!m) { m = dinoMeshes[d.id] = D.createDinoMesh(THREE, d.type); scene.add(m); m.userData.steps = Math.floor(d.stridePhase / Math.PI); }
       D.animateDinoMesh(m, d, st.time, t, b, ground);
+      if (d.state === 'chasing' && (d.callIn = (d.callIn === undefined ? Math.random() * 3 : d.callIn) - dt) <= 0) { d.callIn = d.boss ? 6 + Math.random() * 3 : 2.5 + Math.random() * 5; m.userData.call = 1; audio.voice(d.type, 'call', d); }
       if (d.state === 'chasing') { // each footfall lifts dirt; heavy ones shake the truck
         var s = Math.floor(d.stridePhase / Math.PI);
         if (s !== m.userData.steps) {
           m.userData.steps = s; var big = d.height > 2.3, sz = d.height / 2, sd = s % 2 ? 1 : -1, cy = Math.cos(d.yaw), sy = Math.sin(d.yaw), w = d.radius * 0.35 * sd, away = Math.hypot(camera.position.x - d.x, camera.position.z - d.z);
           if (away < 45) fx.footfall(m.position.x + cy * w + sy * 0.35 * sz, m.position.z - sy * w + cy * 0.35 * sz, sz, big);
-          if (d.boss) { tremor = Math.max(tremor, clamp(1.1 - away / 34, 0, 1)); if (audio.playFootstep) audio.playFootstep(clamp(1.1 - away / 40, 0, 1)); }
+          if (d.boss) { tremor = Math.max(tremor, clamp(1.1 - away / 34, 0, 1)); }
+          if (big && away < 45) audio.step(d, d.boss ? 1 : 0.55);
         }
       }
-      if (d.state === 'defeated' && !m.userData.fell && d.defeatTimer < 3.0) { m.userData.fell = true; fx.fall(m.position.x, m.position.z, d.height / 2); if (d.height > 2.3) tremor = Math.max(tremor, 0.6); }
+      if (d.state === 'defeated' && !m.userData.fell && d.defeatTimer < 3.0) { m.userData.fell = true; audio.play('fall', { vol: 0.9, at: d, rate: d.height > 2.3 ? 0.8 : 1.15 }); fx.fall(m.position.x, m.position.z, d.height / 2); if (d.height > 2.3) tremor = Math.max(tremor, 0.6); }
       if (d.state !== 'defeated') m.userData.fell = false;
     }
     for (id in dinoMeshes) if (!seen[id]) { scene.remove(dinoMeshes[id]); D.releaseDinoMesh(dinoMeshes[id]); delete dinoMeshes[id]; }
@@ -398,22 +401,22 @@
     var list = game.drainEvents(), st = game.state, t = st.truck;
     list.forEach(function (ev) {
       switch (ev.type) {
-        case 'shoot': audio.playShot(); kick = Math.min(1.6, kick + 1);
+        case 'shoot': audio.shot(); kick = Math.min(1.6, kick + 1);
           mz.copy(rig.muzzle); rig.gunBody.localToWorld(mz); fx.shot(mz, aimDir, t.vx, t.vz);
           tv.set(0.05, 0.02, -0.18); rig.gunBody.localToWorld(tv); fx.shell(tv.x, tv.y, tv.z, t.vx + 1.6 + Math.random(), 1.4 + Math.random(), t.vz + (Math.random() - 0.5)); break;
-        case 'reload_start': audio.playReload(false); break;
-        case 'reload_done': audio.playReload(true); break;
-        case 'grenade_throw': audio.playGrenadeThrow(); break;
-        case 'grenade_explode': audio.playExplosion(); fx.explode(ev.x, ev.y, ev.z); tremor = Math.max(tremor, clamp(1.5 - Math.abs(t.z - ev.z) / 26, 0.2, 1)); break;
-        case 'suspension_thud': audio.playSuspensionThud(ev.strength); break;
+        case 'reload_start': audio.play('empty', { vol: 0.5 }); audio.play('reload_out', { vol: 0.6, delay: 0.12 }); break;
+        case 'reload_done': audio.play('reload_in', { vol: 0.7 }); break;
+        case 'grenade_throw': audio.play('throw', { vol: 0.8 }); break;
+        case 'grenade_explode': audio.play('blast', { vol: 1.1, at: ev, near: 30 }); fx.explode(ev.x, ev.y, ev.z); tremor = Math.max(tremor, clamp(1.5 - Math.abs(t.z - ev.z) / 26, 0.2, 1)); break;
+        case 'suspension_thud': audio.thud(clamp(ev.strength || 0.5, 0.2, 1.2)); break;
         case 'ground_hit': if (t.z - ev.z < 70) fx.dirtHit(ev.x, ev.y, ev.z); break;
-        case 'dino_boarded': audio.playDeckLand(); audio.playRoar(false); tv.set(ev.x - t.x, 0, ev.z - t.z).multiplyScalar(0.8); fx.sparks(t.x + tv.x, t.y + 1.2, t.z + tv.z, t.vx, t.vz, 5); break;
-        case 'dino_scratch': audio.playClawScratch(); break;
-        case 'dino_bite': audio.playTruckHit(); audio.playRoar(ev.dinoType === 'trex'); tremor = Math.max(tremor, 0.6); break;
+        case 'dino_boarded': audio.play('land', { vol: 0.9, at: ev }); audio.voice(ev.dinoType, 'snarl', ev); tv.set(ev.x - t.x, 0, ev.z - t.z).multiplyScalar(0.8); fx.sparks(t.x + tv.x, t.y + 1.2, t.z + tv.z, t.vx, t.vz, 5); break;
+        case 'dino_scratch': audio.play(ev.side > 0 ? 'scratch_1' : 'scratch_2', { vol: 0.9, at: ev }); break;
+        case 'dino_bite': audio.play('land', { vol: 0.8, at: ev, rate: 0.85 }); audio.voice(ev.dinoType, 'bite', ev); tremor = Math.max(tremor, 0.6); break;
         case 'gunner_hurt': struck(ev); break;
-        case 'dino_hit': audio.playHitMarker(ev.headshot); hitTimer = ev.headshot ? 0.2 : 0.13; $('crosshair').className = ev.headshot ? 'crit' : 'hit'; fx.dinoHit(ev.x, ev.y, ev.z, t.vz, false, false); break;
-        case 'dino_defeated': audio.playHitMarker(true); audio.playRoar(ev.boss); hitTimer = 0.22; $('crosshair').className = 'crit'; fx.dinoHit(ev.x, ev.y + 1, ev.z, t.vz, false, true); break;
-        case 'boss_spawn': audio.playRoar(true); tremor = 1; banner('Something big is coming', ev.name); break;
+        case 'dino_hit': audio.play('hit', { vol: ev.headshot ? 0.75 : 0.45, rate: ev.headshot ? 1.2 : 1 }); hitTimer = ev.headshot ? 0.2 : 0.13; $('crosshair').className = ev.headshot ? 'crit' : 'hit'; fx.dinoHit(ev.x, ev.y, ev.z, t.vz, false, false); break;
+        case 'dino_defeated': audio.play('hit', { vol: 0.8, rate: 0.9 }); audio.voice(ev.dinoType, 'die', ev); hitTimer = 0.22; $('crosshair').className = 'crit'; fx.dinoHit(ev.x, ev.y + 1, ev.z, t.vz, false, true); break;
+        case 'boss_spawn': audio.play('trex_1', { vol: 1 }); tremor = 1; banner('Something big is coming', ev.name); break;
         case 'wave_start': banner('Wave ' + ev.wave + ' of ' + st.totalWaves, ev.label.replace(/^Wave \d+: /, '')); break;
         case 'wave_clear': banner('Wave cleared', st.truck.hp >= st.truck.maxHp ? '2 more grenades' : (players === 2 ? 'You get 2 hearts back' : 'You get a heart back') + ' and 2 more grenades'); break;
         case 'level_won': endTimer = 1.8; endMode = 'won'; break;
@@ -426,6 +429,7 @@
   // Claws or teeth reached the player: slashes across the screen from that side, a jolt, a lost heart
   function struck(ev) {
     var off = wrap(bearing(ev) - (view.yaw - controls.x * 0.38)), left = Math.abs(off) > 0.35 ? off > 0 : ev.side > 0, el = $('slash');
+    if (Math.random() < 0.6) audio.play('gasp', { vol: 0.6, delay: 0.08 });
     hurt = 1; jolt = 1; joltSide = left ? -1 : 1;
     $('vignette').style.setProperty('--hx', left ? '72%' : '28%');
     el.setAttribute('class', ''); void el.getBoundingClientRect(); el.setAttribute('class', (left ? 'on' : 'on flip') + (ev.amount > 10 ? ' deep' : ''));
@@ -498,7 +502,7 @@
     if (playing && controls.firing()) { var d = aim(); game.fireBullet(d.x, d.y, d.z); }
     game.update(dt, { steer: controls.steer, throttle: controls.throttle });
     events(); sync(dt); hud(dt);
-    audio.updateEngine(game.state.truck.speed, game.state.truck.braking);
+    audio.listen(camera.position.x, camera.position.z, camera.rotation.y); audio.updateEngine(dt, game.state.truck.speed, game.state.truck.braking);
     renderer.info.reset(); renderer.render(scene, camera);
     if (endTimer > 0) { endTimer -= dt; if (endTimer <= 0) openResult(endMode); }
   }

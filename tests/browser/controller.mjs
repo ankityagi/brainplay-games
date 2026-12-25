@@ -227,6 +227,11 @@ for (const id of ['geography', 'logic', 'coding', 'chess']) {
     await t.join(0);
     t.ok(await t.lit(), 'an answer is highlighted');
     await t.shot('quiz-' + id);
+    const over = await t.page.evaluate(() => {
+      const top = document.querySelector('header').getBoundingClientRect().bottom;
+      return [...document.querySelectorAll('main button, [data-testid="mini-board"]')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > innerHeight || r.top < top; }).length;
+    });
+    t.is(over, 0, 'things off the TV screen');
     await t.tap(0, 'right'); await t.tap(0, 'a');
     t.ok(await t.page.evaluate(() => !!document.querySelector('main button.bg-emerald-600')), 'A answers');
   });

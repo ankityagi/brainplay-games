@@ -235,7 +235,7 @@
         sResult: { back: '#resBtns button:last-child', main: '#resBtns button' },
       },
       keys: Object.assign({ a: 'Space', b: 'KeyE', x: 'KeyR', y: 'KeyQ', l: 'KeyQ', r: 'KeyQ' }, P1),
-      hint: [['dpad', 'move'], ['a', 'hold and let go to shoot, or block'], ['b', 'pass or switch'], ['x', 'crossover or steal'], ['y', 'screen or guard'], ['start', 'pause']],
+      hint: [['dpad', 'move'], ['a', 'hold to shoot'], ['b', 'pass'], ['x', 'dribble move or steal'], ['y', 'guard'], ['start', 'pause']],
     },
     'leaf-leap': {
       menus: {
@@ -302,6 +302,9 @@ html.bp-pad .dino-card:focus{outline:5px solid #ff8a96!important;outline-offset:
 html.bp-pad #keysHint,html.bp-pad #ctrlBar{display:none!important}`;
   const TOP_CSS = `
 html.bp-tv{font-size:clamp(16px,1.17vw,26px)}
+html.bp-tv [data-testid="mini-board"]{width:44vh;height:44vh;grid-template-rows:repeat(8,minmax(0,1fr))}
+html.bp-tv [data-testid="mini-board"]>div{font-size:4.4vh;line-height:1}
+html.bp-tv div:has([data-testid="mini-board"])+.grid{grid-template-columns:repeat(4,minmax(0,1fr));max-width:64rem}
 html.bp-tv [data-game-frame]{width:calc(100%/var(--bp-scale));height:calc(100%/var(--bp-scale));transform:scale(var(--bp-scale));transform-origin:0 0}
 #bp-hint,#bp-toast,#bp-over{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f1f5f9;box-sizing:border-box}
 #bp-hint{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9000;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 24px;max-width:94vw;padding:12px 24px;border-radius:18px;background:rgba(8,12,24,.88);font-size:clamp(17px,1.25vw,28px);font-weight:700;pointer-events:none;transition:opacity .5s}

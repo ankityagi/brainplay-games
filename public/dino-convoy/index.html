@@ -2,20 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Dino Convoy — 3D Tailgate Survival</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛻</text></svg>" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     html, body {
       width: 100%; height: 100%; overflow: hidden;
       background: #101417; color: #f4f6f8;
+      touch-action: none;
       font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     }
     #canvas-wrap {
       position: fixed; inset: 0; width: 100%; height: 100%;
+      touch-action: none;
     }
-    canvas { display: block; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
     /* Custom Crosshair */
     #crosshair {
@@ -63,6 +65,7 @@
     .hud-card {
       background: rgba(15, 20, 26, 0.74);
       backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 12px; padding: 10px 14px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
@@ -75,7 +78,7 @@
       font-size: 20px; font-weight: 800; color: #f8fafc; line-height: 1.15;
     }
     .bar-track {
-      width: 190px; height: 11px; border-radius: 99px;
+      width: 170px; height: 11px; border-radius: 99px;
       background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 5px;
     }
     .bar-fill {
@@ -103,30 +106,56 @@
       display: flex; gap: 8px; pointer-events: auto;
     }
     .hud-btn {
-      background: rgba(15, 20, 26, 0.78); color: #e2e8f0;
-      border: 1px solid rgba(255,255,255,0.18); border-radius: 10px;
-      padding: 8px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+      background: rgba(15, 20, 26, 0.8); color: #e2e8f0;
+      border: 1px solid rgba(255,255,255,0.2); border-radius: 10px;
+      padding: 10px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
     }
-    .hud-btn:hover { background: rgba(38, 48, 60, 0.9); }
+    .hud-btn:hover, .hud-btn:active { background: rgba(45, 56, 70, 0.95); }
 
     .hud-bottom {
       position: fixed; left: 18px; right: 18px; bottom: 16px;
       display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
     }
     .weapon-hud {
-      display: flex; align-items: center; gap: 16px;
+      display: flex; align-items: center; gap: 14px; pointer-events: auto;
     }
-    .ammo-big { font-size: 28px; font-weight: 900; letter-spacing: -0.02em; }
+    .ammo-big { font-size: 26px; font-weight: 900; letter-spacing: -0.02em; }
     .ammo-sub { font-size: 13px; color: #94a3b8; font-weight: 700; }
-    .grenade-pips { display: flex; gap: 5px; margin-top: 4px; }
+    .grenade-pips { display: flex; gap: 4px; margin-top: 4px; }
     .g-pip {
-      width: 13px; height: 18px; border-radius: 4px;
+      width: 11px; height: 16px; border-radius: 3px;
       background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.2);
     }
     .g-pip.ready {
       background: linear-gradient(180deg, #fbbf24, #d97706);
       border-color: #fde68a; box-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
     }
+
+    /* Interactive iPad & Desktop Action Buttons */
+    .action-touch-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-width: 72px; height: 56px; padding: 6px 12px;
+      border-radius: 12px; border: 1px solid rgba(255,255,255,0.24);
+      color: #fff; font-weight: 800; font-size: 12px; letter-spacing: 0.04em;
+      cursor: pointer; touch-action: manipulation;
+      transition: transform 0.08s, filter 0.1s;
+    }
+    .action-touch-btn:active { transform: scale(0.94); }
+    .btn-reload {
+      background: linear-gradient(180deg, rgba(51, 65, 85, 0.92), rgba(30, 41, 59, 0.95));
+    }
+    .btn-reload.low {
+      background: linear-gradient(180deg, #dc2626, #991b1b);
+      border-color: #fca5a5;
+    }
+    .btn-grenade {
+      background: linear-gradient(180deg, #f59e0b, #c2410c);
+      border-color: #fde68a;
+    }
+    .btn-grenade:disabled {
+      opacity: 0.42; filter: grayscale(0.7); cursor: not-allowed;
+    }
+    .btn-icon { font-size: 18px; line-height: 1; margin-bottom: 2px; }
 
     /* Suspension Live Mini-Gauge */
     .susp-box {
@@ -161,6 +190,7 @@
       position: fixed; inset: 0; z-index: 40;
       background: radial-gradient(circle at 50% 35%, rgba(22, 30, 36, 0.82), rgba(10, 14, 18, 0.95));
       backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
       display: flex; align-items: center; justify-content: center;
       padding: 18px; overflow-y: auto;
     }
@@ -202,10 +232,10 @@
     .mission-card {
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 13px; padding: 12px 14px; cursor: pointer;
+      border-radius: 13px; padding: 14px; cursor: pointer;
       text-align: left; color: inherit; transition: transform 0.12s, border-color 0.12s, background 0.12s;
     }
-    .mission-card:hover {
+    .mission-card:hover, .mission-card:active {
       transform: translateY(-2px); border-color: #fbbf24;
       background: rgba(251, 191, 36, 0.09);
     }
@@ -221,22 +251,16 @@
     .m-desc { font-size: 12px; color: #94a3b8; margin-top: 3px; line-height: 1.35; }
     .m-stars { font-size: 13px; color: #fbbf24; letter-spacing: 1px; }
 
-    .endless-row {
-      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-      background: linear-gradient(135deg, rgba(245,158,11,0.14), rgba(234,88,12,0.12));
-      border: 1px solid rgba(251,191,36,0.3); border-radius: 13px;
-      padding: 12px 16px; margin-bottom: 14px;
-    }
     .primary-btn {
       background: linear-gradient(135deg, #f59e0b, #ea580c);
       color: #fff; border: none; border-radius: 11px;
-      padding: 10px 18px; font-size: 14px; font-weight: 800; cursor: pointer;
+      padding: 11px 20px; font-size: 14px; font-weight: 800; cursor: pointer;
     }
     .primary-btn:hover { filter: brightness(1.08); }
     .secondary-btn {
       background: rgba(255,255,255,0.1); color: #f1f5f9;
       border: 1px solid rgba(255,255,255,0.18); border-radius: 11px;
-      padding: 10px 16px; font-size: 14px; font-weight: 700; cursor: pointer;
+      padding: 11px 18px; font-size: 14px; font-weight: 700; cursor: pointer;
     }
     .secondary-btn:hover { background: rgba(255,255,255,0.16); }
 
@@ -321,11 +345,19 @@
           <div class="hud-label">Carbine <span id="hud-reload-hint" style="color:#fbbf24;"></span></div>
           <div><span class="ammo-big" id="hud-ammo">30</span><span class="ammo-sub"> / 30</span></div>
         </div>
-        <div style="width:1px;height:38px;background:rgba(255,255,255,0.14);"></div>
+        <button class="action-touch-btn btn-reload" id="btn-reload" title="Reload (R)">
+          <span class="btn-icon">🔄</span>
+          <span>RELOAD</span>
+        </button>
+        <div style="width:1px;height:40px;background:rgba(255,255,255,0.14);"></div>
         <div>
-          <div class="hud-label">Grenades (Right-Click / G)</div>
+          <div class="hud-label">Grenades</div>
           <div class="grenade-pips" id="hud-grenades"></div>
         </div>
+        <button class="action-touch-btn btn-grenade" id="btn-grenade" title="Throw Grenade (Right-Click / G)">
+          <span class="btn-icon">💣</span>
+          <span>THROW</span>
+        </button>
       </div>
     </div>
   </div>
@@ -336,7 +368,7 @@
       <div class="title-row">
         <div>
           <h1>DINO CONVOY</h1>
-          <div class="subtitle">Defend the pickup tailgate across rough off-road trails &amp; relentless dinosaur waves</div>
+          <div class="subtitle">6-mission off-road survival — defend the pickup tailgate against chasing dinosaurs</div>
         </div>
         <div class="mode-toggle">
           <button class="mode-btn active" id="mode-1p">1P Gunner (Auto-Drive)</button>
@@ -346,25 +378,9 @@
 
       <div class="missions-grid" id="missions-grid"></div>
 
-      <div class="endless-row">
-        <div>
-          <div style="font-weight:800; font-size:16px; color:#fde68a;">🔥 Endless Survival Convoy</div>
-          <div style="font-size:12px; color:#cbd5e1;" id="endless-best">Infinite escalating waves &amp; T-Rex bosses • Best: 0</div>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <select id="endless-biome" style="background:#1e293b;color:#f8fafc;border:1px solid rgba(255,255,255,0.2);border-radius:9px;padding:8px 10px;font-weight:700;font-size:13px;">
-            <option value="forest">Misty Pine Forest</option>
-            <option value="canyon">Dusty Badlands Canyon</option>
-            <option value="volcanic">Volcanic Ash Valley</option>
-          </select>
-          <button class="primary-btn" id="btn-endless">Play Endless</button>
-        </div>
-      </div>
-
       <div class="controls-strip">
-        <span><b>Aim &amp; Shoot:</b> Mouse + Left-Click</span>
-        <span><b>Grenade:</b> Right-Click / G / Space</span>
-        <span><b>Reload:</b> R</span>
+        <span><b>Desktop:</b> Mouse aim + Left-Click shoot • Right-Click / G grenade • R reload</span>
+        <span><b>iPad / Touch:</b> Touch &amp; drag to aim and fire • Tap RELOAD or THROW buttons</span>
         <span id="p2-hint"><b>2P Driver:</b> A/D or ←/→ steer, W/S throttle &amp; brake</span>
       </div>
     </div>
@@ -410,7 +426,7 @@
           var raw = localStorage.getItem(SAVE_KEY);
           if (raw) return JSON.parse(raw);
         } catch (e) { /* ignore */ }
-        return { stars: {}, endlessBest: 0 };
+        return { stars: {} };
       }
       function writeSave(data) {
         try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
@@ -427,7 +443,8 @@
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.06;
+      if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
       wrap.appendChild(renderer.domElement);
 
       var camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.15, 220);
@@ -441,26 +458,26 @@
       var particles = [];
 
       // Shared projectile geometries/materials
-      var bulletGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.35, 6);
+      var bulletGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.45, 6);
       bulletGeo.rotateX(Math.PI / 2);
       var bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe484 });
 
-      var grenadeGeo = new THREE.SphereGeometry(0.16, 10, 8);
-      var grenadeMat = new THREE.MeshStandardMaterial({ color: 0x3b4d32, roughness: 0.55, metalness: 0.45 });
+      var grenadeGeo = new THREE.SphereGeometry(0.16, 12, 10);
+      var grenadeMat = new THREE.MeshStandardMaterial({ color: 0x3b4d32, roughness: 0.45, metalness: 0.55 });
       var grenadeLedGeo = new THREE.SphereGeometry(0.055, 6, 6);
       var grenadeLedMat = new THREE.MeshBasicMaterial({ color: 0xff6b2b });
 
-      var dustGeo = new THREE.DodecahedronGeometry(0.35, 0);
-      var sparkGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+      var sparkGeo = new THREE.BoxGeometry(0.10, 0.10, 0.10);
 
       // Game state & input
       var game = null;
       var twoPlayer = false;
       var paused = false;
-      var currentOpts = { level: 1, endless: false, biome: 'forest' };
+      var currentOpts = { level: 1, biome: 'forest' };
       var mouseNdc = { x: 0, y: 0 };
       var mouseScreen = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-      var mouseDown = false;
+      var firing = false;
+      var activeTouchId = null;
       var keys = {};
       var raycaster = new THREE.Raycaster();
       var aimDir = new THREE.Vector3(0, 0, -1);
@@ -476,6 +493,8 @@
       var crosshair = document.getElementById('crosshair');
       var damageVignette = document.getElementById('damage-vignette');
       var waveBanner = document.getElementById('wave-banner');
+      var btnReload = document.getElementById('btn-reload');
+      var btnGrenade = document.getElementById('btn-grenade');
 
       function showBanner(sub, title) {
         document.getElementById('wb-sub').textContent = sub;
@@ -501,35 +520,43 @@
             '<div class="m-title">' + lv.id + '. ' + lv.name + '</div>' +
             '<div class="m-desc">' + lv.subtitle + '</div>';
           btn.onclick = function () {
-            startRun({ level: lv.id, endless: false, biome: lv.biome });
+            startRun({ level: lv.id, biome: lv.biome });
           };
           grid.appendChild(btn);
         });
-        document.getElementById('endless-best').textContent =
-          'Infinite escalating waves & T-Rex bosses • Best: ' + (save.endlessBest || 0);
       }
 
       function spawnParticle(x, y, z, vx, vy, vz, colorHex, size, life, isSpark) {
-        if (!scene || particles.length > 160) return;
-        var mat = new THREE.MeshBasicMaterial({
-          color: colorHex,
-          transparent: true,
-          opacity: isSpark ? 0.95 : 0.55,
-        });
-        var mesh = new THREE.Mesh(isSpark ? sparkGeo : dustGeo, mat);
+        if (!scene || particles.length > 150) return;
+        var mesh;
+        if (isSpark) {
+          var smat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+          mesh = new THREE.Mesh(sparkGeo, smat);
+          mesh.scale.setScalar(size);
+        } else {
+          // Soft billowing volumetric dust/smoke sprite!
+          var mat = new THREE.SpriteMaterial({
+            map: env && env.smokeTexture ? env.smokeTexture : null,
+            color: colorHex,
+            transparent: true,
+            opacity: 0.48,
+            depthWrite: false,
+          });
+          mesh = new THREE.Sprite(mat);
+          mesh.scale.set(size * 1.9, size * 1.9, 1);
+        }
         mesh.position.set(x, y, z);
-        mesh.scale.setScalar(size);
         scene.add(mesh);
         particles.push({
           mesh: mesh, vx: vx, vy: vy, vz: vz,
           life: life, maxLife: life,
-          grow: isSpark ? -0.4 : 1.8,
-          gravity: isSpark ? -16 : 1.2,
+          isSpark: isSpark,
+          grow: isSpark ? -0.4 : 2.8,
+          gravity: isSpark ? -16 : 0.85,
         });
       }
 
       function spawnExplosionFx(x, y, z) {
-        // Multi-layered fireball + shockwave ring + flying embers & dust
         var grp = new THREE.Group();
         grp.position.set(x, y + 0.5, z);
         var core = new THREE.Mesh(
@@ -541,7 +568,7 @@
           new THREE.MeshBasicMaterial({ color: 0xe85d04, transparent: true, opacity: 0.72 })
         );
         var ring = new THREE.Mesh(
-          new THREE.RingGeometry(1.2, 2.2, 24),
+          new THREE.RingGeometry(1.2, 2.2, 28),
           new THREE.MeshBasicMaterial({ color: 0xffb703, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
         );
         ring.rotation.x = -Math.PI / 2;
@@ -550,16 +577,17 @@
         var id = 'fx_' + Math.random();
         explosionMeshes[id] = { grp: grp, core: core, outer: outer, ring: ring, age: 0, dur: 0.65 };
 
-        for (var i = 0; i < 18; i++) {
+        for (var i = 0; i < 20; i++) {
           var a = Math.random() * Math.PI * 2;
           var sp = 4 + Math.random() * 11;
+          var isSp = i % 2 === 0;
           spawnParticle(
             x, y + 0.6, z,
             Math.cos(a) * sp, 4 + Math.random() * 9, Math.sin(a) * sp,
-            i % 2 === 0 ? 0xff9f1c : 0x6b5b4b,
-            i % 2 === 0 ? 1.2 : 1.8,
-            0.55 + Math.random() * 0.45,
-            i % 2 === 0
+            isSp ? 0xff9f1c : 0x5c5046,
+            isSp ? 1.1 : 1.7,
+            0.55 + Math.random() * 0.5,
+            isSp
           );
         }
       }
@@ -576,16 +604,17 @@
       function startRun(opts) {
         currentOpts = {
           level: opts.level || 1,
-          endless: !!opts.endless,
+          endless: false,
           biome: opts.biome || 'forest',
           twoPlayer: twoPlayer,
         };
         paused = false;
-        mouseDown = false;
+        firing = false;
+        activeTouchId = null;
         clearScene();
 
         game = E.createGame(currentOpts);
-        env = M.createEnvironment(THREE, scene, E, game.state.biome);
+        env = M.createEnvironment(THREE, renderer, scene, E, game.state.biome);
         truckRig = M.createPickupTruck(THREE);
         scene.add(truckRig.root);
 
@@ -600,14 +629,15 @@
 
         audio.startEngine();
         showBanner(
-          currentOpts.endless ? 'ENDLESS SURVIVAL' : ('MISSION ' + game.state.level + ' • ' + E.BIOMES[game.state.biome].name.toUpperCase()),
+          'MISSION ' + game.state.level + ' OF ' + E.LEVELS.length + ' • ' + E.BIOMES[game.state.biome].name.toUpperCase(),
           game.state.waveLabel
         );
       }
 
       function openResult(mode) {
         paused = true;
-        mouseDown = false;
+        firing = false;
+        activeTouchId = null;
         audio.stopEngine();
         crosshair.style.display = 'none';
         document.body.style.cursor = 'default';
@@ -635,30 +665,30 @@
           };
         } else if (mode === 'won') {
           var stars = E.starsForRun(st.truck.hp, st.truck.maxHp, true);
-          if (!st.endless) {
-            save.stars[st.level] = Math.max(save.stars[st.level] || 0, stars);
-            writeSave(save);
-          }
-          document.getElementById('res-badge').textContent = '🏆';
-          document.getElementById('res-title').textContent = 'Mission Complete!';
-          document.getElementById('res-sub').textContent = 'You escaped ' + E.BIOMES[st.biome].name + '!';
+          save.stars[st.level] = Math.max(save.stars[st.level] || 0, stars);
+          writeSave(save);
+
+          var hasNext = st.level < E.LEVELS.length;
+          document.getElementById('res-badge').textContent = hasNext ? '🏆' : '👑';
+          document.getElementById('res-title').textContent = hasNext ? 'Mission Complete!' : 'Campaign Complete!';
+          document.getElementById('res-sub').textContent = hasNext
+            ? ('You escaped ' + E.BIOMES[st.biome].name + '!')
+            : 'You outran the T-Rex and completed all 6 Dino Convoy missions!';
           document.getElementById('res-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
 
-          var hasNext = !st.endless && st.level < E.LEVELS.length;
-          primaryBtn.textContent = hasNext ? ('Next: ' + E.LEVELS[st.level].name) : 'Play Endless';
+          primaryBtn.textContent = hasNext ? ('Next: ' + E.LEVELS[st.level].name) : 'Back to Missions';
           primaryBtn.onclick = function () {
             if (hasNext) {
               var nxt = E.LEVELS[st.level];
-              startRun({ level: nxt.id, endless: false, biome: nxt.biome });
+              startRun({ level: nxt.id, biome: nxt.biome });
             } else {
-              startRun({ endless: true, biome: 'volcanic' });
+              hud.style.display = 'none';
+              resultOverlay.classList.add('hidden');
+              menuOverlay.classList.remove('hidden');
+              renderMissionCards();
             }
           };
         } else {
-          if (st.endless && st.score > (save.endlessBest || 0)) {
-            save.endlessBest = st.score;
-            writeSave(save);
-          }
           document.getElementById('res-badge').textContent = '🦖';
           document.getElementById('res-title').textContent = 'Truck Overrun!';
           document.getElementById('res-sub').textContent = 'The dinosaurs caught up to the tailgate — try grenades on big packs!';
@@ -668,7 +698,13 @@
         }
       }
 
-      // Compute world aim direction through reticle
+      function setAimScreen(x, y) {
+        mouseScreen.x = Math.max(0, Math.min(window.innerWidth, x));
+        mouseScreen.y = Math.max(0, Math.min(window.innerHeight, y));
+        mouseNdc.x = (mouseScreen.x / window.innerWidth) * 2 - 1;
+        mouseNdc.y = -(mouseScreen.y / window.innerHeight) * 2 + 1;
+      }
+
       function computeAimDirection() {
         raycaster.setFromCamera(mouseNdc, camera);
         aimDir.copy(raycaster.ray.direction).normalize();
@@ -680,49 +716,37 @@
         var t = st.truck;
         var b = st.bed;
 
-        // 1. Update Truck Root, Chassis Suspension & Separate Flexing Bed
+        // 1. Truck Root, Chassis Suspension & Separate Flexing Bed
         truckRig.root.position.set(t.x, t.y, t.z);
         truckRig.root.rotation.set(0, t.yaw, 0);
-
-        // Chassis pitch & roll from 4-wheel suspension
         truckRig.chassis.rotation.set(t.pitch, 0, -t.roll);
 
-        // Separate pickup bed leaf-spring bounce, pitch, roll & combat shudder!
         var shakeX = (Math.random() - 0.5) * 0.06 * b.shake;
         var shakeY = (Math.random() - 0.5) * 0.07 * b.shake;
         truckRig.bed.position.set(shakeX, b.heave + shakeY, 0);
         truckRig.bed.rotation.set(b.pitch, 0, -b.roll);
-
-        // Brake lights glow bright red when braking
         truckRig.brakeLightMat.emissiveIntensity = t.braking ? 3.2 : 0.7;
 
-        // 4 Independent Suspension Wheels: drop/compress, steer, and spin!
         for (var wi = 0; wi < 4; wi++) {
           var piv = truckRig.wheelSteerPivots[wi];
           var wo = E.WHEEL_OFFSETS[wi];
-          // Wheel stays planted on ground relative to chassis
           var localGroundY = t.wheelGroundY[wi] - t.y + 0.48;
           piv.position.set(wo.x, Math.max(-0.85, Math.min(0.15, localGroundY)), wo.z);
-          if (wo.front) {
-            piv.rotation.y = t.steerAngle;
-          }
+          if (wo.front) piv.rotation.y = t.steerAngle;
           truckRig.wheelMeshes[wi].rotation.x = t.wheelSpin;
         }
 
-        // 2. Position First-Person Gunner Camera inside the Pickup Truck Bed (facing backward -Z)
-        // Stabilized slightly (70% of bed bounce/roll) so you vividly feel every rut & jump while aiming stays crisp
+        // 2. First-Person Gunner Camera inside Pickup Truck Bed (looking backward -Z)
         var camLocal = new THREE.Vector3(
           shakeX * 0.65,
           1.84 + b.heave * 0.78 + shakeY * 0.65,
           -0.46
         );
-        // Apply chassis + bed pitch/roll to camera seat offset
         var eulerSeat = new THREE.Euler(t.pitch + b.pitch * 0.72, 0, -(t.roll + b.roll * 0.72), 'YXZ');
         camLocal.applyEuler(eulerSeat);
         camLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), t.yaw);
         camera.position.set(t.x + camLocal.x, t.y + camLocal.y, t.z + camLocal.z);
 
-        // Three.js camera looks down local -Z at yaw=0, which is straight backward across the truck bed!
         var lookYaw = t.yaw - mouseNdc.x * 0.38;
         var lookPitch = -0.12 + mouseNdc.y * 0.26 + (t.pitch * 0.55 + b.pitch * 0.45);
         var lookRoll = -(t.roll * 0.55 + b.roll * 0.45);
@@ -741,32 +765,30 @@
 
         var showFlash = st.weapon.muzzleFlash > 0;
         truckRig.muzzleFlash.visible = showFlash;
-        if (showFlash) {
-          truckRig.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
-        }
+        if (showFlash) truckRig.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
         truckRig.muzzleLight.intensity = showFlash ? 3.5 : 0;
 
-        // 4. Update Scrolling Terrain & Roadside Scenery
+        // 4. Scrolling Terrain & Scenery
         env.update(t.x, t.z);
 
-        // 5. Tire Dust Plumes from all 4 wheels
+        // 5. Soft Billowing Tire Dust Plumes
         dustAccum += dt * t.speed;
-        if (dustAccum > 1.35) {
+        if (dustAccum > 1.25) {
           dustAccum = 0;
-          var dustCol = st.biome === 'canyon' ? 0xc88a56 : st.biome === 'volcanic' ? 0x453e40 : 0x7d6b52;
+          var dustCol = st.biome === 'canyon' ? 0xc88a56 : st.biome === 'volcanic' ? 0x453e40 : 0x8a775e;
           for (var w = 2; w < 4; w++) {
             var wp = new THREE.Vector3();
             truckRig.wheelSteerPivots[w].getWorldPosition(wp);
             spawnParticle(
-              wp.x + (Math.random() - 0.5) * 0.3,
-              wp.y - 0.35,
-              wp.z - 0.3,
+              wp.x + (Math.random() - 0.5) * 0.35,
+              wp.y - 0.30,
+              wp.z - 0.35,
               (Math.random() - 0.5) * 1.4,
-              1.1 + Math.random() * 1.4,
-              -2.5,
+              1.1 + Math.random() * 1.2,
+              -2.6,
               dustCol,
-              0.7 + Math.random() * 0.5,
-              0.65,
+              0.75 + Math.random() * 0.45,
+              0.72,
               false
             );
           }
@@ -869,8 +891,13 @@
           pt.mesh.position.x += pt.vx * dt;
           pt.mesh.position.y += pt.vy * dt;
           pt.mesh.position.z += pt.vz * dt;
-          pt.mesh.scale.addScalar(pt.grow * dt);
-          pt.mesh.material.opacity = (pt.life / pt.maxLife) * 0.65;
+          if (pt.isSpark) {
+            pt.mesh.scale.addScalar(pt.grow * dt);
+          } else {
+            pt.mesh.scale.x += pt.grow * dt;
+            pt.mesh.scale.y += pt.grow * dt;
+          }
+          pt.mesh.material.opacity = (pt.life / pt.maxLife) * (pt.isSpark ? 0.9 : 0.48);
         }
       }
 
@@ -903,14 +930,14 @@
             audio.playRoar(ev.boss);
             hitMarkerTimer = 0.18;
             hitMarkerCrit = true;
-            for (var k = 0; k < 8; k++) {
-              spawnParticle(ev.x, ev.y + 1.0, ev.z, (Math.random() - 0.5) * 7, 3 + Math.random() * 4, (Math.random() - 0.5) * 7, 0xb8a382, 1.1, 0.5, false);
+            for (var k = 0; k < 6; k++) {
+              spawnParticle(ev.x, ev.y + 1.0, ev.z, (Math.random() - 0.5) * 6, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 6, 0xb8a382, 1.1, 0.55, false);
             }
           } else if (ev.type === 'boss_spawn') {
             audio.playRoar(true);
             showBanner('BOSS APPROACHING', ev.name.toUpperCase());
           } else if (ev.type === 'wave_start') {
-            showBanner(game.state.endless ? 'ENDLESS WAVE' : ('WAVE ' + ev.wave + ' OF ' + game.state.totalWaves), ev.label);
+            showBanner('WAVE ' + ev.wave + ' OF ' + game.state.totalWaves, ev.label);
           } else if (ev.type === 'wave_clear') {
             showBanner('WAVE CLEARED', '+2 Grenades & Field Repair!');
           } else if (ev.type === 'level_won') {
@@ -932,24 +959,22 @@
         hpBar.className = 'bar-fill' + (t.hp < 30 ? ' danger' : t.hp < 60 ? ' warn' : '');
 
         document.getElementById('hud-score').textContent = st.score.toLocaleString();
-        document.getElementById('hud-wave').textContent = st.endless
-          ? ('Wave ' + (st.waveIndex + 1))
-          : ('Wave ' + (st.waveIndex + 1) + ' / ' + st.totalWaves);
-
+        document.getElementById('hud-wave').textContent = 'Wave ' + (st.waveIndex + 1) + ' / ' + st.totalWaves;
         document.getElementById('hud-mph').textContent = Math.round(t.speed * 2.24);
 
-        // Live 4-wheel suspension travel gauge
         var wIds = ['w-fl', 'w-fr', 'w-rl', 'w-rr'];
         for (var i = 0; i < 4; i++) {
           var pct = Math.max(8, Math.min(100, Math.round(50 + t.wheelDrop[i] * 140)));
           document.getElementById(wIds[i]).style.height = pct + '%';
         }
 
-        // Ammo & grenades
         document.getElementById('hud-ammo').textContent = w.reloading ? 'RLD' : w.ammo;
         document.getElementById('hud-reload-hint').textContent = w.reloading
           ? ('(' + w.reloadTimer.toFixed(1) + 's)')
-          : (w.ammo <= 6 ? '• Press R' : '');
+          : (w.ammo <= 8 ? '• LOW' : '');
+
+        btnReload.className = 'action-touch-btn btn-reload' + (!w.reloading && w.ammo <= 8 ? ' low' : '');
+        btnGrenade.disabled = w.grenades <= 0;
 
         var gWrap = document.getElementById('hud-grenades');
         if (gWrap.childElementCount !== w.maxGrenades) {
@@ -964,7 +989,6 @@
           gWrap.children[gj].className = gj < w.grenades ? 'g-pip ready' : 'g-pip';
         }
 
-        // Boss bar
         var boss = null;
         for (var di = 0; di < st.dinos.length; di++) {
           if (st.dinos[di].boss && st.dinos[di].state === 'chasing') {
@@ -981,7 +1005,6 @@
           bossWrap.style.display = 'none';
         }
 
-        // Damage vignette & crosshair hitmarker
         damageVignette.style.opacity = Math.min(1, t.damageFlash * 1.4);
 
         if (hitMarkerTimer > 0) hitMarkerTimer = Math.max(0, hitMarkerTimer - dt);
@@ -1006,7 +1029,6 @@
 
         if (!game || paused || !scene) return;
 
-        // Gather P2 driver input
         var steer = 0;
         var throttle = 0;
         if (twoPlayer) {
@@ -1016,8 +1038,7 @@
           if (keys['KeyS'] || keys['ArrowDown']) throttle -= 1;
         }
 
-        // Continuous fire while holding mouse button
-        if (mouseDown && game.state.phase === 'playing') {
+        if (firing && game.state.phase === 'playing') {
           var d = computeAimDirection();
           game.fireBullet(d.x, d.y, d.z);
         }
@@ -1032,18 +1053,15 @@
       }
       requestAnimationFrame(frame);
 
-      // --- Input Listeners ---
+      // --- Desktop Mouse Input ---
       window.addEventListener('mousemove', function (e) {
-        mouseScreen.x = e.clientX;
-        mouseScreen.y = e.clientY;
-        mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
-        mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        setAimScreen(e.clientX, e.clientY);
       });
 
       renderer.domElement.addEventListener('mousedown', function (e) {
         if (!game || paused || game.state.phase !== 'playing') return;
         if (e.button === 0) {
-          mouseDown = true;
+          firing = true;
           var d = computeAimDirection();
           game.fireBullet(d.x, d.y, d.z);
         } else if (e.button === 2) {
@@ -1053,13 +1071,73 @@
       });
 
       window.addEventListener('mouseup', function (e) {
-        if (e.button === 0) mouseDown = false;
+        if (e.button === 0) firing = false;
       });
 
       window.addEventListener('contextmenu', function (e) {
         if (game && !paused) e.preventDefault();
       });
 
+      // --- iPad / Touch Controls (touch & drag on canvas aims slightly above finger + fires) ---
+      renderer.domElement.addEventListener('touchstart', function (e) {
+        if (!game || paused || game.state.phase !== 'playing') return;
+        e.preventDefault();
+        if (activeTouchId === null && e.changedTouches.length > 0) {
+          var t = e.changedTouches[0];
+          activeTouchId = t.identifier;
+          setAimScreen(t.clientX, t.clientY - 38);
+          firing = true;
+          var d = computeAimDirection();
+          game.fireBullet(d.x, d.y, d.z);
+        }
+      }, { passive: false });
+
+      renderer.domElement.addEventListener('touchmove', function (e) {
+        if (!game || paused) return;
+        e.preventDefault();
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          var t = e.changedTouches[i];
+          if (t.identifier === activeTouchId) {
+            setAimScreen(t.clientX, t.clientY - 38);
+            break;
+          }
+        }
+      }, { passive: false });
+
+      function endTouch(e) {
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === activeTouchId) {
+            activeTouchId = null;
+            firing = false;
+            break;
+          }
+        }
+      }
+      renderer.domElement.addEventListener('touchend', endTouch, { passive: false });
+      renderer.domElement.addEventListener('touchcancel', endTouch, { passive: false });
+
+      // Dedicated HUD Reload & Grenade Buttons (work for both iPad taps & desktop clicks)
+      function triggerReload(e) {
+        e.stopPropagation();
+        if (e.cancelable) e.preventDefault();
+        if (game && !paused && game.state.phase === 'playing') {
+          game.startReload();
+        }
+      }
+      function triggerGrenade(e) {
+        e.stopPropagation();
+        if (e.cancelable) e.preventDefault();
+        if (game && !paused && game.state.phase === 'playing') {
+          var gd = computeAimDirection();
+          game.throwGrenade(gd.x, gd.y, gd.z);
+        }
+      }
+      btnReload.addEventListener('click', triggerReload);
+      btnReload.addEventListener('touchstart', triggerReload, { passive: false });
+      btnGrenade.addEventListener('click', triggerGrenade);
+      btnGrenade.addEventListener('touchstart', triggerGrenade, { passive: false });
+
+      // Keyboard Controls
       window.addEventListener('keydown', function (e) {
         keys[e.code] = true;
         if (!game) return;
@@ -1099,7 +1177,7 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
-      // UI Buttons
+      // Menu & Pause Buttons
       document.getElementById('mode-1p').onclick = function () {
         twoPlayer = false;
         this.classList.add('active');
@@ -1109,10 +1187,6 @@
         twoPlayer = true;
         this.classList.add('active');
         document.getElementById('mode-1p').classList.remove('active');
-      };
-      document.getElementById('btn-endless').onclick = function () {
-        var biome = document.getElementById('endless-biome').value;
-        startRun({ endless: true, biome: biome });
       };
       document.getElementById('btn-mute').onclick = function () {
         var muted = audio.toggleMute();

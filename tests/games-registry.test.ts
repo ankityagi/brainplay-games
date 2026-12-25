@@ -1457,11 +1457,15 @@ describe('Dino Convoy 3D tailgate survival page', () => {
     }
   });
 
-  it('ships 6 campaign levels across 3 biomes plus endless mode and 5 dinosaur species', () => {
+  it('ships 6 campaign levels across 3 biomes, 5 dinosaur species, iPad touch & reload button, and no endless mode', () => {
     expect(E.LEVELS).toHaveLength(6);
     expect(Object.keys(E.BIOMES).sort()).toEqual(['canyon', 'forest', 'volcanic']);
     expect(Object.keys(E.SPECIES).sort()).toEqual(['carno', 'dilo', 'raptor', 'trex', 'trike']);
     expect(E.SPECIES.trex.boss).toBe(true);
+    expect(html).toContain('id="btn-reload"');
+    expect(html).toContain('id="btn-grenade"');
+    expect(html).toContain('touchstart');
+    expect(html).not.toContain('Play Endless');
   });
 
   it('simulates realistic 4-wheel suspension, weaving trail movement, and flexing truck bed', () => {

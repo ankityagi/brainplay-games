@@ -167,7 +167,7 @@ export const GAMES: GameMeta[] = [
     category: 'play',
     accent: 'from-amber-500 to-orange-700',
     embedSrc: '/dino-convoy/index.html',
-    levelsLabel: '6 levels + endless',
+    levelsLabel: '6 missions',
   },
 ];
 

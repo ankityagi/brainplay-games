@@ -39,8 +39,8 @@
 .bp-volcano-box {
   position: absolute;
   right: clamp(-60px, 2vw, 60px);
-  bottom: 100px;
-  width: clamp(290px, 31vw, 420px);
+  bottom: 62px;
+  width: clamp(320px, 31vw, 430px);
   transform: translate3d(calc(var(--mx) * -6px), calc(var(--sy) * 0.22px), 0);
 }
 .bp-volcano { display: block; overflow: visible; }
@@ -98,8 +98,14 @@
 }
 .bp-title h1 span:nth-child(n + 6) { color: #ffd23f; }
 .bp-title p {
-  margin: 14px 0 0;
-  font-size: clamp(17px, 1.7vw, 22px);
+  display: inline-block;
+  margin: 16px 0 0;
+  padding: 5px 16px 6px;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  transform: rotate(-0.8deg);
+  font-size: clamp(16px, 1.55vw, 20px);
   font-weight: 800;
   line-height: 1.35;
   color: var(--ink);

@@ -110,11 +110,12 @@ body {
 .bp-chip-free { color: #a9f08a; }
 .bp-chip-low { background: #b3261e; color: #fff; }
 
-.bp-play { background: radial-gradient(90% 70% at 50% 0, color-mix(in srgb, var(--tint) 22%, #12323d), #0b232d); }
+.bp-play { background: #0b232d; background: radial-gradient(90% 70% at 50% 0, color-mix(in srgb, var(--tint) 22%, #12323d), #0b232d); }
 
 .bp-stages {
   flex: 1 0 auto;
   padding: clamp(18px, 4vh, 44px) clamp(16px, 4vw, 48px) 60px;
+  background: url('./assets/scene/soil.svg') 0 0 / 720px 560px;
   background: url('./assets/scene/soil.svg') 0 0 / 720px 560px, radial-gradient(80% 50% at 50% 0, color-mix(in srgb, var(--tint) 26%, transparent), transparent);
 }
 .bp-stages > * { max-width: 1100px; margin-inline: auto; }

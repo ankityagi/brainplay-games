@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['node tests/browser/look.mjs', '(python3 -m http.server 4188 -d dist >/dev/null 2>&1 &); sleep 1; STATIC=http://localhost:4188 node tests/browser/checks.mjs']
+        run: ['node tests/browser/look.mjs', '(python3 -m http.server 4188 -d dist >/dev/null 2>&1 &); sleep 1; STATIC=http://localhost:4188 node tests/browser/checks.mjs', 'preview']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,16 +31,3 @@ jobs:
           python3 -m http.server 4199 -d /tmp/preview > /dev/null 2>&1 &
           sleep 1
           node tests/browser/preview.mjs
-  before:
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { ref: main, path: before }
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
-      - run: cd before && npm ci && npm run build && npm i --no-save playwright && cp ../tests/browser/look.mjs .
-      - run: |
-          cd before && (npx vite preview --port 4173 > /dev/null 2>&1 &) ; sleep 3
-          TAG=before LOOK=laptop,ipad node look.mjs

@@ -65,6 +65,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 - `dinotrucks` — **Dino Truck Rumble** (`/dino-trucks/index.html`, 6 levels, local `three.min.js`, 5 trucks with unique attacks)
 - `jellyjam` — **Jelly Jam** (`/jelly-jam/index.html` + `/jelly-jam/engine.js`, 10 levels + endless, testable pure JS engine)
 - `basketball` — **Court Kings** (`/court-kings/index.html` + `/court-kings/engine.js`, local `three.min.js`, 6 3v3 levels + 3 skill drills, testable pure JS engine)
+- `dinoconvoy` — **Dino Convoy** (`/dino-convoy/index.html`, 6 missions, 1P or gunner + driver, local `three.min.js`). `engine.js` holds the rules, `controls.js` keyboard/touch/mouse, `game.js` menus, HUD and loop, `dinos.js` / `world.js` / `truck.js` / `fx.js` only draw. Models and textures in `/dino-convoy/assets/` are built by the Python scripts in `tools/dino-convoy/` (see its README); sources and licences are in `assets/CREDITS.md`, which must be kept up to date
 - `leafleap` — **Leaf Leap** (`/leaf-leap/index.html` + `/leaf-leap/engine.js` rules + `/leaf-leap/art.js` canvas drawing + `/leaf-leap/game.js` menus/controls/loop, 10 side-scrolling platformer stages in 4 worlds built from ASCII stage pieces in `engine.js`; plain-object state with `cloneState` so `tests/games-registry.test.ts` can search every stage and prove the Bloom Gate is reachable without damage — rerun that test after changing any stage piece or physics constant)
 
 ## Coin Gate, Play Codes & Offline Support

@@ -52,9 +52,10 @@
       name: 'Velociraptor',
       hp: 48,
       speed: 24.5,
+      stride: 6.4,
       radius: 1.15,
-      height: 1.9,
-      headOffsetY: 1.55,
+      height: 2.0,
+      headOffsetY: 1.82,
       headRadius: 0.55,
       damage: 9,
       score: 100,
@@ -72,9 +73,10 @@
       name: 'Dilophosaurus',
       hp: 72,
       speed: 22.8,
+      stride: 7.0,
       radius: 1.3,
-      height: 2.25,
-      headOffsetY: 1.9,
+      height: 2.5,
+      headOffsetY: 2.24,
       headRadius: 0.62,
       damage: 11,
       score: 140,
@@ -92,9 +94,10 @@
       name: 'Triceratops',
       hp: 195,
       speed: 20.6,
+      stride: 7.2,
       radius: 1.95,
-      height: 2.75,
-      headOffsetY: 1.75,
+      height: 2.35,
+      headOffsetY: 1.38,
       headRadius: 0.95,
       damage: 19,
       score: 260,
@@ -112,9 +115,10 @@
       name: 'Carnotaurus',
       hp: 240,
       speed: 23.6,
+      stride: 8.4,
       radius: 1.85,
-      height: 3.3,
-      headOffsetY: 2.75,
+      height: 3.1,
+      headOffsetY: 2.72,
       headRadius: 0.85,
       damage: 22,
       score: 350,
@@ -132,9 +136,10 @@
       name: 'Tyrannosaurus Rex',
       hp: 680,
       speed: 22.4,
+      stride: 11.0,
       radius: 2.7,
-      height: 4.9,
-      headOffsetY: 4.15,
+      height: 4.4,
+      headOffsetY: 3.75,
       headRadius: 1.25,
       damage: 30,
       score: 1000,
@@ -149,11 +154,11 @@
     },
   };
 
-  // Boarding slots on the pickup truck bed deck (truck local coordinates)
+  // Places to hang on at the tailgate: feet on the rear bumper, claws over the top (truck local coordinates)
   var DECK_SLOTS = [
-    { x: -0.58, y: 0.56, z: -2.02 },
-    { x: 0.0, y: 0.56, z: -2.18 },
-    { x: 0.56, y: 0.56, z: -2.00 },
+    { x: -0.62, y: 0.56, z: -2.38 },
+    { x: 0.0, y: 0.56, z: -2.50 },
+    { x: 0.62, y: 0.56, z: -2.36 },
   ];
 
   var LEVELS = [
@@ -525,6 +530,7 @@
         damage: sp.damage,
         score: sp.score,
         scale: sp.scale,
+        stride: sp.stride,
         boss: sp.boss,
         canBoard: !!sp.canBoard,
         frontArmor: sp.frontArmor,
@@ -548,8 +554,6 @@
         stunTimer: 0,
         state: 'chasing', // 'chasing' | 'boarding' | 'on_deck' | 'defeated'
         defeatTimer: 0,
-        tumbleRotX: 0,
-        tumbleRotZ: 0,
       };
       state.dinos.push(dino);
       if (sp.boss) {
@@ -725,10 +729,10 @@
         dino.hp = 0;
         dino.state = 'defeated';
         dino.deckSlot = -1;
-        dino.defeatTimer = 1.6;
-        dino.vx = knockX || (rng() - 0.5) * 8;
-        dino.vy = wasOnDeck ? 7.8 : (knockY || 6.5);
-        dino.vz = wasOnDeck ? (state.truck.vz - 11.5) : ((knockZ !== undefined ? knockZ : -6) + state.truck.vz * 0.1);
+        dino.defeatTimer = 3.4; // long enough to fall and be left behind on the road
+        dino.vx = knockX || (rng() - 0.5) * 3;
+        dino.vy = wasOnDeck ? 2.6 : Math.min(7, (knockY || 4) * (dmg > 60 ? 0.8 : 0.25));
+        dino.vz = wasOnDeck ? state.truck.vz - 9 : (dino.vz || state.truck.vz) * 0.62 + (knockZ || 0) * (dmg > 60 ? 0.8 : 0.2);
         state.kills++;
         state.combo++;
         state.comboTimer = 4.0;
@@ -1014,7 +1018,7 @@
           if (!isDinoActive(d)) continue;
 
           // Head sphere (lower crouch when on deck!)
-          var crouchMult = d.state === 'on_deck' ? 0.82 : 1.0;
+          var crouchMult = d.state === 'on_deck' ? 1.04 : 1.0;
           var hx = d.x;
           var hy = d.y + d.headOffsetY * crouchMult;
           var hz = d.z + d.radius * 0.45;
@@ -1124,14 +1128,12 @@
           d.x += d.vx * dt;
           d.y += d.vy * dt;
           d.z += d.vz * dt;
-          d.tumbleRotX += 6.2 * dt;
-          d.tumbleRotZ += 4.1 * dt;
           var fg = terrainHeight(d.x, d.z, state.biome);
           if (d.y < fg) {
             d.y = fg;
-            d.vy = Math.abs(d.vy) * 0.25;
-            d.vx *= 0.7;
-            d.vz *= 0.7;
+            d.vy = Math.abs(d.vy) > 2 ? Math.abs(d.vy) * 0.18 : 0;
+            d.vx *= Math.max(0, 1 - 3.0 * dt);
+            d.vz *= Math.max(0, 1 - 3.0 * dt);
           }
           if (d.defeatTimer <= 0) {
             state.dinos.splice(i, 1);
@@ -1200,7 +1202,7 @@
             state.bed.rollVel += d.scratchSide * 0.65;
             state.combo = 0;
 
-            var sparkPos = bedLocalToWorld(oSlot.x + d.scratchSide * 0.25, oSlot.y + 0.28, oSlot.z + 0.45);
+            var sparkPos = bedLocalToWorld(oSlot.x + d.scratchSide * 0.16, 1.17, -2.54);
             pushEvent('dino_scratch', {
               dinoId: d.id,
               type: d.type,
@@ -1246,12 +1248,22 @@
         d.x += d.vx * dt;
         d.z += d.vz * dt;
 
-        if (d.z > t.z - 2.4) {
-          d.z = t.z - 2.4;
+        // Keep snouts behind the tailgate and shoulders out of each other
+        var closest = t.z - (d.boss ? 4.1 : d.canBoard ? 3.2 : 3.7);
+        if (d.z > closest) d.z = closest;
+        for (var o = 0; o < state.dinos.length; o++) {
+          var other = state.dinos[o];
+          if (other === d || other.state !== 'chasing') continue;
+          var room = (d.radius + other.radius) * 0.62;
+          var gapX = d.x - other.x;
+          if (Math.abs(d.z - other.z) < (d.radius + other.radius) * 1.15 && Math.abs(gapX) < room) {
+            var side = gapX > 0 || (gapX === 0 && d.id > other.id) ? 1 : -1;
+            d.x += side * (room - Math.abs(gapX)) * Math.min(1, dt * 3.2);
+          }
         }
 
         d.y = terrainHeight(d.x, d.z, state.biome);
-        d.stridePhase += (desiredSpeed / (2.4 * d.scale)) * dt * Math.PI;
+        d.stridePhase += (desiredSpeed / d.stride) * dt * Math.PI * 2;
 
         // T-Rex footsteps add subtle ground rumble to the truck bed when close
         if (d.boss && distZ < 24) {
@@ -1358,8 +1370,15 @@
     }
 
     function update(dt, driverInput) {
-      if (state.phase !== 'playing') return;
       dt = clamp(dt, 0, 0.05);
+      if (state.phase === 'won') {
+        // The truck rolls on for the closing shot
+        state.time += dt;
+        updateTruckPhysics(dt, driverInput);
+        updateDinos(dt);
+        return;
+      }
+      if (state.phase !== 'playing') return;
       // Substep at 1/60s for rock-solid suspension stability
       var steps = dt > 0.025 ? 2 : 1;
       var subDt = dt / steps;

@@ -212,28 +212,45 @@
       osc.stop(now + 0.25);
     }
 
+    // A throat: two slightly detuned voices shaken by a slow rattle, breath on top, all through mouth resonances
     function playRoar(isBoss) {
       var c = ensureCtx();
       if (!c) return;
-      var now = c.currentTime;
-      var dur = isBoss ? 0.85 : 0.35;
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(isBoss ? 125 : 220, now);
-      osc.frequency.exponentialRampToValueAtTime(isBoss ? 52 : 95, now + dur);
+      var now = c.currentTime, vary = 0.88 + Math.random() * 0.26;
+      var dur = isBoss ? 1.9 : 0.48 + Math.random() * 0.18, f = (isBoss ? 58 : 205) * vary;
+      var out = c.createGain(), body = c.createGain(), rattle = c.createOscillator(), depth = c.createGain();
+      var level = isBoss ? 0.62 : 0.20;
+      out.gain.setValueAtTime(0.0001, now);
+      out.gain.linearRampToValueAtTime(level, now + dur * 0.14);
+      out.gain.linearRampToValueAtTime(level * 0.8, now + dur * 0.55);
+      out.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      out.connect(c.destination);
+      body.gain.value = 0.55; depth.gain.value = 0.45;
+      rattle.type = 'sawtooth'; rattle.frequency.setValueAtTime(isBoss ? 24 : 46, now); rattle.frequency.linearRampToValueAtTime(isBoss ? 17 : 34, now + dur);
+      rattle.connect(depth); depth.connect(body.gain); rattle.start(now); rattle.stop(now + dur + 0.05);
+      [[isBoss ? 190 : 640, 2.2, 1.0], [isBoss ? 420 : 1350, 3.2, 0.75], [isBoss ? 980 : 2700, 2.5, 0.30]].forEach(function (r) {
+        var bp = c.createBiquadFilter(), g = c.createGain();
+        bp.type = 'bandpass'; bp.Q.value = r[1]; g.gain.value = r[2];
+        bp.frequency.setValueAtTime(r[0] * 0.75, now); bp.frequency.linearRampToValueAtTime(r[0] * 1.2, now + dur * 0.3); bp.frequency.linearRampToValueAtTime(r[0] * 0.65, now + dur);
+        body.connect(bp); bp.connect(g); g.connect(out);
+      });
+      if (isBoss) { var low = c.createBiquadFilter(), lg = c.createGain(); low.type = 'lowpass'; low.frequency.value = 110; lg.gain.value = 0.8; body.connect(low); low.connect(lg); lg.connect(out); }
+      [1, 1.013, 0.503].forEach(function (m) {
+        var o = c.createOscillator(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f * m * 0.8, now); o.frequency.linearRampToValueAtTime(f * m * 1.25, now + dur * 0.25); o.frequency.exponentialRampToValueAtTime(f * m * 0.62, now + dur);
+        o.connect(body); o.start(now); o.stop(now + dur + 0.05);
+      });
+      var n = c.createBufferSource(), ng = c.createGain(); n.buffer = noiseBuf; n.loop = true; ng.gain.value = isBoss ? 0.9 : 1.1; n.connect(ng); ng.connect(body); n.start(now); n.stop(now + dur + 0.05);
+    }
 
-      var lp = c.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = isBoss ? 360 : 580;
-
-      g.gain.setValueAtTime(isBoss ? 0.24 : 0.10, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(lp);
-      lp.connect(g);
-      g.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + dur + 0.02);
+    // A heavy foot landing, felt more than heard
+    function playFootstep(near) {
+      var c = ensureCtx();
+      if (!c || near <= 0.05) return;
+      var now = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(72, now); o.frequency.exponentialRampToValueAtTime(30, now + 0.2);
+      g.gain.setValueAtTime(0.5 * near, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      o.connect(g); g.connect(c.destination); o.start(now); o.stop(now + 0.32);
     }
 
     function playHitMarker(crit) {
@@ -308,6 +325,8 @@
     }
 
     return {
+      wake: ensureCtx,
+      playFootstep: playFootstep,
       startEngine: startEngine,
       stopEngine: stopEngine,
       updateEngine: updateEngine,

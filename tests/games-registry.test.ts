@@ -1444,16 +1444,37 @@ describe('Dino Convoy 3D tailgate survival page', () => {
     expect(game?.title).toBe('Dino Convoy');
   });
 
-  it('only loads local offline scripts (three.min.js + engine/models/audio)', () => {
+  it('only loads local offline scripts, and every picture and model the page asks for is in the repo', () => {
     const srcs = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
     expect(srcs).toEqual([
       '/dino-convoy/three.min.js',
       '/dino-convoy/engine.js',
-      '/dino-convoy/models.js',
+      '/dino-convoy/dinos.js',
+      '/dino-convoy/world.js',
+      '/dino-convoy/truck.js',
+      '/dino-convoy/fx.js',
       '/dino-convoy/audio.js',
+      '/dino-convoy/controls.js',
+      '/dino-convoy/game.js',
     ]);
     for (const s of srcs) {
       expect(existsSync(resolve(__dirname, '../public', `.${s}`)), s).toBe(true);
+    }
+
+    const wanted = [...html.matchAll(/url\(assets\/([\w.]+)\)/g)].map((m) => m[1]);
+    for (const type of Object.keys(E.SPECIES)) {
+      wanted.push(`${type}.bin`, `${type}_col.webp`, `${type}_nrm.webp`, `${type}_orm.webp`);
+    }
+    for (const biome of Object.keys(E.BIOMES)) wanted.push(`env_${biome}.bin`);
+    const list = (file: string, name: RegExp) => {
+      const src = readFileSync(resolve(__dirname, '../public/dino-convoy', file), 'utf8');
+      return [...(src.match(name)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => `${m[1]}.webp`);
+    };
+    const scenery = list('world.js', /NAMES = \[([^\]]+)\]/);
+    expect(scenery.length).toBeGreaterThan(10);
+    wanted.push(...scenery, 'feather.webp', 'scales.webp', 'paint.webp', 'paint_n.webp', 'bed.webp', 'bed_n.webp');
+    for (const f of wanted) {
+      expect(existsSync(resolve(__dirname, '../public/dino-convoy/assets', f)), f).toBe(true);
     }
   });
 
@@ -1464,8 +1485,147 @@ describe('Dino Convoy 3D tailgate survival page', () => {
     expect(E.SPECIES.trex.boss).toBe(true);
     expect(html).toContain('id="btn-reload"');
     expect(html).toContain('id="btn-grenade"');
-    expect(html).toContain('touchstart');
+    expect(html).toContain('id="stick"');
     expect(html).not.toContain('Play Endless');
+  });
+
+  describe('controls', () => {
+    type Handler = (e: Record<string, unknown>) => void;
+    const target = () => {
+      const on: Record<string, Handler[]> = {};
+      return {
+        style: {} as Record<string, string>,
+        classList: { add: () => undefined, remove: () => undefined },
+        innerWidth: 1000,
+        innerHeight: 800,
+        performance: { now: () => 1e6 },
+        activeElement: null as unknown,
+        blur: () => undefined,
+        getBoundingClientRect: () => ({ left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200 }),
+        addEventListener(type: string, fn: Handler) {
+          (on[type] = on[type] ?? []).push(fn);
+        },
+        fire(type: string, e: Record<string, unknown> = {}) {
+          (on[type] ?? []).forEach((fn) => fn({ cancelable: true, preventDefault: () => undefined, stopPropagation: () => undefined, ...e }));
+        },
+      };
+    };
+    const setup = (players: number) => {
+      const src = readFileSync(resolve(__dirname, '../public/dino-convoy/controls.js'), 'utf8');
+      const box: Record<string, { create(o: unknown): ControlsApi }> = {};
+      new Function('window', src)(box);
+      const parts = { win: target(), doc: target(), canvas: target(), stick: target(), knob: target(), btnReload: target(), btnGrenade: target() };
+      const calls: string[] = [];
+      const log = (name: string) => () => void calls.push(name);
+      const state = { playing: true, buttons: [] as unknown[] };
+      const c = box.DinoConvoyControls.create({
+        ...parts,
+        isPlaying: () => state.playing,
+        canPause: () => true,
+        onReload: log('reload'),
+        onGrenade: log('grenade'),
+        onFireStart: log('fire'),
+        onPause: log('pause'),
+        onMute: log('mute'),
+        onDevice: log('device'),
+        menuButtons: () => state.buttons,
+      });
+      c.setPlayers(players);
+      return { c, calls, state, ...parts };
+    };
+    interface ControlsApi {
+      x: number;
+      y: number;
+      steer: number;
+      throttle: number;
+      device: string;
+      setPlayers(n: number): void;
+      firing(): boolean;
+      release(): void;
+      update(dt: number, aspect: number, near: null): void;
+    }
+
+    it('plays a whole game from the keyboard: aim, fire, grenade, reload, pause, sound', () => {
+      const g = setup(1);
+      g.win.fire('keydown', { code: 'ArrowRight' });
+      g.win.fire('keydown', { code: 'KeyW' });
+      g.win.fire('keydown', { code: 'Space' });
+      for (let i = 0; i < 30; i++) g.c.update(1 / 60, 1.25, null);
+      expect(g.c.device).toBe('keys');
+      expect(g.c.x).toBeGreaterThan(0.2);
+      expect(g.c.y).toBeGreaterThan(0.2);
+      expect(g.c.firing()).toBe(true);
+      expect(g.c.steer).toBe(0); // one player never drives
+      g.win.fire('keyup', { code: 'Space' });
+      expect(g.c.firing()).toBe(false);
+      for (const code of ['KeyG', 'KeyR', 'KeyP', 'KeyM']) g.win.fire('keydown', { code });
+      expect(g.calls).toEqual(expect.arrayContaining(['fire', 'grenade', 'reload', 'pause', 'mute']));
+    });
+
+    it('does not start firing from the key press that chose a mission', () => {
+      const g = setup(1);
+      g.win.fire('keydown', { code: 'Enter', repeat: true });
+      expect(g.c.firing()).toBe(false);
+    });
+
+    it('gives two players separate keys', () => {
+      const g = setup(2);
+      g.win.fire('keydown', { code: 'KeyA' });
+      g.win.fire('keydown', { code: 'KeyW' });
+      g.win.fire('keydown', { code: 'ArrowLeft' });
+      for (let i = 0; i < 20; i++) g.c.update(1 / 60, 1.25, null);
+      expect([g.c.steer, g.c.throttle]).toEqual([1, 1]);
+      expect(g.c.x).toBeLessThan(-0.05);
+      expect(g.c.y).toBe(0);
+    });
+
+    it('moves between menu buttons with the arrow keys', () => {
+      const g = setup(1);
+      g.state.playing = false;
+      const at = (left: number, top: number) => ({
+        focus() { g.doc.activeElement = this; },
+        getBoundingClientRect: () => ({ left, top, right: left + 100, bottom: top + 50, width: 100, height: 50 }),
+      });
+      const [a, b, c] = [at(0, 0), at(120, 0), at(0, 80)];
+      g.state.buttons = [a, b, c];
+      g.win.fire('keydown', { code: 'ArrowDown' });
+      expect(g.doc.activeElement).toBe(a);
+      g.win.fire('keydown', { code: 'ArrowRight' });
+      expect(g.doc.activeElement).toBe(b);
+      g.win.fire('keydown', { code: 'ArrowLeft' });
+      g.win.fire('keydown', { code: 'ArrowDown' });
+      expect(g.doc.activeElement).toBe(c);
+    });
+
+    it('plays by touch alone: drag to aim and fire while other fingers throw, reload and drive', () => {
+      const g = setup(2);
+      const finger = (identifier: number, clientX: number, clientY: number) => ({ changedTouches: [{ identifier, clientX, clientY }] });
+      g.canvas.fire('touchstart', finger(1, 750, 400));
+      expect(g.c.device).toBe('touch');
+      expect(g.c.x).toBeCloseTo(0.5);
+      expect(g.c.y).toBeGreaterThan(0); // the sight sits above the fingertip
+      g.btnGrenade.fire('touchstart', finger(2, 0, 0));
+      g.btnReload.fire('touchstart', finger(3, 0, 0));
+      g.stick.fire('touchstart', finger(4, 30, 100));
+      g.c.update(1 / 60, 1.25, null);
+      expect(g.c.steer).toBeGreaterThan(0.8);
+      g.canvas.fire('touchmove', finger(1, 250, 400));
+      expect(g.c.x).toBeCloseTo(-0.5);
+      expect(g.c.firing()).toBe(true);
+      g.canvas.fire('touchend', finger(1, 250, 400));
+      expect(g.c.firing()).toBe(false);
+      g.stick.fire('touchend', finger(4, 30, 100));
+      g.c.update(1 / 60, 1.25, null);
+      expect(g.c.steer).toBe(0);
+      expect(g.calls).toEqual(expect.arrayContaining(['fire', 'grenade', 'reload']));
+    });
+
+    it('lets go of every key when the game pauses', () => {
+      const g = setup(1);
+      g.win.fire('keydown', { code: 'Space' });
+      g.c.release();
+      expect(g.c.firing()).toBe(false);
+    });
   });
 
   it('simulates realistic 4-wheel suspension, weaving trail movement, and flexing truck bed', () => {

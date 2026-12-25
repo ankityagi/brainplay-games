@@ -47,8 +47,10 @@ async function scene(name, opts, fn) {
     axis: (i, a, v) => page.evaluate(([i, a, v]) => { window.__pads[i].axes[a] = v; }, [i, a, v]),
     hold: (i, k) => t.raw(i, STD[k], true),
     let: (i, k) => t.raw(i, STD[k], false),
-    tap: async (i, k, ms = 90) => { await t.hold(i, k); await t.wait(ms); await t.let(i, k); await t.wait(120); },
-    join: async (i) => { await t.connect(i); await t.wait(80); await t.tap(i, 'a'); await t.wait(100); },
+    // software 3D draws only a few frames a second, so count frames as well as time
+    frames: (n) => page.evaluate((n) => new Promise((done) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : done()); f(); }), n),
+    tap: async (i, k, ms = 60) => { await t.hold(i, k); await t.wait(ms); await t.frames(2); await t.let(i, k); await t.frames(4); },
+    join: async (i) => { await t.connect(i); await t.frames(2); await t.tap(i, 'a'); await t.frames(2); },
     open: async (path) => { await page.goto(URL + '/#/' + path); await t.wait(500); },
     lit: () => page.evaluate(() => { const e = window.BrainPad.lit(); return e ? (e.textContent || e.id || '').trim().replace(/\s+/g, ' ').slice(0, 80) : ''; }),
     ctx: () => page.evaluate(() => window.BrainPad.context().id),
@@ -242,7 +244,7 @@ await scene('leaf leap', {}, async (t) => {
   const s = () => t.frame().evaluate(() => ({ x: window.LeafLeap.state().p.x, y: window.LeafLeap.state().p.y, jump: window.LeafLeap.state().input.jump }));
   const a = await s();
   t.is(a.jump, false, 'the press that started the stage does not jump');
-  await t.hold(0, 'right'); await t.wait(400); await t.hold(0, 'a'); await t.wait(200);
+  await t.hold(0, 'right'); await t.wait(600); await t.frames(6); await t.hold(0, 'a'); await t.frames(3);
   const b = await s();
   t.ok(b.x > a.x + 0.5 && b.jump, 'runs and jumps');
   await t.shot('leafleap-play');
@@ -257,7 +259,7 @@ await scene('leaf leap', {}, async (t) => {
   await t.shot('leafleap-overlay');
   await t.tap(0, 'a');
   t.is(await t.ctx(), 'leaf-leap:play', 'Keep playing carries on');
-  await t.unplug(0); await t.wait(200);
+  await t.unplug(0); await t.frames(4);
   t.is(await t.frame().evaluate(() => window.LeafLeap.screen()), 'pause', 'losing the controller pauses');
 });
 
@@ -287,7 +289,7 @@ await scene('boundary bash', {}, async (t) => {
   await t.shot('cricket-menu');
   await t.tap(0, 'a');
   t.is(await t.ctx(), 'cricket:play', 'playing');
-  await t.hold(0, 'left'); await t.wait(150);
+  await t.hold(0, 'left'); await t.frames(3);
   t.ok(await t.frame().evaluate(() => window.__boundaryBash.keys.left), 'batter moves');
   await t.let(0, 'left'); await t.wait(400);
   await t.shot('cricket-play');
@@ -333,7 +335,7 @@ for (const [id, slug, hook] of [['racing', 'zoom-valley', '__zv'], ['dinotrucks'
   await scene(id + ' two players', {}, async (t) => {
     await t.game(id);
     await t.join(0);
-    await t.connect(1); await t.tap(1, 'x');
+    await t.connect(1); await t.frames(2); await t.tap(1, 'x');
     await t.frame().evaluate(() => document.getElementById('mode2').click());
     await t.wait(200);
     await t.shot(id + '-menu2');
@@ -370,7 +372,7 @@ await scene('dino duel one player', {}, async (t) => {
 await scene('dino duel two players', {}, async (t) => {
   await t.game('dinoduel');
   await t.join(0);
-  await t.connect(1); await t.tap(1, 'x');
+  await t.connect(1); await t.frames(2); await t.tap(1, 'x');
   await t.tap(0, 'down');
   if (!(await t.lit()).includes('2')) await t.tap(0, 'right');
   await t.tap(0, 'a');

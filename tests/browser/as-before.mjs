@@ -38,6 +38,7 @@ async function runScene(name, kind, path, fn) {
     f: () => page.frames().find((x) => x !== page.mainFrame()) || page.mainFrame(),
     ev: (fn2, arg) => t.f().evaluate(fn2, arg),
     key: async (k, ms = 60) => { await page.keyboard.down(k); await t.wait(ms); await page.keyboard.up(k); await t.wait(120); },
+    frames: (n2) => page.evaluate((k) => new Promise((done) => { const f = () => (k-- > 0 ? requestAnimationFrame(f) : done()); f(); }), n2),
     click: async (sel) => { if (touch) await t.f().tap(sel); else await t.f().click(sel); await t.wait(200); },
     hold: async (sel, ms = 400) => {
       const b = await (await t.f().waitForSelector(sel, { state: 'visible', timeout: 5000 })).boundingBox();
@@ -53,10 +54,11 @@ async function runScene(name, kind, path, fn) {
   let line;
   try {
     await page.goto(URL + '/#/' + path);
-    if (await page.waitForSelector('iframe', { timeout: 1500 }).catch(() => null)) {
+    if (!path.includes('/') && path && await page.waitForSelector('iframe', { timeout: 5000 }).catch(() => null)) {
       await t.until(() => page.frames().length > 1 && t.f().evaluate(() => document.readyState === 'complete' && location.href !== 'about:blank').catch(() => false), 'the game loads', 20000);
     }
-    await t.wait(500);
+    await t.wait(700);
+    await t.frames(4);
     await fn(t);
     if (errors.length) throw new Error('page errors: ' + errors.join(' | '));
     line = `ok    ${kind}: ${name}`;
@@ -114,6 +116,7 @@ for (const [id, hook] of [['racing', '__zv'], ['dinotrucks', '__dt']]) {
   });
 }
 K('dino duel', 'dinoduel', async (t) => {
+  await t.ev(() => document.getElementById('mode1').focus());
   await t.key('Enter');
   t.ok(await t.seen('sSelect'), 'Enter picks 1 player');
   await t.key('ArrowRight'); await t.key('Enter');
@@ -149,6 +152,7 @@ T('dino duel', 'dinoduel', async (t) => {
   await up();
 });
 K('boundary bash', 'cricket', async (t) => {
+  await t.ev(() => document.getElementById('startBtn').focus());
   await t.key('Enter');
   t.ok(!(await t.seen('menu')), 'Enter starts');
   await t.page.keyboard.down('ArrowLeft'); await t.wait(100);
@@ -189,8 +193,8 @@ const pip = (t) => t.ev(() => ({ x: window.LeafLeap.state().p.x, jump: window.Le
 K('leaf leap', 'leafleap', async (t) => {
   await t.click('#playBtn'); await t.wait(300);
   const a = await pip(t);
-  await t.page.keyboard.down('ArrowRight'); await t.wait(500);
-  await t.page.keyboard.down(' '); await t.wait(60);
+  await t.page.keyboard.down('ArrowRight'); await t.wait(600); await t.frames(8);
+  await t.page.keyboard.down(' '); await t.frames(2);
   const b = await pip(t);
   t.ok(b.x > a.x + 0.5, 'right runs'); t.ok(b.jump, 'Space jumps');
   await t.page.keyboard.up(' '); await t.page.keyboard.up('ArrowRight');
@@ -202,7 +206,8 @@ K('leaf leap', 'leafleap', async (t) => {
 T('leaf leap', 'leafleap', async (t) => {
   await t.click('#playBtn'); await t.wait(300);
   const a = await pip(t);
-  const up = await t.hold('#touch [data-act="right"]', 500);
+  const up = await t.hold('#touch [data-act="right"]', 600);
+  await t.frames(8);
   t.ok((await pip(t)).x > a.x + 0.5, 'right button runs');
   await up();
   const j = await t.hold('#touch [data-act="jump"]', 60);

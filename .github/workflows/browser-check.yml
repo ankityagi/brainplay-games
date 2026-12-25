@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/5, 2/5, 3/5, 4/5, 5/5]
+        shard: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
     env:
       SHARD: ${{ matrix.shard }}
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
@@ -36,13 +36,6 @@ jobs:
           a=${PIPESTATUS[0]}
           node tests/browser/controller.mjs
           b=$?
+          for f in test-shots/*.png; do echo "PIC $(basename "$f" .png) $(convert "$f" -resize 1100x -quality 55 jpg:- | base64 -w0)"; done
           exit $((a + b))
         shell: bash --noprofile --norc -o pipefail {0}
-      - if: always()
-        id: name
-        run: echo "n=${SHARD%/*}" >> "$GITHUB_OUTPUT"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-${{ steps.name.outputs.n }}
-          path: test-shots

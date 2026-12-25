@@ -168,6 +168,7 @@ export const GAMES: GameMeta[] = [
     accent: 'from-amber-500 to-orange-700',
     embedSrc: '/dino-convoy/index.html',
     levelsLabel: '6 missions',
+    parentOnly: true,
   },
 ];
 

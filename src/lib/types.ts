@@ -46,6 +46,12 @@ export interface GameMeta {
   embedSrc?: string;
   /** Card label when the game doesn't use the shared 10 stages, e.g. "2 levels". */
   levelsLabel?: string;
+  /**
+   * For grown-ups: the game's own page asks for the parent code every time it opens
+   * (see public/dino-convoy/lock.js). Play time and free play don't open it, so it isn't
+   * wrapped in PlayGate and doesn't use play time up.
+   */
+  parentOnly?: boolean;
 }
 
 export const TOTAL_STAGES = 10;

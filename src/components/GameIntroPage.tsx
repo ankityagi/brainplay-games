@@ -18,13 +18,9 @@ export default function GameIntroPage() {
   if (!game) return <NotFound />;
 
   if (game.embedSrc) {
-    return (
-      <GameShell game={game}>
-        <PlayGate>
-          <EmbeddedGame title={game.title} src={game.embedSrc} />
-        </PlayGate>
-      </GameShell>
-    );
+    const frame = <EmbeddedGame title={game.title} src={game.embedSrc} />;
+    // a grown-ups' game brings its own lock, which play time can't open
+    return <GameShell game={game}>{game.parentOnly ? frame : <PlayGate>{frame}</PlayGate>}</GameShell>;
   }
 
   return (

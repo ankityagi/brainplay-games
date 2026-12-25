@@ -29,7 +29,7 @@ export default function GameShell({ game, stage, totalStages = 10, children }: G
           </Link>
         </div>
         <div className="flex items-center gap-2">
-          {game.category === 'play' && <TimeLeft />}
+          {game.category === 'play' && !game.parentOnly && <TimeLeft />}
           {stage ? (
             <div className="text-sm font-medium text-slate-300 bg-slate-800 rounded-full px-3 py-1">
               Stage {stage} / {totalStages}

@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import App from '../src/App';
 import { make, today } from '../src/lib/playcode';
-import { getGate } from '../src/lib/playgate';
+import { PARENT_CODE, getGate, updateGate } from '../src/lib/playgate';
 
 let host: HTMLDivElement;
 function render(path: string) {
@@ -44,6 +44,22 @@ describe('coin gate screens', () => {
     expect(host.textContent).toContain('20:00 left');
   });
 
+  it("shows Dino Convoy's own locked page whatever the coin gate says, and uses no play time", () => {
+    updateGate((s) => ({ ...s, bankSeconds: 600 }));
+    render('/dinoconvoy');
+    // the game's page asks for the parent code itself (tests/games-registry.test.ts, "parent lock")
+    expect(host.querySelector('iframe')?.getAttribute('src')).toBe('/dino-convoy/index.html');
+    expect(host.textContent).not.toContain('left');
+    expect(host.querySelector('#play-code')).toBeNull();
+    expect(getGate().bankSeconds).toBe(600);
+  });
+
+  it('marks Dino Convoy, and only it, as for grown-ups on the home page', () => {
+    render('/');
+    const cards = Array.from(host.querySelectorAll('a')).filter((a) => a.textContent?.includes('Grown-ups only'));
+    expect(cards.map((a) => a.getAttribute('href'))).toEqual(['/dinoconvoy']);
+  });
+
   it('keeps Learn games free', () => {
     render('/math/stage/1');
     expect(host.textContent).not.toContain('Play time needed');
@@ -63,6 +79,8 @@ describe('coin gate screens', () => {
       a.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(host.textContent).toContain('Coin gate');
+    // anyone can set the PIN on a new device, so this page must not give the parent code away
+    expect(host.textContent!.replace(/[\s-]/g, '')).not.toContain(PARENT_CODE);
     const off = Array.from(host.querySelectorAll('button')).find((x) => x.textContent === 'Gate off')!;
     act(() => off.click());
     expect(getGate().enabled).toBe(false);

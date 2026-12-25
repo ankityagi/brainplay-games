@@ -1,8 +1,11 @@
+import { webcrypto } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { GAMES } from '../src/lib/games';
+import { clean, make } from '../src/lib/playcode';
+import { PARENT_CODE } from '../src/lib/playgate';
 import { GAME_COMPONENTS } from '../src/lib/registry';
 
 describe('game registry', () => {
@@ -1439,6 +1442,96 @@ describe('Dino Convoy 3D tailgate survival page', () => {
   new Function('window', engineSrc)(sandbox);
   const E = sandbox.DinoConvoyEngine as DinoConvoyApi;
 
+  const lockSrc = readFileSync(resolve(__dirname, '../public/dino-convoy/lock.js'), 'utf8');
+  interface LockApi {
+    FILES: string[];
+    matches: (text: string) => Promise<boolean>;
+    start: () => void;
+  }
+  type LockEvent = Record<string, unknown>;
+  const runLock = (win: Record<string, unknown>, now: () => number = Date.now) => {
+    new Function('window', 'TextEncoder', 'Date', lockSrc)(win, TextEncoder, { now });
+    return win.DinoConvoyLock as LockApi;
+  };
+  const dinoLock = () => runLock({ crypto: webcrypto });
+
+  /** The lock running on a small stand-in page with its own clock. */
+  function lockPage() {
+    let clock = 1_000_000;
+    let reloads = 0;
+    let removed = false;
+    const on: Record<string, ((e: LockEvent) => void)[]> = {};
+    const listen = (scope: string) => (n: string, f: (e: LockEvent) => void) => {
+      (on[scope + n] ??= []).push(f);
+    };
+    const timers: { f: () => void; every: number; next: number }[] = [];
+    const scripts: string[] = [];
+    const el = (id: string) => ({
+      value: '',
+      textContent: '',
+      disabled: false,
+      focus: () => undefined,
+      blur: () => undefined,
+      remove: () => {
+        if (id === 'lock') removed = true;
+      },
+      addEventListener: listen(`${id}:`),
+    });
+    const els = Object.fromEntries(['lock', 'lock-form', 'lock-code', 'lock-msg', 'lock-go'].map((id) => [id, el(id)]));
+    const doc = {
+      hidden: false,
+      getElementById: (id: string) => els[id] ?? null,
+      createElement: () => ({ src: '', onload: () => undefined }),
+      body: {
+        appendChild: (s: { src: string; onload: () => void }) => {
+          scripts.push(s.src);
+          s.onload();
+        },
+      },
+      addEventListener: listen('doc:'),
+    };
+    runLock(
+      {
+        crypto: webcrypto,
+        document: doc,
+        location: { reload: () => (reloads += 1) },
+        addEventListener: listen('win:'),
+        setInterval: (f: () => void, every: number) => timers.push({ f, every, next: clock + every }),
+      },
+      () => clock,
+    );
+    const fire = (key: string, e: LockEvent) => (on[key] ?? []).forEach((f) => f(e));
+    return {
+      els,
+      scripts,
+      locked: () => !removed,
+      reloads: () => reloads,
+      fire: (n: string, e: LockEvent) => fire(`win:${n}`, e),
+      hide: (hidden: boolean) => {
+        doc.hidden = hidden;
+        fire('doc:visibilitychange', {});
+      },
+      pass: (ms: number) => {
+        const end = clock + ms;
+        while (clock < end) {
+          clock = Math.min(end, clock + 1000);
+          for (const t of timers) {
+            if (clock >= t.next) {
+              t.next += t.every;
+              t.f();
+            }
+          }
+        }
+      },
+      type: async (text: string) => {
+        els['lock-code'].value = text;
+        fire('lock-form:submit', { preventDefault: () => undefined });
+        const settled = () => removed || !['', 'Opening\u2026'].includes(els['lock-msg'].textContent);
+        for (let i = 0; i < 200 && !settled(); i++) await new Promise((r) => setTimeout(r, 10));
+      },
+    };
+  }
+
   it('is listed as a Play game and opens its own static page', () => {
     const game = GAMES.find((g) => g.id === 'dinoconvoy');
     expect(game?.embedSrc).toBe('/dino-convoy/index.html');
@@ -1447,18 +1540,11 @@ describe('Dino Convoy 3D tailgate survival page', () => {
   });
 
   it('only loads local offline scripts, and every picture and model the page asks for is in the repo', () => {
-    const srcs = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
-    expect(srcs).toEqual([
-      '/dino-convoy/three.min.js',
-      '/dino-convoy/engine.js',
-      '/dino-convoy/dinos.js',
-      '/dino-convoy/world.js',
-      '/dino-convoy/truck.js',
-      '/dino-convoy/fx.js',
-      '/dino-convoy/audio.js',
-      '/dino-convoy/controls.js',
-      '/dino-convoy/game.js',
-    ]);
+    // the page itself brings only the lock; the lock loads the game
+    expect([...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1])).toEqual(['/dino-convoy/lock.js']);
+    expect([...html.matchAll(/<script/g)]).toHaveLength(1);
+    const srcs = ['/dino-convoy/lock.js', ...dinoLock().FILES.map((f) => `/dino-convoy/${f}`)];
+    expect(srcs).toHaveLength(10);
     for (const s of srcs) {
       expect(existsSync(resolve(__dirname, '../public', `.${s}`)), s).toBe(true);
     }
@@ -1478,6 +1564,76 @@ describe('Dino Convoy 3D tailgate survival page', () => {
     for (const f of wanted) {
       expect(existsSync(resolve(__dirname, '../public/dino-convoy/assets', f)), f).toBe(true);
     }
+  });
+
+  describe('parent lock', () => {
+    const wrong = async (typed: string[]) => {
+      for (const t of typed) expect(await dinoLock().matches(t), t).toBe(false);
+    };
+
+    it('opens with the parent code, typed any way the site accepts it', async () => {
+      const lock = dinoLock();
+      for (const t of [PARENT_CODE, PARENT_CODE.toLowerCase(), ` ${PARENT_CODE.slice(0, 3)}-${PARENT_CODE.slice(3)} `]) {
+        expect(clean(t)).toBe(PARENT_CODE);
+        expect(await lock.matches(t), 'update CODE_HASH in lock.js when PARENT_CODE changes').toBe(true);
+      }
+    });
+
+    it('stays shut for coin codes, near misses and nothing at all', async () => {
+      await wrong(['', ' ', '000000', PARENT_CODE.slice(0, 5), `${PARENT_CODE}0`, make('p1', 30, 7), make('p2', 80, 200)]);
+    });
+
+    it('takes no notice of play time, free play or a switched-off coin gate, and saves nothing', () => {
+      const code = lockSrc.replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(code).not.toMatch(/localStorage|sessionStorage|cookie|indexedDB|brainplay:gate|postMessage|location\.(hash|search)/);
+      expect(lockSrc).not.toContain(PARENT_CODE);
+      expect(html).not.toContain(PARENT_CODE);
+      expect(GAMES.filter((g) => g.parentOnly).map((g) => g.id)).toEqual(['dinoconvoy']);
+    });
+
+    it('loads no part of the game before the right code, then all of it in order', async () => {
+      const page = lockPage();
+      expect(page.scripts).toHaveLength(0);
+      await page.type(make('p1', 30, 7));
+      expect(page.scripts).toHaveLength(0);
+      expect(page.locked()).toBe(true);
+      expect(page.els['lock-msg'].textContent).toContain("isn't the parent code");
+      await page.type(PARENT_CODE);
+      expect(page.scripts).toEqual(dinoLock().FILES.map((f) => `/dino-convoy/${f}`));
+      expect(page.locked()).toBe(false);
+      expect(page.els['lock-code'].value).toBe('');
+    });
+
+    it('locks again after a minute away, five idle minutes, or coming back with Back', async () => {
+      const open = async () => {
+        const page = lockPage();
+        await page.type(PARENT_CODE);
+        return page;
+      };
+      let page = await open();
+      page.hide(true);
+      page.pass(30_000);
+      page.hide(false);
+      expect(page.reloads()).toBe(0);
+      page.hide(true);
+      page.pass(61_000);
+      page.hide(false);
+      expect(page.reloads()).toBeGreaterThan(0);
+
+      page = await open();
+      page.pass(200_000);
+      page.fire('keydown', {});
+      page.pass(200_000);
+      expect(page.reloads()).toBe(0);
+      page.pass(110_000);
+      expect(page.reloads()).toBeGreaterThan(0);
+
+      page = await open();
+      page.fire('pageshow', { persisted: false });
+      expect(page.reloads()).toBe(0);
+      page.fire('pageshow', { persisted: true });
+      expect(page.reloads()).toBe(1);
+    });
   });
 
   it('plays only sounds that are in the repo, and credits the recordings behind them', () => {

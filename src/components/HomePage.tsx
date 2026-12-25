@@ -22,6 +22,7 @@ function GameGrid({ category }: { category: GameCategory }) {
               <p className="text-base text-slate-400 flex-1">{game.tagline}</p>
               <div className="flex items-center justify-between text-sm text-slate-500 mt-2">
                 <span>{game.levelsLabel ?? '10 stages'}</span>
+                {game.parentOnly && <span>🔒 Grown-ups only</span>}
                 {stars > 0 && <span className="text-amber-400">★ {stars}</span>}
               </div>
             </div>

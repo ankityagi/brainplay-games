@@ -1,12 +1,13 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { KIDS, PARENT_CODE, PARENT_FREE_MINUTES, formatTime, getGate, hashPin, isFreeNow, updateGate } from '../lib/playgate';
+import { KIDS, PARENT_FREE_MINUTES, formatTime, getGate, hashPin, isFreeNow, updateGate } from '../lib/playgate';
 import { useGate } from '../lib/useGate';
 
 /**
  * Parent page for the coin gate: turn it on or off, unlock free play for a while, add or clear
  * play time, and see the codes used. Behind a PIN set on first visit. Everything is stored in
- * this browser, so it all works offline.
+ * this browser, so it all works offline. The parent code itself is never shown here: on a device with
+ * no PIN yet, anyone can set one and read this page.
  */
 export default function ParentPage() {
   const [unlocked, setUnlocked] = useState(false);
@@ -147,8 +148,8 @@ function Settings() {
       <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 flex flex-col gap-2">
         <h2 className="text-xl font-bold">Parent code</h2>
         <p className="text-slate-400">
-          Type <span className="font-mono text-amber-300 text-lg">{PARENT_CODE.slice(0, 3)}-{PARENT_CODE.slice(3)}</span> into any code box to open every game for{' '}
-          {PARENT_FREE_MINUTES} minutes. It works every time, on any day, with no internet.
+          Type the parent code into any code box to open every game for {PARENT_FREE_MINUTES} minutes. It works every time, on any day, with no internet. Dino Convoy is the exception: it stays
+          locked until the code is typed on its own page.
         </p>
       </section>
 

@@ -59,8 +59,8 @@
         var b = (ri + 1) * stride + sj;
         var c = (ri + 1) * stride + (sj + 1);
         var d = ri * stride + (sj + 1);
-        indices.push(a, b, d);
-        indices.push(b, c, d);
+        indices.push(a, d, b);
+        indices.push(b, d, c);
       }
     }
 

@@ -9,9 +9,7 @@ export default function TimeLeft() {
   const low = !free && gate.bankSeconds <= 120;
   return (
     <div
-      className={`text-sm font-semibold rounded-full px-3 py-1 tabular-nums ${
-        free ? 'bg-emerald-900/60 text-emerald-300' : low ? 'bg-rose-900/60 text-rose-200' : 'bg-slate-800 text-amber-300'
-      }`}
+      className={`bp-chip tabular-nums ${free ? 'bp-chip-free' : low ? 'bp-chip-low' : ''}`}
       aria-live="polite"
     >
       {free ? 'Free play' : `⏱ ${formatTime(gate.bankSeconds)} left`}

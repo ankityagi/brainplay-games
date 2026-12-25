@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Both fonts ship with the site, so it looks the same with no internet. Licences: src/assets/fonts. */
+@font-face {
+  font-family: 'Lilita One';
+  src: url('./assets/fonts/lilita-one.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nunito';
+  src: url('./assets/fonts/nunito.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
 html,
 body,
 #root {
@@ -9,5 +22,187 @@ body,
 }
 
 body {
-  @apply bg-slate-950 text-slate-100;
+  @apply bg-slate-950 text-slate-100 font-sans;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px #2b1636;
+}
+
+/* ---------- Pieces shared by every page: thick dark outline, a solid edge below, and they press down ---------- */
+@layer components {
+  .bp-panel {
+    @apply rounded-3xl border-4 border-ink bg-cream p-5 text-ink sm:p-6;
+    box-shadow: 0 8px 0 #2b1636;
+  }
+  .bp-panel :focus-visible {
+    outline-color: #d1500f;
+    box-shadow: none;
+  }
+  .bp-btn {
+    @apply relative inline-flex items-center justify-center rounded-2xl border-4 border-ink bg-sun px-5 py-2.5 font-display text-xl text-ink;
+    box-shadow: 0 5px 0 #2b1636;
+    transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+    touch-action: manipulation;
+  }
+  .bp-btn:hover {
+    filter: brightness(1.07);
+  }
+  .bp-btn:active {
+    transform: translateY(5px);
+    box-shadow: 0 0 0 #2b1636;
+  }
+  .bp-btn-quiet {
+    background: #fff;
+  }
+  .bp-btn-go {
+    background: #8fe066;
+  }
+  .bp-field {
+    @apply rounded-2xl border-4 border-ink bg-white px-4 py-2 text-ink;
+  }
+  .bp-field::placeholder {
+    color: #8b7f95;
+  }
+  .bp-field:focus {
+    outline: 4px solid #d1500f;
+    outline-offset: 0;
+  }
+}
+
+.bp-coin {
+  display: inline-block;
+  flex: none;
+  perspective: 400px;
+}
+.bp-coin svg {
+  display: block;
+  animation: bp-coin 5s ease-in-out infinite;
+}
+@keyframes bp-coin {
+  0%, 55% { transform: rotateY(0); }
+  80%, 100% { transform: rotateY(360deg); }
+}
+.bp-pop { animation: bp-pop 0.45s cubic-bezier(0.3, 1.7, 0.5, 1) both; }
+@keyframes bp-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+}
+.bp-shake { animation: bp-shake 0.4s; }
+@keyframes bp-shake {
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
+}
+
+/* ---------- Game pages: the bar on top, the egg trail, quizzes and results ---------- */
+.bp-bar {
+  @apply shrink-0 flex items-center justify-between gap-3 border-b-4 border-ink px-3 py-2 text-ink sm:px-4;
+  background: var(--tint, #ffd23f);
+}
+.bp-bar-home {
+  @apply shrink-0 rounded-xl border-[3px] border-ink bg-cream px-3 py-1.5 font-extrabold text-ink;
+  box-shadow: 0 3px 0 #2b1636;
+}
+.bp-bar-home:active { transform: translateY(3px); box-shadow: none; }
+.bp-chip { @apply rounded-full bg-ink px-3 py-1 text-sm font-extrabold text-sun sm:text-base; }
+.bp-chip-free { color: #a9f08a; }
+.bp-chip-low { background: #b3261e; color: #fff; }
+
+.bp-gate { background: radial-gradient(70% 60% at 50% 30%, #1c5d63, transparent), #0b232d; }
+
+.bp-stages {
+  flex: 1 0 auto;
+  padding: clamp(18px, 4vh, 44px) clamp(16px, 4vw, 48px) 60px;
+  background: url('./assets/scene/soil.svg') 0 0 / 720px 560px, radial-gradient(80% 50% at 50% 0, color-mix(in srgb, var(--tint) 26%, transparent), transparent), #12323d;
+}
+.bp-stages > * { max-width: 1100px; margin-inline: auto; }
+.bp-stages-head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 28px; }
+.bp-stages-pic {
+  width: clamp(170px, 24vw, 270px);
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border: 4px solid #2b1636;
+  border-radius: 22px;
+  box-shadow: 0 8px 0 #2b1636;
+  transform: rotate(-2.5deg);
+}
+.bp-stages-pic img, .bp-stages-pic svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bp-stages-stars { margin-top: 10px; font-weight: 800; font-size: 18px; color: #ffd23f; }
+
+/* the trail runs left to right, then turns back, like a board game */
+.bp-trail { --gap: 34px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 46px var(--gap); margin-top: 34px; }
+.bp-stop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 48px; animation: bp-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; animation-delay: calc(var(--i) * 45ms); }
+.bp-stop:nth-child(5n + 2), .bp-stop:nth-child(5n + 4) { top: 18px; }
+.bp-stop:nth-child(6) { grid-area: 2 / 5; }
+.bp-stop:nth-child(7) { grid-area: 2 / 4; }
+.bp-stop:nth-child(8) { grid-area: 2 / 3; }
+.bp-stop:nth-child(9) { grid-area: 2 / 2; }
+.bp-stop:nth-child(10) { grid-area: 2 / 1; }
+.bp-stop::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  top: 40%;
+  left: calc(50% + 46px);
+  width: calc(100% + var(--gap) - 92px);
+  border-top: 9px dotted #ffffff45;
+}
+.bp-stop:nth-child(n + 6)::before { left: auto; right: calc(50% + 46px); }
+.bp-stop:nth-child(5)::before { left: calc(50% - 5px); top: calc(100% + 2px); width: 0; height: 40px; border-top: 0; border-left: 9px dotted #ffffff45; }
+.bp-stop:nth-child(10)::before { display: none; }
+.bp-egg { position: relative; width: clamp(78px, 11vw, 122px); transition: transform 0.2s cubic-bezier(0.3, 1.7, 0.5, 1); transform-origin: 50% 90%; }
+.bp-stop-n { position: absolute; left: 0; right: 0; top: clamp(44px, 6vw, 68px); text-align: center; font-family: 'Lilita One', Nunito, sans-serif; font-size: clamp(27px, 3.4vw, 38px); line-height: 1; color: #2b1636; pointer-events: none; }
+.bp-stop:not(.is-next):not(.is-locked) .bp-stop-n { top: clamp(56px, 8vw, 87px); font-size: clamp(20px, 2.6vw, 28px); }
+.is-locked .bp-stop-n { color: #b9d6d2; }
+.bp-stop-new { margin-top: 2px; padding: 1px 16px; font-family: 'Lilita One', Nunito, sans-serif; font-size: 20px; color: #2b1636; background: var(--tint); border: 3px solid #2b1636; border-radius: 999px; }
+.bp-stop-lock { font-size: 16px; }
+.is-next .bp-egg { animation: bp-wobble 2.6s ease-in-out infinite; }
+.bp-hatch { animation: bp-hatch 4s ease-in-out infinite; animation-delay: calc(var(--i) * -0.7s); }
+@media (hover: hover) { a.bp-stop:hover .bp-egg { transform: scale(1.1) rotate(-3deg); } }
+a.bp-stop:active .bp-egg { transform: scale(0.94); }
+@media (max-width: 560px) {
+  .bp-trail { --gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px var(--gap); }
+  .bp-stop, .bp-stop:nth-child(n) { grid-area: auto; top: 0; }
+  .bp-stop:nth-child(4n + 3) { grid-column: 2; }
+  .bp-stop:nth-child(4n) { grid-column: 1; }
+  .bp-trail { grid-auto-flow: dense; }
+  .bp-stop::before, .bp-stop:nth-child(n)::before { display: none; }
+}
+@keyframes bp-wobble { 0%, 55%, 100% { transform: none; } 62%, 78% { transform: rotate(-9deg); } 70%, 86% { transform: rotate(9deg); } }
+@keyframes bp-hatch { 0%, 60%, 100% { transform: none; } 70%, 88% { transform: translateY(14px); } }
+
+.bp-star { display: inline-block; color: #00000038; }
+.bp-star.is-on { color: #ffc21a; -webkit-text-stroke: 0.06em #2b1636; }
+.bp-stars-big .bp-star { margin: 0 3px; }
+.bp-stars-big .is-on { animation: bp-slam 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+@keyframes bp-slam { from { transform: scale(3.4) rotate(-50deg); opacity: 0; } }
+.bp-cheer { animation: bp-cheer 0.7s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes bp-cheer { 0%, 100% { transform: scale(1.04, 0.95); } 50% { transform: translateY(-12px) rotate(-3deg); } }
+
+.bp-fillbar { background: repeating-linear-gradient(115deg, #ffd23f 0 14px, #ffb92e 14px 28px); }
+.bp-answer {
+  @apply rounded-3xl border-4 border-ink px-4 py-6 font-display text-2xl sm:py-8 sm:text-3xl;
+  box-shadow: 0 8px 0 #2b1636;
+  transition: transform 0.12s, box-shadow 0.12s;
+  touch-action: manipulation;
+}
+.bp-answer:not(:disabled):active { transform: translateY(8px); box-shadow: 0 0 0 #2b1636; }
+@media (hover: hover) { .bp-answer:not(:disabled):hover { transform: translateY(-3px); box-shadow: 0 11px 0 #2b1636; } }
+.bp-answer-0 { background: #ffd23f; color: #2b1636; }
+.bp-answer-1 { background: #62dbe2; color: #2b1636; }
+.bp-answer-2 { background: #ff9ecb; color: #2b1636; }
+.bp-answer-3 { background: #a9e96b; color: #2b1636; }
+.bp-answer.is-right { animation: bp-right 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes bp-right { 40% { transform: scale(1.08) rotate(-1.5deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

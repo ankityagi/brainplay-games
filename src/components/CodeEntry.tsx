@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { redeem } from '../lib/playgate';
 
-/** Box where a kid types the play-time code from their learning site. */
+/** Box where a kid types the play-time code from their learning site. Sits on a light panel (bp-panel). */
 export default function CodeEntry({ autoFocus = false }: { autoFocus?: boolean }) {
   const [text, setText] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -24,7 +24,7 @@ export default function CodeEntry({ autoFocus = false }: { autoFocus?: boolean }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 w-full max-w-sm">
-      <label htmlFor="play-code" className="text-sm font-semibold text-slate-300">
+      <label htmlFor="play-code" className="text-base font-extrabold text-ink/75">
         Play-time code
       </label>
       <div className="flex gap-2">
@@ -38,14 +38,14 @@ export default function CodeEntry({ autoFocus = false }: { autoFocus?: boolean }
           autoCapitalize="characters"
           spellCheck={false}
           maxLength={9}
-          className="min-w-0 flex-1 rounded-xl bg-slate-900 border border-slate-700 px-4 py-3 font-mono text-2xl tracking-widest uppercase text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-400"
+          className="bp-field min-w-0 flex-1 font-mono text-2xl tracking-widest uppercase"
         />
-        <button type="submit" className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-slate-950 hover:bg-amber-300">
+        <button type="submit" className="bp-btn">
           Use code
         </button>
       </div>
       {msg && (
-        <p role="status" className={msg.ok ? 'text-emerald-400 font-semibold' : 'text-rose-400'}>
+        <p key={msg.text} role="status" className={`font-bold ${msg.ok ? 'bp-pop text-emerald-800' : 'bp-shake text-red-700'}`}>
           {msg.text}
         </p>
       )}

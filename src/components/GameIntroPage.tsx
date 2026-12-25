@@ -1,5 +1,6 @@
 import { useParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
+import { LEARN_ART } from '../home/LearnArt';
 import { getGameMeta } from '../lib/games';
 import { getProgress } from '../lib/progress';
 import { GameId } from '../lib/types';
@@ -8,6 +9,7 @@ import StageSelect from './StageSelect';
 import NotFound from './NotFound';
 import EmbeddedGame from './EmbeddedGame';
 import PlayGate from './PlayGate';
+import '../home/home.css';
 
 export default function GameIntroPage() {
   const { gameId } = useParams<{ gameId: string }>();
@@ -23,18 +25,27 @@ export default function GameIntroPage() {
     return <GameShell game={game}>{game.parentOnly ? frame : <PlayGate>{frame}</PlayGate>}</GameShell>;
   }
 
+  const Art = LEARN_ART[game.id];
   return (
     <GameShell game={game}>
-      <div className="max-w-5xl mx-auto w-full px-4 sm:px-8 py-10 flex flex-col gap-8">
-        <div className="flex items-center gap-5">
-          <div className="text-6xl">{game.emoji}</div>
-          <div>
-            <h1 className="text-3xl font-bold">{game.title}</h1>
-            <p className="text-slate-400 text-lg">{game.tagline}</p>
+      <div className="bp-stages">
+        <div className="bp-stages-head">
+          <div className="bp-stages-pic">
+            {Art ? <Art /> : <img src={`/cards/${game.id}.webp`} alt="" width={800} height={500} />}
           </div>
-        </div>
-        <div className="text-base text-slate-500">
-          {stars > 0 ? `${stars} / 30 stars earned` : 'Play stage 1 to get started'}
+          <div className="min-w-0">
+            <h1 className="font-display text-4xl leading-none sm:text-6xl">{game.title}</h1>
+            <p className="mt-2 text-lg font-bold sm:text-xl">{game.tagline}</p>
+            <p className="bp-stages-stars">
+              {stars > 0 ? (
+                <>
+                  <span aria-hidden="true">★</span> {stars} / 30 stars earned
+                </>
+              ) : (
+                'Play stage 1 to get started'
+              )}
+            </p>
+          </div>
         </div>
         <StageSelect gameId={game.id} progress={progress} />
       </div>

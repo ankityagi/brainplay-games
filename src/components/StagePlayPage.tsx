@@ -51,7 +51,7 @@ export default function StagePlayPage() {
       <div className="flex-1 min-h-0 flex flex-col">
         <Suspense
           fallback={
-            <div className="flex-1 flex items-center justify-center text-slate-500">Loading game…</div>
+            <div className="flex-1 flex items-center justify-center font-display text-2xl text-slate-300">Loading game…</div>
           }
         >
           <GameComponent key={`${gameId}-${stage}-${playKey}`} stage={stage} onFinish={handleFinish} />

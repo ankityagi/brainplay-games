@@ -34,7 +34,7 @@ export default function PlayGate({ children }: { children: ReactNode }) {
 
 export function GateScreen() {
   return (
-    <div className="bp-gate flex-1 flex items-center justify-center px-4 py-10">
+    <div className="flex-1 flex items-center justify-center px-4 py-10">
       <div className="bp-panel bp-pop max-w-lg w-full flex flex-col items-center gap-4 text-center">
         <Coin size={104} />
         <h1 className="font-display text-4xl">Play time needed</h1>

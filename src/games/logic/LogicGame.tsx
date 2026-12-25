@@ -17,7 +17,7 @@ function buildQuestion(config: (typeof LOGIC_STAGES)[number]): QuizQuestion {
       <div className="flex flex-col items-center gap-4">
         <div className="flex flex-wrap items-center justify-center gap-3 text-5xl">
           {puzzle.items.map((item, i) => (
-            <span key={i} className={puzzle.isShape ? '' : 'font-mono'}>
+            <span key={i} className={puzzle.isShape ? '' : 'tabular-nums'}>
               {item}
             </span>
           ))}

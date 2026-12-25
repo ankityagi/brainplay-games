@@ -110,12 +110,12 @@ body {
 .bp-chip-free { color: #a9f08a; }
 .bp-chip-low { background: #b3261e; color: #fff; }
 
-.bp-gate { background: radial-gradient(70% 60% at 50% 30%, #1c5d63, transparent), #0b232d; }
+.bp-play { background: radial-gradient(90% 70% at 50% 0, color-mix(in srgb, var(--tint) 22%, #12323d), #0b232d); }
 
 .bp-stages {
   flex: 1 0 auto;
   padding: clamp(18px, 4vh, 44px) clamp(16px, 4vw, 48px) 60px;
-  background: url('./assets/scene/soil.svg') 0 0 / 720px 560px, radial-gradient(80% 50% at 50% 0, color-mix(in srgb, var(--tint) 26%, transparent), transparent), #12323d;
+  background: url('./assets/scene/soil.svg') 0 0 / 720px 560px, radial-gradient(80% 50% at 50% 0, color-mix(in srgb, var(--tint) 26%, transparent), transparent);
 }
 .bp-stages > * { max-width: 1100px; margin-inline: auto; }
 .bp-stages-head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 28px; }
@@ -174,6 +174,7 @@ a.bp-stop:active .bp-egg { transform: scale(0.94); }
 @keyframes bp-hatch { 0%, 60%, 100% { transform: none; } 70%, 88% { transform: translateY(14px); } }
 
 .bp-star { display: inline-block; color: #00000038; }
+.bp-trail .bp-star:not(.is-on) { color: #ffffff45; }
 .bp-star.is-on { color: #ffc21a; -webkit-text-stroke: 0.06em #2b1636; }
 .bp-stars-big .bp-star { margin: 0 3px; }
 .bp-stars-big .is-on { animation: bp-slam 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }

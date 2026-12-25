@@ -24,10 +24,19 @@ npm run dev       # local dev server (SW does not register in dev)
 ## Routing & Core Shell
 
 Routes (`src/App.tsx`, using `HashRouter`):
-- `#/` → `HomePage` (play-time bar + Learn/Play game grids + Parent link)
+- `#/` → `HomePage` (scene on top, play-time bar, then the shelves going down: Big games, Learn, Classics, and the locked Dino Convoy sign with the Parent link at the bottom)
 - `#/parent` → `ParentPage` (PIN-gated settings for coin gate, timed free unlock, play-time bank, parent code display, used-code log)
 - `#/:gameId` → `GameIntroPage` (stage select for React games; directly renders `PlayGate` → `EmbeddedGame` iframe for embedded games)
 - `#/:gameId/stage/:stage` → `StagePlayPage` (lazy-loads React game component inside `GameShell`; wraps in `PlayGate` when `game.category === 'play'`)
+
+## Look and Home Page
+
+- **The idea:** the home page is a trip down. `src/home/Scene.tsx` is a dino valley (Zippy the dinosaur, `src/home/Rex.tsx`, driving a kart), then soil (**Big games**), a crystal cave (**Learn**), a fossil dig (**Classics**) and rock. `src/home/Layers.tsx` holds the art between shelves, `src/home/home.css` all home-page styles and movement, `src/index.css` the shared pieces (`bp-panel`, `bp-btn`, `bp-field`, `bp-chip`), the egg trail on stage pages, quiz answers and results.
+- **Order:** the order of `GAMES` in `src/lib/games.ts` is the order on the page. `shelf` picks the part of the page (`big`, `learn`, `classic`, `grownups`); the first big game gets the large card and the last two the wide ones. `tint` is the game's own color (keep it light: the text on it is dark). `tests/home.test.tsx` pins the order.
+- **Pictures:** real play in `public/cards/<id>.webp` (800×500) and `<id>-live.webp` (a short animated clip, 480×300 at 12 frames a second, under 500 KB). `pictures: 'live'` plays the clip while a mouse points at the card or it has focus, and on touch screens while it's mid-screen (`useClip` in `src/lib/motion.ts`). Learn games have drawn pictures in `src/home/LearnArt.tsx`. Dino Convoy has none on purpose.
+- **Colors:** Tailwind's `slate` is remapped to a night-jungle teal and `brand` to orange in `tailwind.config.js`, so stage games match the shell without edits.
+- **Movement:** animate only `transform` and `opacity`, and make sure everything still reads with `prefers-reduced-motion` (nothing loops, clips don't play, no confetti). Scene animations pause off screen.
+- **Offline:** both fonts are in `src/assets/fonts` (SIL Open Font License). Don't load fonts, scripts or pictures from other sites.
 
 ## Two Game Architectures
 
@@ -82,6 +91,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 2. **Testable embedded logic:** Follow Jelly Jam's pattern (`engine.js` separated from `index.html`) when adding complex standalone games so core rules can be unit-tested in Vitest.
 3. **Route reuse in `StagePlayPage`:** React Router reuses `StagePlayPage` across `:gameId`/`:stage` changes; the game component uses `key={`${gameId}-${stage}-${playKey}`}` and `result` resets in `useEffect([gameId, stage])`. (Note: `GameIntroPage` currently initializes `progress` with `useState(() => ...)` and always wraps `embedSrc` games in `PlayGate` regardless of category — keep that in mind if adding an embedded `learn` game or direct cross-game links.)
 4. **Tests to maintain (`tests/`):**
+   - `home.test.tsx` — order of the shelves, a picture for every card and its size, Dino Convoy only as a locked sign, stage eggs
    - `games-registry.test.ts` — verifies every React game has a component, every `embedSrc` exists in `public/`, no external scripts, plus smoke/engine tests for embedded games
    - `playgate.test.ts`, `playgate-ui.test.tsx` — code verification, parent code, timer/gate UI
    - `chess-puzzles.test.ts`, `dino-stages.test.ts`, `dino-ui.test.tsx`, `map-countries.test.ts`, `map-feedback.test.ts`, `sudoku.test.ts`, `progress.test.ts`, `scoring.test.ts`, `rotation.test.ts`

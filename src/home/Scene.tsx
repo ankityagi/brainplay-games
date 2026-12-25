@@ -1,4 +1,4 @@
-import { CSSProperties, useEffect, useRef, useState } from 'react';
+import { CSSProperties, ReactNode, useEffect, useRef, useState } from 'react';
 import { calm, useOnScreen } from '../lib/motion';
 import { RexKart } from './Rex';
 
@@ -37,7 +37,7 @@ function Volcano({ lit }: { lit: boolean }) {
 }
 
 /** The top of the home page: Zippy's kart rolls through a dino valley. Tap the volcano, the sun or Zippy. */
-export default function Scene({ quiet }: { quiet: boolean }) {
+export default function Scene({ quiet, children }: { quiet: boolean; children: ReactNode }) {
   const [ref, on] = useOnScreen<HTMLElement>();
   const [lit, setLit] = useState(false);
   const [spin, setSpin] = useState(false);
@@ -116,6 +116,7 @@ export default function Scene({ quiet }: { quiet: boolean }) {
           ))}
         </h1>
         <p>Race, battle, build and think. Every game gets trickier as you go!</p>
+        {children}
       </div>
       <div className="bp-kart" aria-hidden="true" onPointerDown={play(setHop, 900)}>
         <div className="bp-puffs">

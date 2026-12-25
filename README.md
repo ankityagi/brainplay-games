@@ -75,11 +75,14 @@ npm run preview    # preview the production build
 - `src/lib/types.ts`, `src/lib/games.ts`, `src/lib/registry.tsx` — game metadata, shared types, and lazy React component registry
 - `src/lib/progress.ts`, `src/lib/scoring.ts`, `src/lib/rotation.ts`, `src/lib/mathProblem.ts` — `localStorage` progress/stars, pass/star thresholds, persisted LRU rotation picker, shared arithmetic problem generator
 - `src/lib/playcode.ts`, `src/lib/playgate.ts`, `src/lib/useGate.ts` — coin gate verification, timer state, and React subscription hook
+- `src/home/` — the home page's scenery, cards and moving Learn pictures; `src/lib/motion.ts` — when things may move
 - `src/components/` — shared UI (`HomePage`, `GameIntroPage`, `StagePlayPage`, `GameShell`, `QuizGame`, `EmbeddedGame`, `PlayGate`, `PlayTimeBar`, `CodeEntry`, `ParentPage`, `ResultModal`, `StageSelect`, `Stars`, `TimeLeft`)
 - `src/games/<game>/` — React 10-stage games (quiz-based via `QuizGame` or custom interactive loops)
 - `public/<game>/` — standalone embedded HTML/JS/Canvas/Three.js games mounted via `EmbeddedGame` iframe; all scripts are self-contained/vendored locally so they work offline
 
 ### Adding a new game
+
+For either kind, the entry in `src/lib/games.ts` also sets its `shelf` and `tint`, and Play games need card pictures in `public/cards/` (see "Look and Home Page" in `AGENTS.md`).
 
 - **React 10-stage game:** add `src/games/<id>/` exporting a component matching `GameComponentProps`, add its `GameId` to `src/lib/types.ts`, register its lazy import in `src/lib/registry.tsx`, and add its metadata to `src/lib/games.ts`.
 - **Standalone embedded game:** place self-contained static assets (no external script CDNs) in `public/<slug>/index.html`, add its ID to `GameId` and `EmbeddedGameId` in `src/lib/types.ts`, add its metadata with `embedSrc` and `levelsLabel` in `src/lib/games.ts`, and add registry/smoke tests in `tests/games-registry.test.ts`.

@@ -61,22 +61,23 @@ export default function HomePage() {
 
   return (
     <div className="bp-home">
-      <Scene quiet={quiet} />
+      <Scene quiet={quiet}>
+        <nav className="bp-jump" aria-label="Jump to">
+          <button type="button" onClick={() => jump('big')} style={{ background: '#ff8a6b' }}>
+            Big games
+          </button>
+          <button type="button" onClick={() => jump('learn')} style={{ background: '#62dbe2' }}>
+            Learn
+          </button>
+          <button type="button" onClick={() => jump('classic')} style={{ background: '#cdbcff' }}>
+            Classics
+          </button>
+        </nav>
+      </Scene>
       <main>
         <div className="bp-ground">
           <div className="bp-counter">
             <PlayTimeBar />
-            <nav className="bp-jump" aria-label="Jump to">
-              <button type="button" onClick={() => jump('big')} style={{ background: '#ff8a6b' }}>
-                Big games
-              </button>
-              <button type="button" onClick={() => jump('learn')} style={{ background: '#62dbe2' }}>
-                Learn
-              </button>
-              <button type="button" onClick={() => jump('classic')} style={{ background: '#cdbcff' }}>
-                Classics
-              </button>
-            </nav>
           </div>
           <Shelf id="big" title="Big games" note="Our newest and biggest. Play games use play time." games={on('big')} art={<Worm />} quiet={quiet} />
         </div>

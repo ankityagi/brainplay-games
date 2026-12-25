@@ -36,7 +36,7 @@ async function scene(name, opts, fn) {
     page,
     wait: (ms) => page.waitForTimeout(ms),
     frame: () => page.frames().find((f) => f !== page.mainFrame()),
-    shot: (n) => page.screenshot({ path: `${SHOTS}/${n}.png` }),
+    shot: (n) => page.screenshot({ path: `${SHOTS}/${n}.jpg`, type: 'jpeg', quality: 45 }),
     connect: (i, over = {}) =>
       page.evaluate(([i, over]) => {
         window.__pads[i] = Object.assign({ id: 'Pretend ' + i, index: i, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }, over);

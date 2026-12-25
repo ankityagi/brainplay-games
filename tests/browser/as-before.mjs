@@ -65,7 +65,7 @@ async function runScene(name, kind, path, fn) {
   } catch (e) {
     failed++;
     line = `FAIL  ${kind}: ${name}: ${e.message.split('\n')[0]}`;
-    await page.screenshot({ path: `${SHOTS}/FAIL-${TAG}-${kind}-${name.replace(/\W+/g, '-')}.png` }).catch(() => {});
+    await page.screenshot({ path: `${SHOTS}/FAIL-${TAG}-${kind}-${name.replace(/\W+/g, '-')}.jpg`, type: 'jpeg', quality: 45 }).catch(() => {});
   }
   console.log(`[${TAG}] ${line}`);
   await context.close();
@@ -296,7 +296,7 @@ for (const S of [K, T]) {
     const filled = () => t.page.$$eval('[data-testid="sudoku-cell"]', (c) => c.filter((x) => x.dataset.value !== '0').length);
     const a = await filled();
     await t.click('[data-testid="sudoku-cell"][data-value="0"]');
-    if (S === K) await t.key('2'); else await t.click('[data-digit="2"]');
+    if (S === K) await t.key('2'); else await t.click('[data-digit]:not(:disabled)');
     t.ok((await filled()) === a + 1, 'a number goes in');
   });
 }

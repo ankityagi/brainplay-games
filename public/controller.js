@@ -439,15 +439,15 @@ html.bp-tv [data-game-frame]{width:calc(100%/var(--bp-scale));height:calc(100%/v
     if (overlay.view === 'setup') return { id: 'over:setup', kind: 'raw' };
     if (overlay.view) return { id: 'over:' + overlay.view, kind: 'menu', win: W, doc: D, root: piece('bp-over'), back: overlay.back, start: overlay.start, esc: overlay.close };
 
+    const parts = route();
+    if (parts.length && parts[0] !== 'parent') lastGame = parts[0];
     if (D.querySelector('iframe[data-game-frame]')) return frameContext();
 
     const modal = D.querySelector('[data-testid="result-modal"]');
-    const parts = route();
     const page = { win: W, doc: D, start: () => overlay.open('menu'), esc: () => overlay.open('menu') };
     if (modal) return Object.assign(page, { id: 'result', kind: 'menu', root: modal, back: () => go(parts[0]), hint: MENU_HINT });
     const root = D.getElementById('root') || D.body;
     if (!parts.length) return Object.assign(page, { id: 'home', kind: 'menu', root, main: lastGame ? 'a[href="#/' + lastGame + '"]' : 'section a[href]', hint: [['dpad', 'move'], ['a', 'choose'], ['start', 'menu']] });
-    if (parts[0] !== 'parent') lastGame = parts[0];
     if (parts[1] !== 'stage' || D.querySelector('main #play-code')) {
       const links = 'main a[href^="#/' + parts[0] + '/stage/"]';
       const all = D.querySelectorAll(links);

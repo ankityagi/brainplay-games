@@ -22,7 +22,13 @@ if (process.env.SHEETS) {
     print(c.id + '.webp', await crop(c.still).resize(c.w || 800, Math.round((c.w || 800) * 0.625)).webp({ quality: 80, effort: 6 }).toBuffer());
     if (c.from == null) continue;
     const w = c.lw || 480, h = Math.round(w * 0.625);
-    const fr = []; for (let i = c.from; i < c.to; i++) fr.push(await crop(i).resize(w, h).png().toBuffer());
+    const fr = []; let skipped = 0;
+    for (let i = c.from; i < c.to; i++) {
+      const b = await crop(i).resize(w, h).png().toBuffer();
+      if (c.road) { const px = await sharp(b).extract({ left: Math.round(w * c.road[0]) - 4, top: Math.round(h * c.road[1]) - 4, width: 8, height: 8 }).stats(); const [r, g, bl] = px.channels.map((k) => k.mean); if (Math.max(r, g, bl) - Math.min(r, g, bl) > 26) { skipped++; continue; } }
+      fr.push(b);
+    }
+    console.log('note', c.id, fr.length, 'frames,', skipped, 'left out');
     print(c.id + '-live.webp', await sharp(fr, { join: { animated: true } }).webp({ quality: c.q || 50, effort: 5, loop: 0, delay: fr.map(() => 83), minSize: true }).toBuffer());
   }
 }

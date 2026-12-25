@@ -7,7 +7,7 @@ const only = (process.env.ONLY || '').split(',').filter(Boolean);
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--force-color-profile=srgb'] });
 const T0 = new Date('2026-01-01T10:00:00');
 async function film(name, path, { size = [960, 600], css = '', setup, tick, warm = 0, secs = 8, fps = 12, dpr = 1 }) {
-  if (only.length && !only.includes(name)) return;
+  if (only.length && !only.some((o) => name.startsWith(o))) return;
   const t = Date.now();
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
   const page = await ctx.newPage();
@@ -148,6 +148,7 @@ await film('snake', '/#/snake/stage/3', { css: START, dpr: 2, secs: 14, setup: (
       return null; });
     if (dir) await key(p, dir);
   } } });
+for (const n of [3, 5, 8, 9, 10]) await film('chess' + n, `/#/chess/stage/${n}`, { css: START, dpr: 2, size: [960, 900], secs: 0.5, setup: async () => {} });
 await film('chess', '/#/chess/stage/6', { css: START, dpr: 2, size: [960, 900], secs: 1, setup: async () => {} });
 await film('blaster', '/#/blaster/stage/3', { css: START, dpr: 2, secs: 5, setup: (p) => key(p, 'ArrowRight'), tick: async (p, s) => { const i = Math.round(s * 12); if (i % 10 === 4) await key(p, ' '); } });
 await film('dino', '/#/dino/stage/4', { css: START, dpr: 2, secs: 6, setup: (p) => key(p, 'ArrowRight') });

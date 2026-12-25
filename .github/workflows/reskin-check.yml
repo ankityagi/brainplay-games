@@ -11,54 +11,26 @@ concurrency:
 env:
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 jobs:
-  film:
-    runs-on: ubuntu-latest
-    timeout-minutes: 7
-    strategy:
-      fail-fast: false
-      matrix:
-        only: ['chess']
-    env:
-      ONLY: ${{ matrix.only }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
-      - run: npm ci && npm run build && npm i --no-save playwright sharp
-      - run: |
-          npx vite preview --port 4173 > /dev/null 2>&1 &
-          sleep 3
-          node tests/browser/capture.mjs
-      - run: mkdir -p film && mv frames film/a && FILM=film SHEETS=1 node tests/browser/cut.mjs
-        if: always()
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'film-${{ strategy.job-index }}', path: film/a }
-  cut:
-    runs-on: ubuntu-latest
-    needs: film
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - uses: actions/download-artifact@v4
-        with: { path: f1, run-id: 51751048011, github-token: '${{ github.token }}' }
-      - uses: actions/download-artifact@v4
-        with: { path: f2, run-id: 51752558351, github-token: '${{ github.token }}' }
-      - uses: actions/download-artifact@v4
-        with: { path: f3, pattern: 'film-*' }
-      - run: npm i --no-save --no-package-lock --prefix /tmp/s sharp && mkdir -p node_modules && cp -r /tmp/s/node_modules/. node_modules/
-      - run: FILM=f1,f2,f3 node tests/browser/cut.mjs
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['node tests/browser/look.mjs', 'node tests/browser/checks.mjs', 'preview', 'SHARD=1/4 node tests/browser/as-before.mjs', 'SHARD=2/4 node tests/browser/as-before.mjs', 'SHARD=3/4 node tests/browser/as-before.mjs', 'SHARD=4/4 node tests/browser/as-before.mjs']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm }
       - run: npm ci && npm run build && npm i --no-save playwright
-      - run: |
+      - if: matrix.run != 'preview'
+        run: |
           npx vite preview --port 4173 > /dev/null 2>&1 &
           sleep 3
-          node tests/browser/look.mjs
+          ${{ matrix.run }}
+      - if: matrix.run == 'preview'
+        run: |
+          bash tests/browser/preview.sh > /dev/null
+          python3 -m http.server 4199 -d /tmp/preview > /dev/null 2>&1 &
+          sleep 1
+          node tests/browser/preview.mjs

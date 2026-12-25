@@ -63,19 +63,20 @@ await film('dinoduel2', '/dino-duel/index.html', duel('spino', 'anky', 1));
 
 await film('cricket', '/cricket/index.html', {
   css: HIDE, warm: 1, secs: 14,
-  setup: (p) => p.evaluate(() => (0, eval)(`
+  setup: (p) => p.evaluate(() => {
+    const { game, swing, startInnings, CONTACT_AHEAD, SWEET, BAT_SIDE } = window.__boundaryBash;
     startInnings();
-    const cu0 = update; update = function (dt) {
-      const b = game.ball;
-      if (game.phase === 'live' && b && !b.crossed) {
-        const bt = game.batter;
-        const eta = (b.p.z - (bt.z + CONTACT_AHEAD)) / Math.max(1, Math.abs(b.v ? b.v.z : 20));
-        if (b.v) { const px = b.p.x + b.v.x * eta - BAT_SIDE; bt.x += Math.max(-3 * dt, Math.min(3 * dt, px - bt.x)); }
-        if (eta <= SWEET && eta > 0) swing();
-      }
-      cu0(dt);
+    const f = () => {
+      requestAnimationFrame(f);
+      const b = game.ball, bt = game.batter;
+      if (game.phase !== 'live' || !b || b.crossed || !b.v) return;
+      const eta = (b.p.z - (bt.z + CONTACT_AHEAD)) / Math.max(1, -b.v.z);
+      const want = b.p.x + b.v.x * eta - BAT_SIDE;
+      bt.x += Math.max(-0.05, Math.min(0.05, want - bt.x));
+      if (eta <= SWEET + 0.008) swing();
     };
-  `)),
+    f();
+  }),
 });
 
 await film('jellyjam', '/jelly-jam/index.html', {

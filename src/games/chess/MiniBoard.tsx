@@ -36,7 +36,7 @@ interface MiniBoardProps {
 export default function MiniBoard({ fen }: MiniBoardProps) {
   const rows = parsePlacement(fen);
   return (
-    <div className="grid grid-cols-8 w-[22rem] h-[22rem] sm:w-[30rem] sm:h-[30rem] lg:w-[36rem] lg:h-[36rem] rounded-lg overflow-hidden border border-slate-700 shadow-lg">
+    <div className="grid grid-cols-8 grid-rows-8 w-[22rem] h-[22rem] sm:w-[30rem] sm:h-[30rem] lg:w-[36rem] lg:h-[36rem] rounded-lg overflow-hidden border border-slate-700 shadow-lg">
       {rows.map((row, r) =>
         row.map((cell, c) => {
           const dark = (r + c) % 2 === 1;

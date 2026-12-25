@@ -21,7 +21,8 @@ function cardSize(shelf: ShelfId, i: number, count: number): 'large' | 'wide' | 
 }
 
 function Shelf({ id, title, note, games, art, quiet }: { id: ShelfId; title: string; note: string; games: GameMeta[]; art: ReactNode; quiet: boolean }) {
-  const [ref, seen] = useSeen<HTMLDivElement>(quiet);
+  // the first shelf is always partly in view, so it doesn't wait for a scroll
+  const [ref, seen] = useSeen<HTMLDivElement>(quiet || id === 'big');
   return (
     <section id={`shelf-${id}`} className={`bp-shelf bp-shelf-${id}`} aria-labelledby={`h-${id}`}>
       <div className="bp-shelf-head">

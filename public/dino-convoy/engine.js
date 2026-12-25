@@ -49,6 +49,7 @@
   var SPECIES = {
     raptor: {
       id: 'raptor',
+      body: 1.0, // hips to shoulders, as drawn
       name: 'Velociraptor',
       hp: 48,
       speed: 24.5,
@@ -57,7 +58,7 @@
       height: 2.0,
       headOffsetY: 1.82,
       headRadius: 0.55,
-      damage: 9,
+      damage: 10,
       score: 100,
       weaveAmp: 2.4,
       weaveFreq: 2.1,
@@ -70,6 +71,7 @@
     },
     dilo: {
       id: 'dilo',
+      body: 1.2, // hips to shoulders, as drawn
       name: 'Dilophosaurus',
       hp: 72,
       speed: 22.8,
@@ -78,7 +80,7 @@
       height: 2.5,
       headOffsetY: 2.24,
       headRadius: 0.62,
-      damage: 11,
+      damage: 10,
       score: 140,
       weaveAmp: 3.2,
       weaveFreq: 1.6,
@@ -91,6 +93,7 @@
     },
     trike: {
       id: 'trike',
+      body: 1.35, // hips to shoulders, as drawn
       name: 'Triceratops',
       hp: 195,
       speed: 20.6,
@@ -99,7 +102,7 @@
       height: 2.35,
       headOffsetY: 1.38,
       headRadius: 0.95,
-      damage: 19,
+      damage: 10,
       score: 260,
       weaveAmp: 1.1,
       weaveFreq: 0.9,
@@ -112,6 +115,7 @@
     },
     carno: {
       id: 'carno',
+      body: 1.5, // hips to shoulders, as drawn
       name: 'Carnotaurus',
       hp: 240,
       speed: 23.6,
@@ -120,7 +124,7 @@
       height: 3.1,
       headOffsetY: 2.72,
       headRadius: 0.85,
-      damage: 22,
+      damage: 20,
       score: 350,
       weaveAmp: 1.5,
       weaveFreq: 1.3,
@@ -133,6 +137,7 @@
     },
     trex: {
       id: 'trex',
+      body: 2.15, // hips to shoulders, as drawn
       name: 'Tyrannosaurus Rex',
       hp: 680,
       speed: 22.4,
@@ -141,7 +146,7 @@
       height: 4.4,
       headOffsetY: 3.75,
       headRadius: 1.25,
-      damage: 30,
+      damage: 20,
       score: 1000,
       weaveAmp: 1.0,
       weaveFreq: 0.7,
@@ -154,12 +159,23 @@
     },
   };
 
-  // Places to hang on at the tailgate: feet on the rear bumper, claws over the top (truck local coordinates)
+  // The gunner stands in the bed; everything is measured from here (truck local coordinates)
+  var GUNNER = { y: 1.92, z: -1.0 };
+
+  // Places to climb aboard. angle: 0 is straight behind, + is the truck's left (its +x side).
+  // Distances run outward from the gunner: hip is where a climber's hips end up, y how low they hang, rim the edge of the bed, foot the bumper or side step.
   var DECK_SLOTS = [
-    { x: -0.62, y: 0.56, z: -2.38 },
-    { x: 0.0, y: 0.56, z: -2.50 },
-    { x: 0.62, y: 0.56, z: -2.36 },
+    { from: 'rear', angle: 0.30, hip: 2.44, y: 0.30, rim: 1.66, rimY: 1.16, foot: 1.86, footY: 0.57 },
+    { from: 'rear', angle: -0.30, hip: 2.44, y: 0.30, rim: 1.66, rimY: 1.16, foot: 1.86, footY: 0.57 },
+    { from: 'left', angle: 1.10, hip: 2.44, y: 0.26, rim: 1.20, rimY: 1.36, foot: 1.60, footY: 0.51 },
+    { from: 'right', angle: -1.10, hip: 2.44, y: 0.26, rim: 1.20, rimY: 1.36, foot: 1.60, footY: 0.51 },
   ];
+  var MERCY = 0.6; // after a hit nobody starts a new strike for this long
+  var LUNGE = 0.7, LUNGE_REACH = 1.0; // one bite or jab: seconds, wind-up included, and metres
+  var SWIPE = 0.6; // seconds one scratch takes
+  var CLIMB_IN = 0.40, CLIMB_UP = 0.48; // hauling up over the edge brings them this much closer and higher
+  // How far a climber's hips hang from the gunner
+  function hipGap(d, slot, climb) { return slot.hip + (d.body - 1) * 0.92 + CLIMB_IN * (1 - climb); }
 
   var LEVELS = [
     {
@@ -218,7 +234,7 @@
       subtitle: 'Navigate rough volcanic basalt under relentless attack',
       truckSpeed: 21.0,
       waves: [
-        { label: 'Wave 1: Ash Stalkers', spawns: [{ type: 'raptor', count: 8, interval: 0.68 }, { type: 'dilo', count: 5, interval: 1.0 }] },
+        { label: 'Wave 1: Ash Stalkers', spawns: [{ type: 'raptor', count: 8, interval: 0.85 }, { type: 'dilo', count: 5, interval: 1.3 }] },
         { label: 'Wave 2: Basalt Breakers', spawns: [{ type: 'trike', count: 3, interval: 1.8 }, { type: 'carno', count: 2, interval: 2.2 }] },
         { label: 'Wave 3: Fireline Assault', spawns: [{ type: 'carno', count: 2, interval: 2.0 }, { type: 'dilo', count: 6, interval: 0.85 }, { type: 'raptor', count: 6, interval: 0.7 }] },
       ],
@@ -230,7 +246,7 @@
       subtitle: 'Outrun and defeat the colossal Tyrannosaurus Rex',
       truckSpeed: 21.4,
       waves: [
-        { label: 'Wave 1: Vanguard', spawns: [{ type: 'raptor', count: 8, interval: 0.65 }, { type: 'dilo', count: 5, interval: 0.95 }] },
+        { label: 'Wave 1: Vanguard', spawns: [{ type: 'raptor', count: 8, interval: 0.85 }, { type: 'dilo', count: 5, interval: 1.25 }] },
         { label: 'Wave 2: Heavy Escort', spawns: [{ type: 'trike', count: 3, interval: 1.7 }, { type: 'carno', count: 2, interval: 2.1 }] },
         { label: 'Wave 3: APEX PREDATOR', spawns: [{ type: 'trex', count: 1, interval: 0.5 }, { type: 'raptor', count: 6, interval: 1.1 }, { type: 'dilo', count: 3, interval: 1.6 }] },
       ],
@@ -250,6 +266,18 @@
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  // Middle of the head, along the way the dino faces
+  function headPos(d) {
+    var deck = d.state === 'on_deck';
+    var fwd = deck ? 0.2 : d.radius * 0.45; // climbers rear up with the neck pulled back
+    return { x: d.x + Math.sin(d.yaw) * fwd, y: d.y + (deck ? 1.38 : d.headOffsetY), z: d.z + Math.cos(d.yaw) * fwd };
+  }
+
+  function angleDiff(a, b) {
+    var d = (a - b) % (Math.PI * 2);
+    return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d;
   }
 
   function lerp(a, b, t) {
@@ -457,6 +485,7 @@
       explosions: [],
       events: [],
       nextId: 1,
+      mercy: 0,
     };
 
     function pushEvent(type, data) {
@@ -480,12 +509,14 @@
       state.waveLabel = wDef.label;
       state.spawnQueue = [];
       var cursor = 0.8;
+      var pace = state.twoPlayer ? 1.4 : 1.2; // room to turn and look; steering shakes the gunner's aim, so pairs get more
       for (var i = 0; i < wDef.spawns.length; i++) {
         var g = wDef.spawns[i];
         for (var c = 0; c < g.count; c++) {
           state.spawnQueue.push({
             type: g.type,
-            delay: cursor + c * g.interval + rng() * 0.25,
+            from: 'rear',
+            delay: (cursor + c * g.interval) * pace + rng() * 0.25,
           });
         }
         cursor += 0.7;
@@ -494,18 +525,36 @@
       state.spawnQueue.sort(function (a, b) {
         return a.delay - b.delay;
       });
+      // Some leave the trail and come at the sides, more of them in later missions
+      var share = Math.max(0, Math.min(0.5, 0.06 + state.level * 0.05 + idx * 0.13 - (state.level === 1 && idx === 0 ? 1 : 0)));
+      var owed = 0.5;
+      state.spawnQueue.forEach(function (q) {
+        if (SPECIES[q.type].boss) return;
+        owed += SPECIES[q.type].canBoard ? share : share * 0.5;
+        if (owed >= 1) {
+          owed -= 1;
+          state.nextSide = state.nextSide === 'left' ? 'right' : 'left';
+          q.from = state.nextSide;
+        }
+      });
       pushEvent('wave_start', { wave: idx + 1, label: wDef.label });
     }
 
     loadWave(0);
 
-    function spawnDino(type) {
+    // from: 'rear' (up the trail), or 'left' / 'right' (out of the scenery beside the truck)
+    function spawnDino(type, from) {
       var sp = SPECIES[type] || SPECIES.raptor;
+      from = from || 'rear';
       var distBehind = 46 + rng() * 18;
       var dz = state.truck.z - distBehind;
       var cx = roadCenterX(dz, state.biome);
       var laneOffset = (rng() - 0.5) * 9.0;
       var dx = cx + laneOffset;
+      if (from !== 'rear') {
+        dz = state.truck.z - 7 + rng() * 11;
+        dx = state.truck.x + (from === 'left' ? 1 : -1) * (17 + rng() * 6);
+      }
       var dy = terrainHeight(dx, dz, state.biome);
       var hpScale = endless ? 1 + state.waveIndex * 0.08 : 1.0;
 
@@ -530,6 +579,12 @@
         damage: sp.damage,
         score: sp.score,
         scale: sp.scale,
+        body: sp.body,
+        from: from,
+        climb: 0,
+        landed: true,
+        push: 0,
+        pain: 0,
         stride: sp.stride,
         boss: sp.boss,
         canBoard: !!sp.canBoard,
@@ -539,8 +594,8 @@
         weavePhase: rng() * Math.PI * 2,
         lanePref: (rng() - 0.5) * 3.4,
         attackRange: sp.attackRange,
-        attackCooldown: 0.6 + rng() * 0.5,
-        attackInterval: sp.attackCooldown,
+        attackCooldown: 0.9 + rng() * 0.7,
+        attackInterval: sp.attackCooldown * 1.5,
         lungeTimer: 0,
         scratchTimer: 0,
         scratchSide: rng() > 0.5 ? 1 : -1,
@@ -586,20 +641,25 @@
       };
     }
 
-    function claimFreeDeckSlot(dinoX) {
-      var taken = [false, false, false];
-      for (var i = 0; i < state.dinos.length; i++) {
-        var od = state.dinos[i];
-        if ((od.state === 'boarding' || od.state === 'on_deck') && od.deckSlot >= 0) {
-          taken[od.deckSlot] = true;
-        }
-      }
+    // Position and heading of a climber, for how far it has pulled itself up (0..1)
+    function deckPose(d, climb) {
+      var slot = DECK_SLOTS[d.deckSlot] || DECK_SLOTS[0];
+      var gap = hipGap(d, slot, climb) - d.body;
+      var p = bedLocalToWorld(Math.sin(slot.angle) * gap, slot.y + CLIMB_UP * climb, GUNNER.z - Math.cos(slot.angle) * gap);
+      p.yaw = state.truck.yaw - slot.angle;
+      return p;
+    }
+
+    function claimFreeDeckSlot(d) {
       var best = -1;
       var bestDist = 1e9;
       for (var s = 0; s < DECK_SLOTS.length; s++) {
-        if (taken[s]) continue;
-        var wp = bedLocalToWorld(DECK_SLOTS[s].x, DECK_SLOTS[s].y, DECK_SLOTS[s].z);
-        var dist = Math.abs(wp.x - dinoX);
+        if (DECK_SLOTS[s].from !== d.from) continue;
+        var taken = state.dinos.some(function (od) {
+          return od !== d && od.deckSlot === s && (od.state === 'boarding' || od.state === 'on_deck');
+        });
+        if (taken) continue;
+        var dist = Math.abs(bedLocalToWorld(Math.sin(DECK_SLOTS[s].angle) * 2, 0.6, -2).x - d.x);
         if (dist < bestDist) {
           bestDist = dist;
           best = s;
@@ -608,14 +668,28 @@
       return best;
     }
 
+    // The one way to lose life: claws, teeth or horns reaching the gunner
+    function hurtGunner(d, amount) {
+      var t = state.truck;
+      t.hp = Math.max(0, t.hp - amount);
+      t.damageFlash = 0.5;
+      state.mercy = MERCY;
+      state.combo = 0;
+      state.bed.shake = Math.min(1.2, state.bed.shake + 0.5);
+      pushEvent('gunner_hurt', { id: d.id, type: d.type, amount: amount, hp: t.hp, side: d.scratchSide, x: d.x, y: d.y, z: d.z });
+      if (t.hp <= 0) {
+        state.phase = 'lost';
+        pushEvent('game_over', { score: state.score, kills: state.kills });
+      }
+    }
+
     function getGunnerWorldPos() {
       var t = state.truck;
       var b = state.bed;
       var sinY = Math.sin(t.yaw);
       var cosY = Math.cos(t.yaw);
-      // Gunner stands/sits in the pickup bed behind the cab (local z = -0.65, y = 1.75)
-      var localZ = -0.65;
-      var localY = 1.75 + b.heave;
+      var localZ = GUNNER.z;
+      var localY = GUNNER.y + b.heave;
       var pitchLift = -Math.sin(t.pitch + b.pitch) * localZ;
       var rollShift = Math.sin(t.roll + b.roll) * localY * 0.45;
       return {
@@ -749,6 +823,14 @@
           fromDeck: wasOnDeck,
         });
       } else {
+        // Enough hits in a row make a big one flinch and drop its bite
+        dino.pain += dmg;
+        if (!dino.canBoard && dino.pain >= (dino.boss ? 260 : 130)) {
+          dino.pain = 0;
+          dino.lungeTimer = 0;
+          dino.stunTimer = Math.max(dino.stunTimer, 0.45);
+          dino.attackCooldown = Math.max(dino.attackCooldown, 0.9);
+        }
         // Brief stagger if blasted right in the face on the deck
         if (wasOnDeck && isHeadshot) {
           dino.stunTimer = Math.max(dino.stunTimer, 0.25);
@@ -1018,10 +1100,10 @@
           if (!isDinoActive(d)) continue;
 
           // Head sphere (lower crouch when on deck!)
-          var crouchMult = d.state === 'on_deck' ? 1.04 : 1.0;
-          var hx = d.x;
-          var hy = d.y + d.headOffsetY * crouchMult;
-          var hz = d.z + d.radius * 0.45;
+          var head = headPos(d);
+          var hx = head.x;
+          var hy = head.y;
+          var hz = head.z;
           if (segSphereHit(bl.prevX, bl.prevY, bl.prevZ, bl.x, bl.y, bl.z, hx, hy, hz, d.headRadius + 0.28)) {
             state.shotsHit++;
             damageDino(d, bl.damage * 2.0, true, bl.vx * 0.04, 5.5, -5.0);
@@ -1031,7 +1113,7 @@
 
           // Body sphere
           var bx = d.x;
-          var by = d.y + d.height * 0.5 * crouchMult;
+          var by = d.y + (d.state === 'on_deck' ? 0.85 : d.height * 0.5);
           var bz = d.z;
           if (segSphereHit(bl.prevX, bl.prevY, bl.prevZ, bl.x, bl.y, bl.z, bx, by, bz, d.radius + 0.25)) {
             state.shotsHit++;
@@ -1117,6 +1199,8 @@
     }
 
     function updateDinos(dt) {
+      state.mercy = Math.max(0, state.mercy - dt);
+      var desiredSpeed;
       var t = state.truck;
       for (var i = state.dinos.length - 1; i >= 0; i--) {
         var d = state.dinos[i];
@@ -1147,78 +1231,60 @@
 
         // --- Parabolic Leap onto the Pickup Truck Bed Deck ---
         if (d.state === 'boarding') {
-          var bSlot = DECK_SLOTS[d.deckSlot] || DECK_SLOTS[1];
-          var targetPos = bedLocalToWorld(bSlot.x, bSlot.y, bSlot.z);
+          var bSlot = DECK_SLOTS[d.deckSlot];
+          var targetPos = deckPose(d, 0);
           d.boardProgress = Math.min(1, d.boardProgress + dt / 0.42);
           var bp = d.boardProgress;
-          d.x = lerp(d.boardStartX, targetPos.x, bp);
-          d.z = lerp(d.boardStartZ, targetPos.z, bp);
-          d.y = lerp(d.boardStartY, targetPos.y, bp) + Math.sin(bp * Math.PI) * 1.45;
-          d.yaw = lerp(d.yaw, t.yaw, Math.min(1, dt * 14));
+          // the start point travels with the truck, so the leap reads the same at any speed
+          d.x = lerp(t.x + d.boardStartX, targetPos.x, bp);
+          d.z = lerp(t.z + d.boardStartZ, targetPos.z, bp);
+          d.y = lerp(d.boardStartY, targetPos.y, bp) + Math.sin(bp * Math.PI) * 0.85;
+          d.yaw += angleDiff(targetPos.yaw, d.yaw) * Math.min(1, dt * 12);
           d.vx = t.vx;
           d.vz = t.vz;
 
           if (d.boardProgress >= 1) {
             d.state = 'on_deck';
-            d.attackCooldown = 0.28; // immediately starts scratching the deck!
+            d.climb = 0;
+            d.attackCooldown = 0.95; // hangs on, hauls itself up, then goes for the gunner
             d.scratchTimer = 0;
             // Heavy landing thud rocks the pickup bed!
             state.bed.heaveVel -= 1.8;
             state.bed.shake = Math.min(1.2, state.bed.shake + 0.45);
             state.truck.pitchVel -= 0.35;
-            state.truck.rollVel += (bSlot.x > 0 ? -0.32 : bSlot.x < 0 ? 0.32 : 0);
+            state.truck.rollVel += (bSlot.angle > 0 ? -0.32 : 0.32);
             pushEvent('dino_boarded', { id: d.id, type: d.type, slot: d.deckSlot, x: d.x, y: d.y, z: d.z });
           }
           continue;
         }
 
-        // --- On the Pickup Deck: Clinging & Furiously Scratching! ---
+        // --- Aboard: hang on, haul up over the edge, then scratch the gunner ---
         if (d.state === 'on_deck') {
-          var oSlot = DECK_SLOTS[d.deckSlot] || DECK_SLOTS[1];
-          // Subtle lateral shift during claw slashes
-          var slashShift = d.scratchTimer > 0 ? Math.sin((d.scratchTimer / 0.44) * Math.PI) * 0.14 * d.scratchSide : 0;
-          var deckPos = bedLocalToWorld(oSlot.x + slashShift, oSlot.y, oSlot.z);
+          if (d.attackCooldown < 0.62) d.climb = Math.min(1, d.climb + dt / 0.45);
+          var deckPos = deckPose(d, d.climb * d.climb * (3 - 2 * d.climb));
           d.x = deckPos.x;
           d.y = deckPos.y;
           d.z = deckPos.z;
+          d.yaw = deckPos.yaw;
           d.vx = t.vx;
           d.vz = t.vz;
-          d.yaw = t.yaw;
 
-          if (d.scratchTimer > 0) d.scratchTimer = Math.max(0, d.scratchTimer - dt);
-          d.attackCooldown -= dt;
-
-          if (d.attackCooldown <= 0 && d.stunTimer <= 0) {
-            d.scratchTimer = 0.44;
-            d.scratchSide = -d.scratchSide;
-            d.attackCooldown = 0.92;
-            var scratchDmg = Math.max(5, Math.round(d.damage * 0.85));
-            t.hp = Math.max(0, t.hp - scratchDmg);
-            t.damageFlash = 0.48;
-
-            // Claws raking the steel bed rock & vibrate the deck!
-            state.bed.shake = Math.min(1.3, state.bed.shake + 0.55);
-            state.bed.heaveVel += 0.95;
-            state.bed.rollVel += d.scratchSide * 0.65;
-            state.combo = 0;
-
-            var sparkPos = bedLocalToWorld(oSlot.x + d.scratchSide * 0.16, 1.17, -2.54);
-            pushEvent('dino_scratch', {
-              dinoId: d.id,
-              type: d.type,
-              side: d.scratchSide,
-              damage: scratchDmg,
-              hp: t.hp,
-              x: sparkPos.x,
-              y: sparkPos.y,
-              z: sparkPos.z,
-            });
-
-            if (t.hp <= 0) {
-              state.phase = 'lost';
-              pushEvent('game_over', { score: state.score, kills: state.kills });
-              return;
+          if (d.scratchTimer > 0) {
+            d.scratchTimer = Math.max(0, d.scratchTimer - dt);
+            // the claws land halfway through the swipe, so there is time to see it coming
+            if (!d.landed && d.scratchTimer < SWIPE * 0.5) {
+              d.landed = true;
+              pushEvent('dino_scratch', { dinoId: d.id, type: d.type, side: d.scratchSide, x: d.x, y: d.y, z: d.z });
+              hurtGunner(d, d.damage);
+              if (state.phase !== 'playing') return;
             }
+          }
+          if (d.stunTimer <= 0) d.attackCooldown -= dt;
+          if (d.attackCooldown <= 0 && d.climb >= 1 && state.mercy <= 0) {
+            d.scratchTimer = SWIPE;
+            d.landed = false;
+            d.scratchSide = -d.scratchSide;
+            d.attackCooldown = 1.5;
           }
           continue;
         }
@@ -1226,31 +1292,57 @@
         // --- Chasing on the Trail ---
         var tailgateZ = t.z - 2.9;
         var distZ = tailgateZ - d.z;
-        var weave = Math.sin(state.time * d.weaveFreq + d.weavePhase) * d.weaveAmp * clamp(distZ / 22, 0.12, 1.0);
-        var desiredX = t.x + d.lanePref * clamp(distZ / 16, 0.2, 1.0) + weave;
+        var flank = d.from === 'left' ? 1 : d.from === 'right' ? -1 : 0;
+        var inReach;
+        d.pain = Math.max(0, d.pain - 110 * dt);
+        // A bite or jab carries the whole body forward and back again
+        var lf = d.lungeTimer > 0 ? clamp((1 - d.lungeTimer / LUNGE - 0.18) / 0.72, 0, 1) : 0;
+        d.x -= Math.sin(d.yaw) * d.push;
+        d.z -= Math.cos(d.yaw) * d.push;
+        d.push = Math.sin(lf * Math.PI) * (d.boss ? 0.6 : LUNGE_REACH);
+        if (flank) {
+          // Runs in from the side, then keeps pace beside the bed
+          var slowed = d.stunTimer > 0 ? 0.3 : 1;
+          var gapSide = (d.x - t.x) * flank;
+          var station = d.canBoard ? 3.0 : 2.3 + d.radius * 0.6;
+          var lag = t.z - (d.canBoard ? 2.3 : 3.4) - d.z;
+          var weaveSide = Math.sin(state.time * d.weaveFreq + d.weavePhase) * d.weaveAmp * 0.5 * clamp((gapSide - station) / 10, 0, 1);
+          var inward = clamp((gapSide - station) * 1.5, -2.5, 6.6 + state.level * 0.35) * slowed;
+          d.vx = t.vx - inward * flank + weaveSide;
+          d.vz = t.vz + clamp(lag * 1.3, -5, 5) - (d.stunTimer > 0 ? 6 : 0);
+          d.x += d.vx * dt;
+          d.z += d.vz * dt;
+          inReach = gapSide < station + 0.9 && Math.abs(lag) < 1.8;
+          var heading = Math.atan2(d.vx, Math.max(4, d.vz)) - (inReach ? flank * (d.lungeTimer > 0 ? 0.95 : 0.5) : 0);
+          d.yaw += angleDiff(heading, d.yaw) * Math.min(1, dt * (d.lungeTimer > 0 ? 9 : 5));
+          desiredSpeed = Math.sqrt(d.vx * d.vx + d.vz * d.vz);
+        } else {
+          var weave = Math.sin(state.time * d.weaveFreq + d.weavePhase) * d.weaveAmp * clamp(distZ / 22, 0.12, 1.0);
+          var desiredX = t.x + d.lanePref * clamp(distZ / 16, 0.2, 1.0) + weave;
 
-        // Rubber-band catch-up so dinos close in thrillingly without teleporting
-        var speedMult = d.stunTimer > 0 ? 0.35 : 1.0;
-        var catchUp = distZ > 32 ? 1.38 : distZ > 12 ? 1.12 : 1.0;
-        var desiredSpeed = Math.max(d.speed, t.speed + 2.6) * catchUp * speedMult;
+          // Rubber-band catch-up so dinos close in thrillingly without teleporting
+          var speedMult = d.stunTimer > 0 ? 0.35 : 1.0;
+          var catchUp = distZ > 32 ? 1.38 : distZ > 12 ? 1.12 : 1.0;
+          desiredSpeed = Math.max(d.speed, t.speed + 2.6) * catchUp * speedMult;
+          var closest = d.boss ? 4.9 : d.canBoard ? 3.8 : 4.4;
+          var room = t.z - closest - d.z;
+          if (room < 5) desiredSpeed = Math.min(desiredSpeed, (t.speed + clamp(room * 1.6, -3, 5)) * speedMult);
 
-        if (distZ < d.attackRange) {
-          desiredSpeed = t.speed * (distZ < 1.2 ? 0.85 : 1.03);
+          var dx = desiredX - d.x;
+          var dz = Math.max(0.5, distZ + 2.2);
+          d.yaw = lerp(d.yaw, Math.atan2(dx, dz), Math.min(1, dt * 6.0));
+          d.vx = Math.sin(d.yaw) * desiredSpeed;
+          d.vz = Math.cos(d.yaw) * desiredSpeed;
+          d.x += d.vx * dt;
+          d.z += d.vz * dt;
+
+          // Keep snouts behind the tailgate
+          if (d.z > t.z - closest) d.z = t.z - closest;
+          inReach = t.z - closest - d.z < 0.8 && Math.abs(d.x - t.x) < 2.6;
         }
-
-        var dx = desiredX - d.x;
-        var dz = Math.max(0.5, distZ + 2.2);
-        var angle = Math.atan2(dx, dz);
-        d.yaw = lerp(d.yaw, angle, Math.min(1, dt * 6.0));
-
-        d.vx = Math.sin(d.yaw) * desiredSpeed;
-        d.vz = Math.cos(d.yaw) * desiredSpeed;
-        d.x += d.vx * dt;
-        d.z += d.vz * dt;
-
-        // Keep snouts behind the tailgate and shoulders out of each other
-        var closest = t.z - (d.boss ? 4.1 : d.canBoard ? 3.2 : 3.7);
-        if (d.z > closest) d.z = closest;
+        d.x += Math.sin(d.yaw) * d.push;
+        d.z += Math.cos(d.yaw) * d.push;
+        // and shoulders out of each other
         for (var o = 0; o < state.dinos.length; o++) {
           var other = state.dinos[o];
           if (other === d || other.state !== 'chasing') continue;
@@ -1274,47 +1366,40 @@
         }
 
         // Agile dinos (Velociraptors & Dilophosaurs) leap right onto the pickup deck!
-        if (d.canBoard && d.stunTimer <= 0 && distZ <= 6.2 && Math.abs(d.x - t.x) < 4.5) {
-          var freeSlot = claimFreeDeckSlot(d.x);
+        if (d.canBoard && d.stunTimer <= 0 && (flank ? inReach : distZ <= 6.2 && Math.abs(d.x - t.x) < 4.5)) {
+          var freeSlot = claimFreeDeckSlot(d);
           if (freeSlot >= 0) {
             d.deckSlot = freeSlot;
             d.state = 'boarding';
             d.boardProgress = 0;
-            d.boardStartX = d.x;
+            d.boardStartX = d.x - t.x;
             d.boardStartY = d.y;
-            d.boardStartZ = d.z;
+            d.boardStartZ = d.z - t.z;
             pushEvent('dino_leap', { id: d.id, type: d.type, slot: freeSlot });
             continue;
           }
         }
 
-        // Heavy dinos (or agile dinos if deck is full) lunge & slam the tailgate
-        if (d.lungeTimer > 0) d.lungeTimer = Math.max(0, d.lungeTimer - dt);
-        d.attackCooldown -= dt;
-        var distToTailgate = Math.sqrt(Math.pow(d.x - t.x, 2) + Math.pow(d.z - tailgateZ, 2));
-        if (distToTailgate <= d.attackRange && d.attackCooldown <= 0 && d.stunTimer <= 0) {
-          d.attackCooldown = d.attackInterval;
-          d.lungeTimer = 0.35;
-          t.hp = Math.max(0, t.hp - d.damage);
-          t.damageFlash = 0.55;
-          state.bed.shake = Math.min(1.3, state.bed.shake + (d.boss ? 1.0 : 0.65));
-          state.bed.heaveVel += d.boss ? 2.2 : 1.3;
-          state.truck.pitchVel += d.boss ? 0.9 : 0.5;
-          state.truck.rollVel += (d.x > t.x ? -1 : 1) * (d.boss ? 0.8 : 0.45);
-          state.combo = 0;
-
-          pushEvent('truck_hit', {
-            dinoId: d.id,
-            type: d.type,
-            damage: d.damage,
-            hp: t.hp,
-          });
-
-          if (t.hp <= 0) {
-            state.phase = 'lost';
-            pushEvent('game_over', { score: state.score, kills: state.kills });
-            return;
+        // Heavy dinos can't climb: they keep pace and snap or jab at the gunner over the edge.
+        // Climbers with no free place wait their turn.
+        if (d.lungeTimer > 0) {
+          d.lungeTimer = Math.max(0, d.lungeTimer - dt);
+          if (!d.landed && d.lungeTimer < LUNGE * 0.5) {
+            d.landed = true;
+            state.bed.heaveVel += d.boss ? 1.8 : 1.0;
+            state.truck.pitchVel += d.boss ? 0.7 : 0.4;
+            state.truck.rollVel += (d.x > t.x ? -1 : 1) * (d.boss ? 0.6 : 0.35);
+            pushEvent('dino_bite', { dinoId: d.id, type: d.type, x: d.x, y: d.y, z: d.z });
+            hurtGunner(d, d.damage);
+            if (state.phase !== 'playing') return;
           }
+        }
+        if (d.stunTimer <= 0) d.attackCooldown -= dt;
+        if (!d.canBoard && inReach && d.attackCooldown <= 0 && d.stunTimer <= 0 && state.mercy <= 0) {
+          d.attackCooldown = d.attackInterval;
+          d.lungeTimer = LUNGE;
+          d.landed = false;
+          d.scratchSide = -d.scratchSide;
         }
       }
     }
@@ -1323,7 +1408,7 @@
       // Spawn queued dinos
       while (state.spawnQueue.length > 0 && state.spawnQueue[0].delay <= 0) {
         var next = state.spawnQueue.shift();
-        spawnDino(next.type);
+        spawnDino(next.type, next.from);
       }
       for (var i = 0; i < state.spawnQueue.length; i++) {
         state.spawnQueue[i].delay -= dt;
@@ -1340,7 +1425,7 @@
           state.waveClearTimer = 2.4;
           // Reward between waves: +2 grenades & slight field repair
           state.weapon.grenades = Math.min(state.weapon.maxGrenades, state.weapon.grenades + 2);
-          state.truck.hp = Math.min(state.truck.maxHp, state.truck.hp + 12);
+          state.truck.hp = Math.min(state.truck.maxHp, state.truck.hp + (state.twoPlayer ? 40 : 20));
           pushEvent('wave_clear', { wave: state.waveIndex + 1 });
         } else {
           state.waveClearTimer -= dt;
@@ -1423,6 +1508,8 @@
     LEVELS: LEVELS,
     WHEEL_OFFSETS: WHEEL_OFFSETS,
     DECK_SLOTS: DECK_SLOTS,
+    headPos: headPos,
+    hipGap: hipGap,
     roadCenterX: roadCenterX,
     roadSlopeX: roadSlopeX,
     terrainHeight: terrainHeight,

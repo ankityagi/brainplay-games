@@ -3,29 +3,33 @@
 (function (root) {
   'use strict';
 
-  // One player: either hand can aim. Two players: the driver has WASD, the gunner the arrows.
+  // One player: A and D turn, the arrows aim. Two players: the driver has WASD, the gunner the arrows.
+  // Pushing the sight to the edge of the screen turns too, with keys, finger or mouse.
   var KEYS = {
-    1: { aim: { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd' }, drive: {} },
-    2: { aim: { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd' }, drive: { KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd' } },
+    1: { aim: { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', KeyW: 'u', KeyS: 'd' }, turn: { KeyA: -1, KeyD: 1 }, drive: {} },
+    2: { aim: { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd' }, turn: {}, drive: { KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd' } },
   };
+  var LOOK = { KeyF: 1, Comma: 1 }; // swing round to the closest dino
+  var EDGE = { mouse: 0.70, touch: 0.58, keys: 0.55 }; // where the edge starts, 0 middle .. 1 rim
   var FIRE = { Space: 1, Enter: 1, NumpadEnter: 1 }, GRENADE = { KeyG: 1, Slash: 1 }, RELOAD = { KeyR: 1, Period: 1 };
   var FINGER_GAP = 58; // the sight sits above the fingertip so it stays visible
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
-  /* o: { doc, win, canvas, stick, knob, btnReload, btnGrenade, isPlaying(), canPause(), onReload(), onGrenade(), onPause(), onMute(), onFireStart(), onDevice(name), menuButtons() } */
+  /* o: { doc, win, canvas, stick, knob, btnReload, btnGrenade, cueLeft, cueRight, isPlaying(), canPause(), onReload(), onGrenade(), onLook(side), onPause(), onMute(), onFireStart(), onDevice(name), menuButtons() } */
   function create(o) {
     var win = o.win, doc = o.doc;
-    var held = {}, mouseDown = false, aimTouch = null, stickTouch = null, players = 1, speed = 0;
+    var held = {}, mouseDown = false, aimTouch = null, stickTouch = null, players = 1, speed = 0, turning = 0, inside = true;
     var S = {
       device: 'mouse', // mouse | keys | touch: decides hints and how much the sight helps
       x: 0, y: 0, // sight, -1..1 across the screen, up is +y
+      turn: 0, // how hard the player is turning, -1 left .. 1 right
       steer: 0, throttle: 0,
     };
 
     function device(d) { if (S.device !== d) { S.device = d; o.onDevice(d); } }
     function setPx(px, py) { S.x = clamp(px / win.innerWidth, 0, 1) * 2 - 1; S.y = 1 - clamp(py / win.innerHeight, 0, 1) * 2; }
-    function release() { held = {}; mouseDown = false; aimTouch = null; stickTouch = null; speed = 0; S.steer = S.throttle = 0; knob(0, 0); }
+    function release() { held = {}; mouseDown = false; aimTouch = null; stickTouch = null; speed = turning = 0; S.turn = S.steer = S.throttle = 0; knob(0, 0); }
     function knob(x, y) { if (o.knob) o.knob.style.transform = 'translate(' + x * 52 + 'px,' + y * 52 + 'px)'; }
     function firing() { if (mouseDown || aimTouch !== null) return true; for (var k in FIRE) if (held[k]) return true; return false; }
 
@@ -36,13 +40,13 @@
       if (c === 'KeyM' && !e.repeat) { o.onMute(); return; }
       if ((c === 'KeyP' || c === 'Escape') && !e.repeat && o.canPause()) { e.preventDefault(); device('keys'); o.onPause(); return; }
       if (playing) {
-        var map = KEYS[players], used = map.aim[c] || map.drive[c] || FIRE[c] || GRENADE[c] || RELOAD[c];
+        var map = KEYS[players], used = map.aim[c] || map.turn[c] || map.drive[c] || LOOK[c] || FIRE[c] || GRENADE[c] || RELOAD[c];
         if (!used) return;
         e.preventDefault();
-        if (map.aim[c] || FIRE[c]) device('keys');
+        if (map.aim[c] || map.turn[c] || LOOK[c] || FIRE[c]) device('keys');
         if (e.repeat) return; // a key still down from a menu must not start firing
         held[c] = true;
-        if (GRENADE[c]) o.onGrenade(); else if (RELOAD[c]) o.onReload(); else if (FIRE[c]) o.onFireStart();
+        if (LOOK[c]) o.onLook(0); else if (GRENADE[c]) o.onGrenade(); else if (RELOAD[c]) o.onReload(); else if (FIRE[c]) o.onFireStart();
         return;
       }
       if (/^Arrow/.test(c)) { e.preventDefault(); device('keys'); moveFocus(c); }
@@ -71,8 +75,9 @@
     win.addEventListener('mousemove', function (e) {
       if (now() - lastTouch < 900) return; // browsers send a pretend mouse after each touch
       if (e.movementX === 0 && e.movementY === 0) return;
-      device('mouse'); setPx(e.clientX, e.clientY);
+      device('mouse'); inside = true; setPx(e.clientX, e.clientY);
     });
+    doc.addEventListener('mouseleave', function () { inside = false; });
     o.canvas.addEventListener('mousedown', function (e) {
       if (!o.isPlaying() || now() - lastTouch < 900) return;
       device('mouse'); setPx(e.clientX, e.clientY);
@@ -104,6 +109,8 @@
     }
     action(o.btnReload, o.onReload); action(o.btnGrenade, o.onGrenade);
 
+    if (o.cueLeft) { action(o.cueLeft, function () { o.onLook(-1); }); action(o.cueRight, function () { o.onLook(1); }); }
+
     if (o.stick) {
       var stickTo = function (t) {
         var r = o.stick.getBoundingClientRect(), k = (r.width || 176) * 0.36, x = (t.clientX - (r.left + r.right) / 2) / k, y = (t.clientY - (r.top + r.bottom) / 2) / k, l = Math.hypot(x, y);
@@ -127,20 +134,32 @@
         if (ax || ay) {
           // a tap nudges, holding speeds up, and the sight slows as it crosses a dino
           speed = Math.min(2.3, Math.max(0.5, speed + dt * 5));
-          var v = speed * (near && near.d < 0.13 ? 0.5 : 1) * (ax && ay ? 0.72 : 1);
+          var v = speed * (near && near.d < 0.20 ? 0.45 : 1) * (ax && ay ? 0.72 : 1);
           S.x += ax * v * dt / aspect; S.y += ay * v * dt;
         } else speed = 0;
-        if (near && near.d < 0.24) { // follow a dino the sight is already on
-          var pull = 1 - Math.exp(-dt * (ax || ay ? 1.6 : 4.5));
+        if (near && near.d < 0.28) { // follow a dino the sight is already on
+          var pull = 1 - Math.exp(-dt * (ax || ay ? 2.2 : 5.5));
           S.x += (near.x - S.x) * pull; S.y += (near.y - S.y) * pull;
         }
         S.x = clamp(S.x, -0.98, 0.98); S.y = clamp(S.y, -0.9, 0.9);
       }
+      // turning: held keys, or the sight pushed toward an edge
+      var want = 0, e = EDGE[S.device], over = clamp((Math.abs(S.x) - e) / (0.96 - e), 0, 1) * Math.sign(S.x);
+      for (c in map.turn) if (held[c]) want += map.turn[c];
+      if (!want && over) {
+        if (S.device === 'mouse') want = inside ? over : 0;
+        else if (S.device === 'touch') want = aimTouch !== null ? over : 0;
+        else if (ax === Math.sign(over)) want = over;
+        else if (!ax && near && near.d < 0.24) want = over * 0.6; // stay with a dino that runs out of view
+      }
+      turning += (want - turning) * (1 - Math.exp(-dt * (Math.abs(want) > Math.abs(turning) ? 9 : 16)));
+      S.turn = Math.abs(turning) < 0.01 ? 0 : turning;
       if (players === 2 && stickTouch === null) {
         S.steer = (held.KeyA ? 1 : 0) - (held.KeyD ? 1 : 0); S.throttle = (held.KeyW ? 1 : 0) - (held.KeyS ? 1 : 0);
       }
       if (players === 1) S.steer = S.throttle = 0;
     };
+    S.aiming = function () { return S.device === 'mouse' || aimTouch !== null; };
     S.firing = firing; S.release = release;
     S.setPlayers = function (n) { players = n; release(); };
     S.center = function () { S.x = 0; S.y = 0.05; };

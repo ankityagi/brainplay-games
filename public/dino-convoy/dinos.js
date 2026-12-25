@@ -8,11 +8,11 @@
   // Eye look, stride and posture per animal. back = how far the hips sit behind the rules' position,
   // so the snout lands where the rules place the front of the animal.
   var LOOK = {
-    raptor: { iris: ['#d9912a', '#6e3a0c'], slit: 0.0, back: 1.0, stride: 4.6, duty: 0.34, reach: 1.22, lift: 0.46, crouch: 0.10, tail: 1.0 },
-    dilo: { cling: 0.34, iris: ['#a8842a', '#4a360c'], slit: 0.55, back: 1.2, stride: 5.2, duty: 0.34, reach: 1.20, lift: 0.44, crouch: 0.09, tail: 1.0 },
-    trike: { iris: ['#8a5a2c', '#33200e'], slit: 0.0, back: 1.35, stride: 4.6, duty: 0.46, reach: 0.80, lift: 0.26, crouch: 0.03, tail: 0.5 },
-    carno: { iris: ['#d8a030', '#6a2f0a'], slit: 0.55, back: 1.5, stride: 6.6, duty: 0.36, reach: 1.12, lift: 0.38, crouch: 0.08, tail: 0.8 },
-    trex: { iris: ['#c98a2a', '#54290a'], slit: 0.0, back: 2.15, stride: 8.6, duty: 0.40, reach: 1.02, lift: 0.32, crouch: 0.07, tail: 0.7 },
+    raptor: { perch: 0.42, hold: [0.50, -0.30, -0.90, 1.15], iris: ['#d9912a', '#6e3a0c'], slit: 0.0, back: 1.0, stride: 4.6, duty: 0.34, reach: 1.22, lift: 0.46, crouch: 0.10, tail: 1.0 },
+    dilo: { perch: 0.19, hold: [0.52, -0.55, -0.72, 1.18], iris: ['#a8842a', '#4a360c'], slit: 0.55, back: 1.2, stride: 5.2, duty: 0.34, reach: 1.20, lift: 0.44, crouch: 0.09, tail: 1.0 },
+    trike: { jab: [0.02, -0.02, -0.42], iris: ['#8a5a2c', '#33200e'], slit: 0.0, back: 1.35, stride: 4.6, duty: 0.46, reach: 0.80, lift: 0.26, crouch: 0.03, tail: 0.5 },
+    carno: { jab: [0.08, 0.16, -0.40], iris: ['#d8a030', '#6a2f0a'], slit: 0.55, back: 1.5, stride: 6.6, duty: 0.36, reach: 1.12, lift: 0.38, crouch: 0.08, tail: 0.8 },
+    trex: { jab: [0.34, 0.16, -0.62], iris: ['#c98a2a', '#54290a'], slit: 0.0, back: 2.15, stride: 8.6, duty: 0.40, reach: 1.02, lift: 0.32, crouch: 0.07, tail: 0.7 },
   };
 
   var lib = {};       // per type: geometry, textures, bone table
@@ -407,17 +407,19 @@
       poseLeap(u, dino, time);
       wantJaw = 0.42;
     } else if (dino.state === 'on_deck') {
-      mesh.rotation.set(truck && bed ? truck.pitch + bed.pitch : 0, dino.yaw, truck && bed ? -(truck.roll + bed.roll) : 0);
+      // rock with the bed, whichever edge it hangs on
+      var rel = dino.yaw - (truck ? truck.yaw : 0), tp = truck && bed ? truck.pitch + bed.pitch : 0, tr = truck && bed ? -(truck.roll + bed.roll) : 0;
+      mesh.rotation.set(tp * Math.cos(rel) - tr * Math.sin(rel), dino.yaw, tr * Math.cos(rel) + tp * Math.sin(rel));
       wantJaw = poseCling(u, dino, time);
     } else {
       // ---- running
       var ph = (dino.stridePhase / (Math.PI * 2)) % 1;
-      var lunge = dino.lungeTimer > 0 ? Math.sin(clamp(dino.lungeTimer / 0.35, 0, 1) * Math.PI) : 0;
+      var lf = dino.lungeTimer > 0 ? 1 - dino.lungeTimer / 0.7 : 0, lunge = dino.lungeTimer > 0 ? smooth(0.28, 0.52, lf) * (1 - smooth(0.60, 1, lf)) - 0.45 * smooth(0, 0.22, lf) * (1 - smooth(0.26, 0.46, lf)) : 0;
       var stun = dino.stunTimer > 0 ? 1 : 0, q = u.quad;
       var w = Math.PI * 2 * ph, bob = Math.cos(2 * w - Math.PI * 2 * L.duty);
-      var pitch = -slope + (q ? 0.03 * Math.sin(w * 1) : 0.035 * Math.sin(2 * w + 0.6)) + lunge * (q ? 0.10 : 0.05) + stun * 0.12;
+      var pitch = -slope + (q ? 0.03 * Math.sin(w * 1) : 0.035 * Math.sin(2 * w + 0.6)) - Math.max(0, lunge) * (q ? 0.16 : 0.04) + stun * 0.12;
       var roll = clamp(-yawRate * 0.10, -0.16, 0.16) + Math.sin(w) * (q ? 0.030 : 0.040), yaw = Math.cos(w) * (q ? 0.03 : 0.07);
-      var pel = u.bones[0], hy = u.rest.y - H * L.crouch - bob * H * (q ? 0.018 : 0.032) - stun * 0.05 * H, hz = u.rest.z + lunge * 0.30 * H;
+      var pel = u.bones[0], hy = u.rest.y - H * L.crouch - bob * H * (q ? 0.018 : 0.032) - stun * 0.05 * H + (q ? Math.max(0, lunge) * 0.12 : 0), hz = u.rest.z + lunge * 0.30 * H;
       pel.position.set(0, hy, hz);
       pel.rotation.set(pitch, yaw, roll);
       for (var i = 0; i < u.legs.length; i++) {
@@ -428,12 +430,13 @@
         gait(u, lg, (ph + off) % 1, ly, lz, pitch, L.duty, L.reach * (lg.front ? 0.9 : 1), L.lift, groundAt);
       }
       put(u, 'chest', -pitch * 0.35 + 0.02 * Math.sin(2 * w + 1.4), -yaw * 1.25 + clamp(yawRate * 0.05, -0.1, 0.1), -roll * 0.7);
-      headYaw = clamp((truck ? Math.atan2(truck.x - px, truck.z - pz) - dino.yaw : 0), -0.7, 0.7);
+      headYaw = truck ? Math.atan2(truck.x - px, truck.z - 1 - pz) - dino.yaw : 0;
+      headYaw = clamp(Math.atan2(Math.sin(headYaw), Math.cos(headYaw)), -1.0, 1.0);
       headPitch = -pitch * 0.65;
-      var nod = Math.sin(2 * w + 2.2) * (q ? 0.02 : 0.035), snap = lunge;
-      put(u, 'neck1', headPitch * 0.4 + nod + snap * (q ? 0.18 : 0.30), headYaw * 0.35 + yaw * 0.2, roll * -0.2);
-      put(u, 'neck2', headPitch * 0.3 - nod * 0.6 + snap * 0.12, headYaw * 0.35, 0);
-      put(u, 'head', headPitch * 0.3 - nod * 0.4 - snap * (q ? 0.45 : 0.32) + 0.04, headYaw * 0.35 + Math.sin(time * 1.3 + id) * 0.05, -roll * 0.4 + Math.sin(time * 0.9 + id) * 0.04);
+      var nod = Math.sin(2 * w + 2.2) * (q ? 0.02 : 0.035), hit = Math.max(0, lunge), back = Math.min(0, lunge), J = L.jab || [0, 0, 0]; // jab: how neck and head swing in a bite
+      put(u, 'neck1', headPitch * 0.4 + nod + back * 0.30 + hit * J[0], headYaw * 0.36 + yaw * 0.2, roll * -0.2);
+      put(u, 'neck2', headPitch * 0.3 - nod * 0.6 + back * 0.12 + hit * J[1], headYaw * 0.36, 0);
+      put(u, 'head', headPitch * 0.3 - nod * 0.4 - back * 0.32 + hit * J[2] + 0.04, headYaw * 0.36 + Math.sin(time * 1.3 + id) * 0.05, -roll * 0.4 + Math.sin(time * 0.9 + id) * 0.04);
       tail(u, u.sway * L.tail, -pitch * 0.25 + 0.015, w, 0.055 * L.tail, 0.75);
       if (!q) {
         for (var k = 0; k < 2; k++) {
@@ -445,7 +448,7 @@
       }
       var close = truck ? clamp(1 - (truck.z - dino.z - 3) / 16, 0, 1) : 0;
       wantJaw += close * 0.14 * (0.6 + 0.4 * Math.sin(time * 3.1 + id)) + lunge * 0.40 + stun * 0.15;
-      if (dino.lungeTimer > 0 && dino.lungeTimer < 0.12) wantJaw = 0.04;
+      if (lf > 0) wantJaw = lf < 0.52 ? 0.62 : lf < 0.72 ? 0.04 : wantJaw;
     }
     if (u.quad) wantJaw *= 0.35;
     u.jaw += (wantJaw - u.jaw) * Math.min(1, dt * 22);
@@ -474,32 +477,36 @@
     tail(u, 0, 0.16, time * 9, 0.06, 0.7);
   }
 
-  // Hanging on behind the tailgate: feet on the bumper, claws over the top, head reaching in
+  // Hanging on to the edge of the bed, then hauling up over it to reach the gunner. c: 0 hanging .. 1 up
   function poseCling(u, dino, time) {
     var H = u.H, pel = u.bones[0], id = dino.id * 2.1, side = dino.scratchSide || 1;
-    var f = dino.scratchTimer > 0 ? 1 - dino.scratchTimer / 0.44 : 0, hit = dino.scratchTimer > 0 ? Math.sin(f * Math.PI) : 0;
-    var wind = dino.scratchTimer > 0 ? smooth(0, 0.3, f) * (1 - smooth(0.3, 0.7, f)) : 0, rake = dino.scratchTimer > 0 ? smooth(0.28, 0.72, f) * (1 - smooth(0.8, 1, f)) : 0;
-    var sh = Math.sin(time * 7.3 + id) * 0.5 + Math.sin(time * 11.9 + id * 2) * 0.5;
-    var c = u.look.cling || 0, foot = 0.02, pitch = -0.50 + c + sh * 0.02 - wind * 0.10 + rake * 0.14;
-    pel.position.set(sh * 0.012, foot + 0.66 * H + sh * 0.015, 0.02 * H + rake * 0.05 * H);
-    pel.rotation.set(pitch, side * (wind - rake) * 0.10, sh * 0.03 - side * hit * 0.06);
+    var c = smooth(0, 1, dino.climb || 0), S = u.size, E = root.DinoConvoyEngine, slot = E.DECK_SLOTS[dino.deckSlot] || E.DECK_SLOTS[0], hip = E.hipGap(dino, slot, c), by = slot.y + 0.48 * c;
+    var f = dino.scratchTimer > 0 ? 1 - dino.scratchTimer / 0.6 : 0, on = dino.scratchTimer > 0 ? 1 : 0;
+    var wind = on * smooth(0, 0.36, f) * (1 - smooth(0.40, 0.56, f)), rake = on * smooth(0.40, 0.58, f) * (1 - smooth(0.68, 1, f));
+    var sh = Math.sin(time * 7.3 + id) * 0.5 + Math.sin(time * 11.9 + id * 2) * 0.5, haul = Math.sin(c * Math.PI);
+    var hold = u.look.hold || [0, 0, 0, 0];
+    var pitch = mix(-0.55, -0.40, c) + sh * 0.02 - wind * 0.10 + rake * 0.16;
+    pel.position.set(sh * 0.012, u.look.perch * H + sh * 0.015 - haul * 0.05 * H, rake * 0.26 - wind * 0.06);
+    pel.rotation.set(pitch, side * (wind - rake) * 0.12, sh * 0.03 - side * (wind + rake) * 0.05);
     u.legs.forEach(function (lg, i) {
-      solveLeg(u, lg, pel.position.y, pel.position.z, pitch, foot + lg.j[3][1], (0.24 + (i ? 0.03 : -0.03)) * H, lg.s[2].ang + 0.55, -0.12, 0.42);
-      for (var k = 0; k < 4; k++) lg.b[k].rotation.set(lg.out[k], 0, k ? 0 : lg.side * 0.10);
+      // one foot stays on the bumper, the other steps up onto the edge
+      var step = i ? c : 0, fy = (mix(slot.footY, slot.rimY, step) + step * haul * 0.10 - by) / S + lg.j[3][1], fz = (hip - mix(slot.foot + (i ? -0.02 : 0.02), slot.rim, step)) / S;
+      solveLeg(u, lg, pel.position.y, pel.position.z, pitch, fy, fz, lg.s[2].ang + mix(0.55, 0.30, step), -0.12, 0.42);
+      for (var k = 0; k < 4; k++) lg.b[k].rotation.set(lg.out[k], 0, k ? 0 : lg.side * mix(0.10, 0.22, step));
     });
-    put(u, 'chest', 0.10 + c * 0.30 + rake * 0.06, side * (wind - rake) * 0.16, 0);
-    var peer = Math.sin(time * 1.9 + id) * 0.16;
-    put(u, 'neck1', 0.26 + c * 0.95 - wind * 0.12 + rake * 0.16, peer * 0.4, 0);
-    put(u, 'neck2', 0.18 + c * 0.70 + rake * 0.10, peer * 0.4, 0);
-    put(u, 'head', 0.10 - c * 1.75 + sh * 0.03 - rake * 0.10, peer * 0.5, Math.sin(time * 1.3 + id) * 0.10);
+    var peer = Math.sin(time * 1.9 + id) * 0.14 * (1 - on), low = mix(0.10, 0, c); // looks up at the gunner while still hanging
+    put(u, 'chest', hold[0] + rake * 0.14, side * (wind - rake) * 0.16, 0);
+    put(u, 'neck1', hold[1] - wind * 0.08 - rake * 0.16, peer * 0.4 - side * (wind - rake) * 0.12, 0);
+    put(u, 'neck2', hold[2] - wind * 0.08, peer * 0.4 - side * (wind - rake) * 0.14, 0);
+    put(u, 'head', hold[3] - low + sh * 0.03 + wind * 0.14 - rake * 0.10, peer * 0.5, Math.sin(time * 1.3 + id) * 0.10);
     ['L', 'R'].forEach(function (n, k) {
-      var s = k ? -1 : 1, on = s === side ? 1 : 0;
-      put(u, 'hum' + n, -0.35 - on * wind * 1.15 + on * rake * 0.35, 0, s * (0.16 + on * wind * 0.35));
-      put(u, 'fore' + n, -0.12 - on * wind * 0.40 + on * rake * 0.25, 0, 0);
-      put(u, 'hand' + n, 0.30 - on * wind * 0.7 + on * rake * 0.7 + sh * 0.04, 0, 0);
+      var s = k ? -1 : 1, me = s === side ? 1 : 0, w = me * wind, q = me * rake;
+      put(u, 'hum' + n, -0.55 - w * 1.05 - q * 1.35, 0, s * (0.16 + w * 0.42 - q * 0.40));
+      put(u, 'fore' + n, 0.30 - w * 0.65 - q * 0.25, 0, 0);
+      put(u, 'hand' + n, 0.50 - w * 0.8 + q * 0.35 + sh * 0.04, 0, 0);
     });
-    tail(u, Math.sin(time * 2.3 + id) * 0.10, 0.10, time * 6 + id, 0.07, 0.7);
-    return 0.16 + Math.max(0, Math.sin(time * 2.6 + id)) * 0.20 + hit * 0.34;
+    tail(u, Math.sin(time * 2.3 + id) * 0.10 - side * (wind - rake) * 0.12, 0.10 + haul * 0.12, time * 6 + id, 0.07, 0.7);
+    return 0.16 + Math.max(0, Math.sin(time * 2.6 + id)) * 0.18 + wind * 0.30 + rake * 0.44;
   }
 
   // Legs give way and the animal rolls onto its side

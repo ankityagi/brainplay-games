@@ -118,6 +118,11 @@
       // tailgate chains
       for (var c = 0; c < 9; c++) add(bed, new THREE.TorusGeometry(0.0125, 0.0036, 5, 10), bright, s * (0.880 - 0.001 * c), 1.20 - c * 0.021, -2.49 - c * 0.0075, 0, c % 2 ? Math.PI / 2 : 0, 0.3);
     });
+    // side steps
+    [-1, 1].forEach(function (s) {
+      add(bed, rbox(0.24, 0.045, 1.50, 0.016), dark, s * 1.42, 0.485, -1.80); add(bed, tube(0.022, 0.022, 1.46, 12), bright, s * 1.53, 0.49, -1.80, Math.PI / 2);
+      [-1.25, -2.35].forEach(function (z) { add(bed, rbox(0.40, 0.035, 0.05, 0.008, 2), dark, s * 1.20, 0.455, z); });
+    });
     // tailgate with pressed panels
     var gate = new THREE.Group(); gate.position.set(0, 0.60, -2.585); gate.rotation.x = 0.05; bed.add(gate);
     add(gate, rbox(1.80, 0.54, 0.045, 0.015), paint, 0, 0.27, 0);
@@ -144,29 +149,21 @@
       for (i = 0; i < 6; i++) { a = i / 6 * 6.283; add(g, new THREE.CylinderGeometry(0.013, 0.013, 0.03, 6), bright, 0.055, Math.cos(a) * 0.055, Math.sin(a) * 0.055, 0, 0, Math.PI / 2); add(g, new THREE.CylinderGeometry(0.026, 0.026, 0.02, 12), rubber, 0.036, Math.cos(a + 0.5) * 0.128, Math.sin(a + 0.5) * 0.128, 0, 0, Math.PI / 2); }
       return g;
     }
-    var spare = wheelGeo(); spare.position.set(-0.655, 1.035, -0.98); spare.rotation.set(0.35, 0, -0.17); bed.add(spare);
-    var strap = add(bed, rbox(0.42, 0.006, 0.045, 0.002, 1), strapM, -0.70, 1.30, -0.98, 0, 0, 0.55);
-    strap.castShadow = false;
-
     function crate(w, h, d) {
       var g = new THREE.Group(); add(g, rbox(w, h * 0.80, d, 0.012), olive, 0, h * 0.40, 0); add(g, rbox(w + 0.016, h * 0.22, d + 0.016, 0.014), olive, 0, h * 0.89, 0);
       [-1, 1].forEach(function (s) { add(g, rbox(0.012, h * 0.30, 0.045, 0.004, 1), bright, s * (w / 2 + 0.008), h * 0.76, d * 0.28); add(g, rbox(0.012, h * 0.30, 0.045, 0.004, 1), bright, s * (w / 2 + 0.008), h * 0.76, -d * 0.28); add(g, new THREE.TorusGeometry(0.045, 0.007, 6, 14, Math.PI), dark, 0, h * 0.60, s * (d / 2 + 0.006), Math.PI, 0, 0); });
       [0.18, 0.42].forEach(function (y) { add(g, rbox(w + 0.006, 0.012, d + 0.006, 0.005, 1), olive, 0, h * y, 0); });
       return g;
     }
-    var c1 = crate(0.36, 0.25, 0.52); c1.position.set(0.50, 0.602, -2.12); c1.rotation.y = 0.05; bed.add(c1);
-    var c2 = crate(0.17, 0.19, 0.30); c2.position.set(0.47, 0.862, -2.16); c2.rotation.y = -0.22; bed.add(c2);
+    var c1 = crate(0.36, 0.25, 0.52); c1.position.set(0.62, 0.602, -1.30); c1.rotation.y = 0.05; bed.add(c1);
+    var c2 = crate(0.17, 0.19, 0.30); c2.position.set(0.60, 0.862, -1.26); c2.rotation.y = -0.22; bed.add(c2);
     // fuel can
-    var can = new THREE.Group(); can.position.set(-0.50, 0.602, -2.26); can.rotation.y = 0.12; bed.add(can);
+    var can = new THREE.Group(); can.position.set(-0.70, 0.602, -1.05); can.rotation.y = 0.12; bed.add(can);
     add(can, rbox(0.17, 0.42, 0.34, 0.035, 4), red, 0, 0.21, 0);
     [-1, 1].forEach(function (s) { add(can, rbox(0.012, 0.36, 0.030, 0.006, 1), red, s * 0.086, 0.21, 0, 0.62, 0, 0); add(can, rbox(0.012, 0.36, 0.030, 0.006, 1), red, s * 0.086, 0.21, 0, -0.62, 0, 0); });
     [-0.045, 0, 0.045].forEach(function (hx) { add(can, rbox(0.018, 0.018, 0.20, 0.008, 2), red, hx, 0.462, 0.0); add(can, rbox(0.018, 0.05, 0.018, 0.006, 1), red, hx, 0.44, 0.09); add(can, rbox(0.018, 0.05, 0.018, 0.006, 1), red, hx, 0.44, -0.09); });
     add(can, tube(0.030, 0.030, 0.05, 14), dark, 0, 0.44, 0.135, 0.3, 0, 0);
-    // rolled tarp under two straps
-    var tg = new THREE.CylinderGeometry(0.105, 0.105, 0.92, 26, 22), tp = tg.attributes.position;
-    for (var i = 0; i < tp.count; i++) { var tx = tp.getX(i), ty = tp.getY(i), tz = tp.getZ(i), rr = Math.hypot(tx, tz), an = Math.atan2(tz, tx), pinch = 1 - 0.16 * Math.exp(-Math.pow((Math.abs(ty) - 0.24) / 0.035, 2)), wr = 1 + 0.05 * Math.sin(an * 7 + ty * 16) + 0.035 * Math.sin(ty * 41 + an * 3); if (rr > 0.01) tp.setXYZ(i, tx * pinch * wr, ty, tz * pinch * wr * 0.86); }
-    tg.computeVertexNormals(); add(bed, boxUV(tg, 1.3), canvasM, -0.06, 0.695, -2.42, 0, 0, Math.PI / 2);
-    [-0.24, 0.24].forEach(function (sx) { add(bed, new THREE.TorusGeometry(0.094, 0.008, 6, 22), strapM, -0.06 + sx, 0.695, -2.42, 0, Math.PI / 2, 0).scale.set(1, 1, 2.6); });
+    var i;
     // rope coil
     for (i = 0; i < 4; i++) add(bed, new THREE.TorusGeometry(0.135 - 0.006 * (i % 2), 0.0135, 7, 30), canvasM, -0.24 + 0.006 * i, 0.617 + i * 0.022, -1.62, Math.PI / 2 + 0.03 * Math.sin(i * 3), 0, i);
     // spent shells rolling about
@@ -180,15 +177,18 @@
     add(bed, tube(0.036, 0.036, 1.88, 14), dark, 0, 2.28, -0.10, 0, 0, Math.PI / 2);
 
     // ---- mounted rifle
-    var post = new THREE.Group(); post.position.set(0.32, 0, -1.12); bed.add(post);
+    var post = new THREE.Group(); post.position.set(0, 0, -1.0); bed.add(post);
     add(post, tube(0.13, 0.15, 0.025, 20), dark, 0, 0.615, 0); add(post, tube(0.030, 0.036, 0.66, 16), dark, 0, 0.94, 0); add(post, tube(0.045, 0.045, 0.07, 16), bright, 0, 1.255, 0);
     for (i = 0; i < 6; i++) { a1 = i / 6 * 6.283; add(post, new THREE.CylinderGeometry(0.010, 0.010, 0.014, 6), bright, Math.cos(a1) * 0.105, 0.632, Math.sin(a1) * 0.105); }
     [0.4, 2.5, 4.6].forEach(function (q) { add(post, tube(0.012, 0.012, 0.36, 8), dark, Math.cos(q) * 0.066, 0.77, Math.sin(q) * 0.066, Math.sin(q) * 0.36, 0, -Math.cos(q) * -0.36); });
 
-    var gunPivot = new THREE.Group(); gunPivot.rotation.order = 'YXZ'; gunPivot.position.set(0.32, 1.46, -1.12); bed.add(gunPivot);
-    [-1, 1].forEach(function (s) { add(gunPivot, rbox(0.014, 0.16, 0.055, 0.005, 1), dark, s * 0.048, -0.075, -0.10); add(gunPivot, new THREE.CylinderGeometry(0.016, 0.016, 0.012, 10), bright, s * 0.058, -0.02, -0.10, 0, 0, Math.PI / 2); });
-    add(gunPivot, rbox(0.11, 0.022, 0.07, 0.006, 1), dark, 0, -0.158, -0.10);
-    var gunBody = new THREE.Group(); gunPivot.add(gunBody);
+    var gunPivot = new THREE.Group(); gunPivot.rotation.order = 'YXZ'; gunPivot.position.set(0, 1.62, -1.0); bed.add(gunPivot);
+    // the rifle swings round the gunner on an arm
+    var arm = new THREE.Group(); arm.rotation.order = 'YXZ'; arm.position.set(0.25, -0.02, -0.06); gunPivot.add(arm);
+    add(gunPivot, rbox(0.26, 0.030, 0.040, 0.008, 2), dark, 0.12, -0.20, -0.16); add(gunPivot, tube(0.034, 0.034, 0.10, 16), bright, 0, -0.22, -0.16);
+    [-1, 1].forEach(function (s) { add(arm, rbox(0.014, 0.16, 0.055, 0.005, 1), dark, s * 0.048, -0.075, -0.10); add(arm, new THREE.CylinderGeometry(0.016, 0.016, 0.012, 10), bright, s * 0.058, -0.02, -0.10, 0, 0, Math.PI / 2); });
+    add(arm, rbox(0.11, 0.022, 0.07, 0.006, 1), dark, 0, -0.158, -0.10);
+    var gunBody = new THREE.Group(); arm.add(gunBody);
     var G = function (g, m, px, py, pz, rx, ry, rz) { return add(gunBody, g, m, px, py, pz, rx, ry, rz); };
     G(rbox(0.056, 0.074, 0.34, 0.010), gunM, 0, 0.018, -0.12); G(rbox(0.050, 0.058, 0.24, 0.010), gunM, 0, -0.040, -0.09);
     G(rbox(0.060, 0.030, 0.10, 0.006, 2), gunM, 0.004, 0.014, -0.13); G(rbox(0.006, 0.024, 0.075, 0.002, 1), bright, 0.031, 0.026, -0.13);
@@ -227,9 +227,9 @@
     });
 
     // One draw call per material instead of hundreds of small parts
-    [bed, gunBody, gunPivot, chassis].forEach(function (g) { merge(THREE, g, [bed, gunPivot, gunBody, muzzleFlash, muzzleLight]); });
+    [bed, gunBody, arm, gunPivot, chassis].forEach(function (g) { merge(THREE, g, [bed, gunPivot, arm, gunBody, muzzleFlash, muzzleLight]); });
 
-    return { root: rootGroup, chassis: chassis, bed: bed, gunPivot: gunPivot, gunBody: gunBody, muzzleFlash: muzzleFlash, muzzleLight: muzzleLight, muzzle: new THREE.Vector3(0, 0.016, -1.08), brakeLightMat: brakeLightMat, wheelSteerPivots: pivots, wheelMeshes: wheels };
+    return { root: rootGroup, chassis: chassis, bed: bed, gunPivot: gunPivot, gunArm: arm, gunBody: gunBody, muzzleFlash: muzzleFlash, muzzleLight: muzzleLight, muzzle: new THREE.Vector3(0, 0.016, -1.08), brakeLightMat: brakeLightMat, wheelSteerPivots: pivots, wheelMeshes: wheels };
   }
 
   // Bakes the static meshes under a group (stopping at groups that move on their own) into one mesh per material

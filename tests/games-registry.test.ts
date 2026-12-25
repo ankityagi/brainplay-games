@@ -1419,7 +1419,9 @@ describe('Dino Convoy 3D tailgate survival page', () => {
           headOffsetY: number;
           state: string;
           boss: boolean;
+          from: string;
         }[];
+        spawnQueue: { type: string; from: string }[];
         bullets: { id: number }[];
         grenades: { id: number; bounces: number }[];
       };
@@ -1429,7 +1431,7 @@ describe('Dino Convoy 3D tailgate survival page', () => {
       throwGrenade(dx: number, dy: number, dz: number): boolean;
       getGunnerWorldPos(): { x: number; y: number; z: number };
       drainEvents(): { type: string; hits?: number }[];
-      spawnDino(type: string): { id: number; x: number; y: number; z: number; hp: number; headOffsetY: number };
+      spawnDino(type: string, from?: 'rear' | 'left' | 'right'): { id: number; x: number; y: number; z: number; hp: number; headOffsetY: number };
     };
   }
 
@@ -1514,7 +1516,7 @@ describe('Dino Convoy 3D tailgate survival page', () => {
       const src = readFileSync(resolve(__dirname, '../public/dino-convoy/controls.js'), 'utf8');
       const box: Record<string, { create(o: unknown): ControlsApi }> = {};
       new Function('window', src)(box);
-      const parts = { win: target(), doc: target(), canvas: target(), stick: target(), knob: target(), btnReload: target(), btnGrenade: target() };
+      const parts = { win: target(), doc: target(), canvas: target(), stick: target(), knob: target(), btnReload: target(), btnGrenade: target(), cueLeft: target(), cueRight: target() };
       const calls: string[] = [];
       const log = (name: string) => () => void calls.push(name);
       const state = { playing: true, buttons: [] as unknown[] };
@@ -1524,6 +1526,7 @@ describe('Dino Convoy 3D tailgate survival page', () => {
         canPause: () => true,
         onReload: log('reload'),
         onGrenade: log('grenade'),
+        onLook: (side: number) => void calls.push(`look ${side}`),
         onFireStart: log('fire'),
         onPause: log('pause'),
         onMute: log('mute'),
@@ -1536,6 +1539,7 @@ describe('Dino Convoy 3D tailgate survival page', () => {
     interface ControlsApi {
       x: number;
       y: number;
+      turn: number;
       steer: number;
       throttle: number;
       device: string;
@@ -1618,6 +1622,45 @@ describe('Dino Convoy 3D tailgate survival page', () => {
       g.c.update(1 / 60, 1.25, null);
       expect(g.c.steer).toBe(0);
       expect(g.calls).toEqual(expect.arrayContaining(['fire', 'grenade', 'reload']));
+    });
+
+    it('turns left and right: held keys, the sight pushed past an edge, or a warning arrow', () => {
+      const run = (g: ReturnType<typeof setup>, frames = 40) => {
+        for (let i = 0; i < frames; i++) g.c.update(1 / 60, 1.25, null);
+        return g.c.turn;
+      };
+      const finger = (clientX: number) => ({ changedTouches: [{ identifier: 1, clientX, clientY: 400 }] });
+
+      const one = setup(1);
+      expect(run(one)).toBe(0);
+      one.win.fire('keydown', { code: 'KeyA' });
+      expect(run(one)).toBeLessThan(-0.8);
+      one.win.fire('keyup', { code: 'KeyA' });
+      one.win.fire('keydown', { code: 'KeyD' });
+      expect(run(one)).toBeGreaterThan(0.8);
+      one.win.fire('keyup', { code: 'KeyD' });
+      expect(run(one)).toBe(0);
+      one.win.fire('keydown', { code: 'KeyF' });
+      expect(one.calls).toContain('look 0');
+
+      // the gunner of a pair has no A and D, so the arrows carry on past the edge
+      const two = setup(2);
+      two.win.fire('keydown', { code: 'ArrowRight' });
+      expect(run(two, 120)).toBeGreaterThan(0.8);
+      two.win.fire('keyup', { code: 'ArrowRight' });
+      expect(run(two)).toBe(0);
+
+      const touch = setup(1);
+      touch.canvas.fire('touchstart', finger(20));
+      expect(run(touch)).toBeLessThan(-0.8);
+      touch.canvas.fire('touchmove', finger(500));
+      expect(run(touch)).toBe(0);
+      touch.canvas.fire('touchmove', finger(980));
+      expect(run(touch)).toBeGreaterThan(0.8);
+      touch.canvas.fire('touchend', finger(980));
+      expect(run(touch)).toBe(0); // nothing turns once the finger is up
+      touch.cueLeft.fire('touchstart', finger(20));
+      expect(touch.calls).toContain('look -1');
     });
 
     it('lets go of every key when the game pauses', () => {
@@ -1750,6 +1793,47 @@ describe('Dino Convoy 3D tailgate survival page', () => {
     expect(g.state.kills).toBeGreaterThanOrEqual(1);
     expect(d.state).toBe('defeated');
   });
+
+  it('sends dinos from both sides, which climb in over that side', () => {
+    const first = E.createGame({ level: 1, seed: 3 });
+    expect(first.state.spawnQueue.every((q) => q.from === 'rear')).toBe(true); // the first wave only comes from behind
+    const later = E.createGame({ level: 5, seed: 3 });
+    const sides = new Set(later.state.spawnQueue.map((q) => q.from));
+    expect([...sides].sort()).toEqual(['left', 'rear', 'right']);
+
+    for (const [from, way] of [['left', 1], ['right', -1]] as const) {
+      const g = E.createGame({ level: 1, seed: 5 });
+      g.state.spawnQueue.length = 0;
+      const d = g.spawnDino('raptor', from);
+      expect((d.x - g.state.truck.x) * way).toBeGreaterThan(12);
+      for (let i = 0; i < 480 && g.state.dinos[0].state !== 'on_deck'; i++) g.update(1 / 60);
+      expect(g.state.dinos[0].state).toBe('on_deck');
+      expect((d.x - g.state.truck.x) * way).toBeGreaterThan(0.6);
+    }
+  });
+
+  it('takes life only through claws and teeth, and ends the run when it is gone', () => {
+    for (const type of ['raptor', 'trike', 'carno', 'trex']) {
+      const g = E.createGame({ level: 1, seed: 9 });
+      g.state.spawnQueue.length = 0;
+      const d = g.spawnDino(type);
+      d.z = g.state.truck.z - 9;
+      let hurts = 0;
+      let strikes = 0;
+      let over = false;
+      for (let i = 0; i < 60 * 45 && g.state.phase === 'playing'; i++) {
+        const before = g.state.truck.hp;
+        g.update(1 / 60);
+        const types = g.drainEvents().map((ev) => ev.type);
+        hurts += types.filter((t) => t === 'gunner_hurt').length;
+        strikes += types.filter((t) => t === 'dino_scratch' || t === 'dino_bite').length;
+        over = over || types.includes('game_over');
+        if (!types.includes('gunner_hurt')) expect(g.state.truck.hp).toBeGreaterThanOrEqual(before);
+      }
+      expect(hurts, type).toBeGreaterThanOrEqual(5);
+      expect(strikes, type).toBe(hurts);
+      expect(g.state.phase, type).toBe('lost');
+      expect(over, type).toBe(true);
+    }
+  });
 });
-
-

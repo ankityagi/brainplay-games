@@ -66,6 +66,7 @@
   var scene = null, env = null, rig = null, fx = null, game = null, paused = true, players = 1;
   var opts = { level: 1, biome: 'forest' };
   var dinoMeshes = {}, tracers = [], grenades = {}, warmed = {};
+  var view = { yaw: 0, look: null, lookT: 0 }, LIMIT = 1.15, jolt = 0, joltSide = 0;
   var hitTimer = 0, bannerTimer = 0, tipsTimer = 0, kick = 0, tremor = 0, hurt = 0, clock = 0;
   var tracerGeo = new THREE.CylinderGeometry(0.013, 0.013, 1, 5); tracerGeo.rotateX(Math.PI / 2);
   var tracerMat = new THREE.MeshBasicMaterial({ color: 0xffdf9e, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false, fog: false });
@@ -107,7 +108,7 @@
     rig = rig || T.createPickupTruck(THREE); scene.add(rig.root);
     fx = F.createFx(THREE, scene, env, E);
     controls.setPlayers(players); controls.center();
-    kick = tremor = hurt = 0;
+    kick = tremor = hurt = jolt = 0; view.yaw = 0; view.look = null; taught = false;
     $('menu-overlay').classList.add('hidden'); $('result-overlay').classList.add('hidden');
     $('hud').style.display = 'block';
     warmUp();
@@ -162,7 +163,7 @@
       B.textContent = hasNext() ? 'Next: ' + E.LEVELS[st.level].name : 'All missions';
       B.onclick = function () { if (hasNext()) { var n = E.LEVELS[game.state.level]; startRun({ level: n.id, biome: n.biome }); } else openMenu(); };
     } else {
-      $('res-title').textContent = 'They caught the truck'; $('res-sub').textContent = 'Shake off the ones on the tailgate first, and save grenades for a big pack.';
+      $('res-title').textContent = 'They got you!'; $('res-sub').textContent = 'Shoot the ones climbing on first. An arrow at the edge means one is coming from that side.';
       B.textContent = 'Try again'; B.onclick = function () { startRun(opts); };
     }
     $('result-overlay').classList.remove('hidden');
@@ -183,16 +184,16 @@
     });
   }
   var K = function (s) { return '<kbd>' + s + '</kbd>'; };
-  var AIM1 = K('W') + ' ' + K('A') + ' ' + K('S') + ' ' + K('D') + ' or ' + K('↑') + ' ' + K('←') + ' ' + K('↓') + ' ' + K('→'), AIM2 = K('↑') + ' ' + K('←') + ' ' + K('↓') + ' ' + K('→');
+  var AIM1 = K('↑') + ' ' + K('←') + ' ' + K('↓') + ' ' + K('→'), TURN1 = K('A') + ' ' + K('D'), AIM2 = K('↑') + ' ' + K('←') + ' ' + K('↓') + ' ' + K('→');
   var HELP =
-    '<div class="hk"><h2>Keyboard</h2><div class="p1">' + AIM1 + ' aim</div><div class="p2">Driver: ' + K('W') + ' gas ' + K('S') + ' brake ' + K('A') + ' ' + K('D') + ' steer</div><div class="p2">Gunner: ' + AIM2 + ' aim</div>' + K('Space') + ' or ' + K('Enter') + ' fire, ' + K('G') + ' grenade, ' + K('R') + ' reload<br>' + K('P') + ' pause, ' + K('M') + ' sound</div>' +
-    '<div class="ht"><h2>iPad</h2>Hold and drag to aim and fire.<br>Tap the round buttons to reload or throw a grenade.<div class="p2">The driver steers with the pad: up for gas, down to brake.</div></div>' +
-    '<div class="hm"><h2>Mouse</h2>Move to aim, hold the left button to fire.<br>Right button throws a grenade.<div class="p2">The driver uses ' + K('W') + ' ' + K('A') + ' ' + K('S') + ' ' + K('D') + '.</div></div>';
+    '<div class="hk"><h2>Keyboard</h2><div class="p1">' + TURN1 + ' turn left and right<br>' + AIM1 + ' aim</div><div class="p2">Driver: ' + K('W') + ' gas ' + K('S') + ' brake ' + K('A') + ' ' + K('D') + ' steer</div><div class="p2">Gunner: ' + AIM2 + ' aim, hold past the edge to turn</div>' + K('F') + ' or ' + K(',') + ' face the closest dino<br>' + K('Space') + ' or ' + K('Enter') + ' fire, ' + K('G') + ' grenade, ' + K('R') + ' reload<br>' + K('P') + ' pause, ' + K('M') + ' sound</div>' +
+    '<div class="ht"><h2>iPad</h2>Hold and drag to aim and fire.<br>Drag to the left or right edge to turn, or tap a warning arrow.<br>Tap the round buttons to reload or throw a grenade.<div class="p2">The driver steers with the pad: up for gas, down to brake.</div></div>' +
+    '<div class="hm"><h2>Mouse</h2>Move to aim, hold the left button to fire.<br>Move to the left or right edge to turn.<br>Right button throws a grenade.<div class="p2">The driver uses ' + K('W') + ' ' + K('A') + ' ' + K('S') + ' ' + K('D') + '.</div></div>';
   $('help').innerHTML = HELP; $('help2').innerHTML = HELP;
   function showTips(s) {
     var two = players === 2, d = controls.device;
-    $('tips').innerHTML = d === 'touch' ? '<span>Hold and drag to aim and fire</span>' + (two ? '<span>Driver uses the round pad</span>' : '')
-      : (d === 'keys' ? '<span>' + (two ? AIM2 : AIM1) + ' aim</span><span>' + K('Space') + ' fire</span>' : '<span>Mouse aims, left button fires</span>') + '<span>' + K('G') + ' grenade</span><span>' + K('R') + ' reload</span>' + (two ? '<span>Driver ' + K('W') + ' ' + K('A') + ' ' + K('S') + ' ' + K('D') + '</span>' : '');
+    $('tips').innerHTML = d === 'touch' ? '<span>Hold and drag to aim and fire</span><span>Drag to an edge to turn</span>' + (two ? '<span>Driver uses the round pad</span>' : '')
+      : (d === 'keys' ? '<span>' + (two ? AIM2 + ' aim, past the edge turns' : TURN1 + ' turn</span><span>' + AIM1 + ' aim') + '</span><span>' + K('F') + ' face the closest</span><span>' + K('Space') + ' fire</span>' : '<span>Mouse aims, left button fires</span><span>Move to an edge to turn</span>') + '<span>' + K('G') + ' grenade</span><span>' + K('R') + ' reload</span>' + (two ? '<span>Driver ' + K('W') + ' ' + K('A') + ' ' + K('S') + ' ' + K('D') + '</span>' : '');
     $('tips').classList.add('show'); tipsTimer = s;
   }
   function banner(sub, title) { $('wb-sub').textContent = sub; $('wb-title').textContent = title; $('wave-banner').classList.add('show'); bannerTimer = 2.8; }
@@ -216,11 +217,12 @@
 
   // ---------------------------------------------------------------- controls
   var controls = window.DinoConvoyControls.create({
-    win: window, doc: document, canvas: renderer.domElement, stick: $('stick'), knob: $('knob'), btnReload: $('btn-reload'), btnGrenade: $('btn-grenade'),
+    win: window, doc: document, canvas: renderer.domElement, stick: $('stick'), knob: $('knob'), btnReload: $('btn-reload'), btnGrenade: $('btn-grenade'), cueLeft: $('cue-l'), cueRight: $('cue-r'),
     isPlaying: function () { return !paused && !!game && game.state.phase === 'playing'; },
     canPause: function () { return !!game && game.state.phase === 'playing' && !!scene && $('menu-overlay').classList.contains('hidden'); },
     onReload: function () { game.startReload(); },
     onGrenade: function () { var d = aim(); game.throwGrenade(d.x, d.y, d.z); },
+    onLook: lookRound,
     onFireStart: function () { var d = aim(); game.fireBullet(d.x, d.y, d.z); },
     onPause: togglePause, onMute: mute,
     onDevice: function (d) {
@@ -237,15 +239,59 @@
 
   var ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), aimDir = new THREE.Vector3(0, 0, -1), tv = new THREE.Vector3(), tw = new THREE.Vector3();
 
+  // How far in front of the eye a point is (negative: behind)
+  function aheadOf(x, y, z) { var e = camera.matrixWorld.elements; return -((x - camera.position.x) * e[8] + (y - camera.position.y) * e[9] + (z - camera.position.z) * e[10]); }
+  function wrap(a) { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; }
+  // Which way a dino is from straight behind the truck (+ is the player's left)
+  function bearing(d) { return wrap(Math.atan2(camera.position.x - d.x, camera.position.z - d.z) - game.state.truck.yaw); }
+  function aboard(d) { return d.state === 'on_deck' || d.state === 'boarding' || d.lungeTimer > 0; }
+  // Where the sight points, as a turn from the middle of the view
+  function sightAngle(x) { return x * 0.38 + Math.atan(x * Math.tan(camera.fov * Math.PI / 360) * camera.aspect); }
+
+  // Swing round to the most pressing dino. side: -1 left, 1 right, 0 any
+  function lookRound(side) {
+    var best = null, bs = 1e9, here = view.yaw - sightAngle(controls.x);
+    game.state.dinos.forEach(function (d) {
+      if (d.state === 'defeated') return;
+      var b = bearing(d), off = wrap(b - here); if (side && off * side > 0) return;
+      var s = Math.hypot(d.x - camera.position.x, d.z - camera.position.z) - (aboard(d) ? 40 : 0) + (!side && Math.abs(off) < 0.14 ? 30 : 0);
+      if (s < bs) { bs = s; best = d; }
+    });
+    view.look = best; view.lookT = 0;
+    if (!best && side) view.push = -side * 0.7;
+  }
+
+  function turnView(dt) {
+    var d = view.look, before = view.yaw;
+    if (controls.turn) { view.yaw -= controls.turn * 2.1 * dt; view.look = null; view.push = 0; }
+    else if (view.push) { var p = Math.sign(view.push) * Math.min(Math.abs(view.push), 3 * dt); view.yaw += p; view.push -= p; if (Math.abs(view.push) < 1e-3) view.push = 0; }
+    else if (d) {
+      view.lookT += dt;
+      if (d.state === 'defeated' || view.lookT > 1.2) view.look = null;
+      else {
+        var hold = controls.aiming(), ease = 1 - Math.exp(-dt * 11);
+        if (!hold) {
+          controls.x += (0 - controls.x) * ease;
+          if (aheadOf(d.x, d.y, d.z) > 0.5) { tv.set(d.x, d.y + d.height * 0.55, d.z).project(camera); controls.y += (clamp(tv.y, -0.8, 0.8) - controls.y) * ease; }
+        }
+        var off = wrap(bearing(d) - (view.yaw - sightAngle(controls.x))); view.yaw += clamp(off * ease, -5.5 * dt, 5.5 * dt);
+        if (Math.abs(off) < 0.03) view.look = null;
+      }
+    }
+    view.yaw = clamp(view.yaw, -LIMIT, LIMIT);
+    return view.yaw - before;
+  }
+
   // The dino closest to the sight, measured in half screen heights
   function nearest() {
     var st = game.state, best = null, bd = 0.6;
     for (var i = 0; i < st.dinos.length; i++) {
-      var d = st.dinos[i]; if (d.state === 'defeated' || d.z > camera.position.z - 0.6) continue;
+      var d = st.dinos[i]; if (d.state === 'defeated' || aheadOf(d.x, d.y + d.headOffsetY, d.z) < 0.5) continue;
+      var hp = E.headPos(d);
       for (var h = 0; h < 2; h++) {
-        tv.set(d.x, d.y + (h ? d.height * 0.52 : d.headOffsetY), d.z + (h ? 0 : d.radius * 0.45)); var wx = tv.x, wy = tv.y, wz = tv.z; tv.project(camera);
+        if (h) tv.set(d.x, d.y + d.height * 0.52, d.z); else tv.set(hp.x, hp.y, hp.z); var wx = tv.x, wy = tv.y, wz = tv.z; tv.project(camera);
         var dist = Math.hypot((tv.x - controls.x) * camera.aspect, tv.y - controls.y) + (h ? 0.02 : 0);
-        if (dist < bd && Math.abs(tv.x) < 1.05 && Math.abs(tv.y) < 1.05) { bd = dist; best = { x: tv.x, y: tv.y, d: dist, wx: wx, wy: wy, wz: wz, far: camera.position.z - d.z }; }
+        if (dist < bd && Math.abs(tv.x) < 1.05 && Math.abs(tv.y) < 1.05) { bd = dist; best = { x: tv.x, y: tv.y, d: dist, wx: wx, wy: wy, wz: wz, far: Math.hypot(wx - camera.position.x, wy - camera.position.y, wz - camera.position.z), id: d.id }; }
       }
     }
     return best;
@@ -256,7 +302,7 @@
     ndc.set(controls.x, controls.y); ray.setFromCamera(ndc, camera);
     var near = nearest(), far = near && near.d < 0.25 ? near.far : 24, o = game.getGunnerWorldPos(); o.y -= 0.10;
     tw.copy(ray.ray.origin).addScaledVector(ray.ray.direction, Math.max(2, far));
-    var help = controls.device === 'mouse' ? 0 : controls.device === 'touch' ? 0.085 : 0.075;
+    var help = controls.device === 'mouse' ? 0 : controls.device === 'touch' ? 0.085 : 0.09;
     if (near && near.d < help) { tv.set(near.wx, near.wy, near.wz); tw.lerp(tv, 0.8); }
     aimDir.set(tw.x - o.x, tw.y - o.y, tw.z - o.z).normalize();
     return aimDir;
@@ -267,17 +313,18 @@
   function syncCamera(dt) {
     var st = game.state, t = st.truck, b = st.bed, n = function (f, p) { return Math.sin(clock * f + p) * 0.6 + Math.sin(clock * f * 1.73 + p * 2.1) * 0.4; };
     var sh = b.shake * 0.05 + tremor * 0.05;
-    camL.set(n(31, 0) * sh * 0.6, 1.84 + b.heave * 0.78 + n(37, 1) * sh * 0.7, -0.46 + kick * 0.012);
+    camL.set(n(31, 0) * sh * 0.6, 2.0 + b.heave * 0.78 + n(37, 1) * sh * 0.7, -1.0);
     eul.set(t.pitch + b.pitch * 0.72, 0, -(t.roll + b.roll * 0.72), 'YXZ'); camL.applyEuler(eul).applyAxisAngle(UP, t.yaw);
     camera.position.set(t.x + camL.x, t.y + camL.y, t.z + camL.z);
-    camera.rotation.set(-0.12 + controls.y * 0.26 + (t.pitch * 0.55 + b.pitch * 0.45) + kick * 0.006 + n(1.1, 3) * 0.004 + n(41, 2) * sh * 0.25, t.yaw - controls.x * 0.38 + n(0.9, 5) * 0.004, -(t.roll * 0.55 + b.roll * 0.45) + n(29, 4) * sh * 0.3);
+    var rel = view.yaw - controls.x * 0.38, tp = t.pitch * 0.55 + b.pitch * 0.45, tr = -(t.roll * 0.55 + b.roll * 0.45), c = Math.cos(rel), s = Math.sin(rel), j = Math.sin(jolt * Math.PI) * jolt;
+    camera.rotation.set(-0.09 + controls.y * 0.28 + tp * c - tr * s + kick * 0.006 + n(1.1, 3) * 0.004 + n(41, 2) * sh * 0.25 - j * 0.05, t.yaw + rel + n(0.9, 5) * 0.004 + j * joltSide * 0.07, tr * c + tp * s + n(29, 4) * sh * 0.3 + j * joltSide * 0.06);
     camera.updateMatrixWorld();
   }
 
   var lastSpin = 0;
   function sync(dt) {
     var st = game.state, t = st.truck, b = st.bed, i, id, seen;
-    kick = Math.max(0, kick - dt * 9); tremor = Math.max(0, tremor - dt * 3.2);
+    kick = Math.max(0, kick - dt * 9); tremor = Math.max(0, tremor - dt * 3.2); jolt = Math.max(0, jolt - dt * 2.6);
     rig.root.position.set(t.x, t.y, t.z); rig.root.rotation.set(0, t.yaw, 0);
     rig.chassis.rotation.set(t.pitch, 0, -t.roll);
     rig.bed.position.set((Math.random() - 0.5) * 0.03 * b.shake, b.heave + (Math.random() - 0.5) * 0.03 * b.shake, 0);
@@ -294,7 +341,9 @@
     var dir = aim();
     rig.root.updateMatrixWorld(true); rig.gunPivot.getWorldPosition(mz);
     ld.copy(camera.position).addScaledVector(ray.ray.direction, 24).sub(mz).applyQuaternion(rig.bed.getWorldQuaternion(qi).invert()).normalize();
-    rig.gunPivot.rotation.set(Math.asin(clamp(ld.y, -0.7, 0.7)), Math.atan2(-ld.x, -ld.z), 0);
+    // the arm stays in front of the player; the rifle itself swings on to the sight
+    var face = view.yaw - controls.x * 0.38; rig.gunPivot.rotation.y = face;
+    rig.gunArm.rotation.set(Math.asin(clamp(ld.y, -0.7, 0.7)), wrap(Math.atan2(-ld.x, -ld.z) - face), 0); rig.gunArm.position.x = 0.25 - Math.max(0, controls.x) * 0.24;
     rig.gunBody.position.set(0, 0, b.recoil * 0.045); rig.gunBody.rotation.x = b.recoil * 0.022;
     var flash = st.weapon.muzzleFlash > 0;
     rig.muzzleFlash.visible = flash; if (flash) { rig.muzzleFlash.material.rotation = Math.random() * 6.28; rig.muzzleFlash.scale.setScalar(0.30 + Math.random() * 0.22); }
@@ -310,7 +359,7 @@
       if (d.state === 'chasing') { // each footfall lifts dirt; heavy ones shake the truck
         var s = Math.floor(d.stridePhase / Math.PI);
         if (s !== m.userData.steps) {
-          m.userData.steps = s; var big = d.height > 2.3, sz = d.height / 2, sd = s % 2 ? 1 : -1, cy = Math.cos(d.yaw), sy = Math.sin(d.yaw), w = d.radius * 0.35 * sd, away = camera.position.z - d.z;
+          m.userData.steps = s; var big = d.height > 2.3, sz = d.height / 2, sd = s % 2 ? 1 : -1, cy = Math.cos(d.yaw), sy = Math.sin(d.yaw), w = d.radius * 0.35 * sd, away = Math.hypot(camera.position.x - d.x, camera.position.z - d.z);
           if (away < 45) fx.footfall(m.position.x + cy * w + sy * 0.35 * sz, m.position.z - sy * w + cy * 0.35 * sz, sz, big);
           if (d.boss) { tremor = Math.max(tremor, clamp(1.1 - away / 34, 0, 1)); if (audio.playFootstep) audio.playFootstep(clamp(1.1 - away / 40, 0, 1)); }
         }
@@ -358,39 +407,64 @@
         case 'grenade_explode': audio.playExplosion(); fx.explode(ev.x, ev.y, ev.z); tremor = Math.max(tremor, clamp(1.5 - Math.abs(t.z - ev.z) / 26, 0.2, 1)); break;
         case 'suspension_thud': audio.playSuspensionThud(ev.strength); break;
         case 'ground_hit': if (t.z - ev.z < 70) fx.dirtHit(ev.x, ev.y, ev.z); break;
-        case 'truck_hit': audio.playTruckHit(); hurt = 1; tremor = Math.max(tremor, 0.9); if (Math.random() < 0.5) audio.playRoar(ev.type === 'trex'); break;
-        case 'dino_boarded': audio.playDeckLand(); audio.playRoar(false); fx.sparks(ev.x, t.y + 1.16, t.z - 2.6, t.vx, t.vz, 5); break;
-        case 'dino_scratch': audio.playClawScratch(); hurt = Math.max(hurt, 0.7); fx.sparks(ev.x, ev.y, ev.z, t.vx, t.vz, 14); break;
+        case 'dino_boarded': audio.playDeckLand(); audio.playRoar(false); tv.set(ev.x - t.x, 0, ev.z - t.z).multiplyScalar(0.8); fx.sparks(t.x + tv.x, t.y + 1.2, t.z + tv.z, t.vx, t.vz, 5); break;
+        case 'dino_scratch': audio.playClawScratch(); break;
+        case 'dino_bite': audio.playTruckHit(); audio.playRoar(ev.dinoType === 'trex'); tremor = Math.max(tremor, 0.6); break;
+        case 'gunner_hurt': struck(ev); break;
         case 'dino_hit': audio.playHitMarker(ev.headshot); hitTimer = ev.headshot ? 0.2 : 0.13; $('crosshair').className = ev.headshot ? 'crit' : 'hit'; fx.dinoHit(ev.x, ev.y, ev.z, t.vz, false, false); break;
         case 'dino_defeated': audio.playHitMarker(true); audio.playRoar(ev.boss); hitTimer = 0.22; $('crosshair').className = 'crit'; fx.dinoHit(ev.x, ev.y + 1, ev.z, t.vz, false, true); break;
         case 'boss_spawn': audio.playRoar(true); tremor = 1; banner('Something big is coming', ev.name); break;
         case 'wave_start': banner('Wave ' + ev.wave + ' of ' + st.totalWaves, ev.label.replace(/^Wave \d+: /, '')); break;
-        case 'wave_clear': banner('Wave cleared', 'Truck patched up, 2 more grenades'); break;
+        case 'wave_clear': banner('Wave cleared', st.truck.hp >= st.truck.maxHp ? '2 more grenades' : (players === 2 ? 'You get 2 hearts back' : 'You get a heart back') + ' and 2 more grenades'); break;
         case 'level_won': endTimer = 1.8; endMode = 'won'; break;
         case 'game_over': endTimer = 0.45; endMode = 'lost'; break;
       }
     });
   }
-  var endTimer = 0, endMode = null;
+  var endTimer = 0, endMode = null, taught = false;
+
+  // Claws or teeth reached the player: slashes across the screen from that side, a jolt, a lost heart
+  function struck(ev) {
+    var off = wrap(bearing(ev) - (view.yaw - controls.x * 0.38)), left = Math.abs(off) > 0.35 ? off > 0 : ev.side > 0, el = $('slash');
+    hurt = 1; jolt = 1; joltSide = left ? -1 : 1;
+    $('vignette').style.setProperty('--hx', left ? '72%' : '28%');
+    el.setAttribute('class', ''); void el.getBoundingClientRect(); el.setAttribute('class', (left ? 'on' : 'on flip') + (ev.amount > 10 ? ' deep' : ''));
+    var h = $('hearts'); h.className = ''; void h.offsetWidth; h.className = 'hit';
+  }
+
+  // Arrows at the edges for dinos outside the view: amber when coming, red when they can reach the player
+  function cues() {
+    var st = game.state, lv = [0, 0], half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), mid = view.yaw - controls.x * 0.38;
+    if (st.phase === 'playing') st.dinos.forEach(function (d) {
+      if (d.state === 'defeated' || Math.hypot(d.x - camera.position.x, d.z - camera.position.z) > 27) return;
+      var off = wrap(bearing(d) - mid); if (Math.abs(off) < half * 0.9) return;
+      var k = off > 0 ? 0 : 1; lv[k] = Math.max(lv[k], aboard(d) ? 2 : 1);
+    });
+    ['cue-l', 'cue-r'].forEach(function (id, k) { var c = 'cue' + (lv[k] ? ' on' : '') + (lv[k] > 1 ? ' hot' : ''); if (shown[id] !== c) { shown[id] = c; $(id).className = c; } });
+    if ((lv[0] || lv[1]) && !taught) { taught = true; banner(lv[0] ? 'Turn left' : 'Turn right', 'One from the side!'); showTips(6); }
+  }
 
   var shown = {};
   function text(id, v) { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } }
   function css(id, k, v) { var key = id + k; if (shown[key] !== v) { shown[key] = v; $(id).style[k] = v; } }
   function hud(dt) {
     var st = game.state, t = st.truck, w = st.weapon, i;
-    text('hud-hp', Math.ceil(t.hp)); css('hud-hp-bar', 'width', Math.max(0, t.hp / t.maxHp * 100).toFixed(0) + '%');
-    var c = 'fill' + (t.hp < 30 ? ' danger' : t.hp < 60 ? ' warn' : ''); if (shown.hpc !== c) { shown.hpc = c; $('hud-hp-bar').className = c; }
+    if (shown.hp !== t.hp) {
+      shown.hp = t.hp; $('hearts').setAttribute('aria-label', 'Life: ' + t.hp / 20 + ' of ' + t.maxHp / 20 + ' hearts');
+      for (i = 0; i < 5; i++) $('hearts').children[i].className = t.hp >= i * 20 + 20 ? 'full' : t.hp > i * 20 ? 'half' : '';
+    }
     text('hud-score', st.score.toLocaleString()); text('hud-wave', 'Wave ' + (st.waveIndex + 1) + ' of ' + st.totalWaves); text('hud-mph', Math.round(t.speed * 2.24));
     ['w-fl', 'w-fr', 'w-rl', 'w-rr'].forEach(function (id, k) { css(id, 'height', clamp(Math.round((50 + t.wheelDrop[k] * 140) / 5) * 5, 10, 100) + '%'); });
     text('hud-ammo', w.ammo); text('hud-reload-hint', w.reloading ? 'Reloading' : w.ammo <= 8 ? 'Running low' : 'Rounds');
     var low = !w.reloading && w.ammo <= 8; if (shown.low !== low) { shown.low = low; $('btn-reload').classList.toggle('low', low); }
     text('hud-grenades', w.grenades); var none = w.grenades <= 0; if (shown.none !== none) { shown.none = none; $('btn-grenade').disabled = none; }
     $('reload-arc').style.strokeDasharray = w.reloading ? (107 * (1 - w.reloadTimer / w.reloadDuration)).toFixed(1) + ' 200' : '0 200';
-    var boss = null, on = 0;
-    for (i = 0; i < st.dinos.length; i++) { var d = st.dinos[i]; if (d.state === 'on_deck' || d.state === 'boarding') on++; if (d.boss && d.state === 'chasing') boss = d; }
-    css('deck-alert', 'display', on ? 'block' : 'none'); if (on) text('deck-alert', on > 1 ? on + ' on the tailgate!' : 'On the tailgate!');
+    var boss = null, on = 0, up = 0;
+    for (i = 0; i < st.dinos.length; i++) { var d = st.dinos[i]; if (d.state === 'on_deck' || d.state === 'boarding') { on++; if (d.climb >= 1) up++; } if (d.boss && d.state === 'chasing') boss = d; }
+    css('deck-alert', 'display', on ? 'block' : 'none'); if (on) text('deck-alert', up ? (up > 1 ? up + ' are scratching you!' : "It's scratching you!") : on > 1 ? on + ' climbing aboard!' : 'Climbing aboard!');
+    cues();
     css('boss-bar-wrap', 'display', boss ? 'block' : 'none'); if (boss) { text('boss-name', boss.name); css('boss-bar-fill', 'width', Math.round(boss.hp / boss.maxHp * 100) + '%'); }
-    hurt = Math.max(0, hurt - dt * 2.2); css('vignette', 'opacity', Math.max(hurt * 0.75, t.hp < 25 ? 0.35 + 0.12 * Math.sin(clock * 5) : 0).toFixed(2));
+    hurt = Math.max(0, hurt - dt * 2.2); css('vignette', 'opacity', Math.max(hurt * 0.9, t.hp <= 20 ? 0.35 + 0.12 * Math.sin(clock * 5) : 0).toFixed(2));
     if (hitTimer > 0) { hitTimer -= dt; if (hitTimer <= 0) $('crosshair').className = ''; }
     $('crosshair').style.transform = 'translate(' + ((controls.x + 1) / 2 * window.innerWidth).toFixed(1) + 'px,' + ((1 - controls.y) / 2 * window.innerHeight).toFixed(1) + 'px)';
     if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('wave-banner').classList.remove('show'); }
@@ -418,8 +492,9 @@
     if (controls.device === 'keys') { // when the truck swings, keep the sight on the same spot of the trail
       var turn = game.state.truck.yaw - lastYaw; if (Math.abs(turn) < 0.2) controls.x = clamp(controls.x + turn / (0.38 + Math.tan(camera.fov * Math.PI / 360) * camera.aspect), -0.98, 0.98);
     }
-    lastYaw = game.state.truck.yaw;
     controls.update(dt, camera.aspect, controls.device === 'keys' ? nearest() : null);
+    lastYaw = game.state.truck.yaw;
+    turnView(dt); syncCamera(0);
     if (playing && controls.firing()) { var d = aim(); game.fireBullet(d.x, d.y, d.z); }
     game.update(dt, { steer: controls.steer, throttle: controls.throttle });
     events(); sync(dt); hud(dt);
@@ -429,6 +504,6 @@
   }
 
   missionCards(); setPlayers(1);
-  window.DinoConvoyPage = { state: function () { return game && game.state; }, game: function () { return game; }, controls: controls, renderer: renderer, camera: camera, isPaused: function () { return paused; }, isReady: function () { return ready; } };
+  window.DinoConvoyPage = { state: function () { return game && game.state; }, game: function () { return game; }, controls: controls, renderer: renderer, camera: camera, isPaused: function () { return paused; }, view: view, look: lookRound, isReady: function () { return ready; } };
   requestAnimationFrame(frame);
 })();

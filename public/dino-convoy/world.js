@@ -128,7 +128,7 @@
     // ---- ground: rows follow the road so ruts stay crisp
     var U = [0, 0.4, 0.75, 1.0, 1.25, 1.55, 1.95, 2.5, 3.2, 4.0, 4.8, 5.6, 6.5, 7.6, 9, 10.8, 13, 16, 20, 25, 32, 42, 56];
     var us = U.slice(1).map(function (x) { return -x; }).reverse().concat(U), NC = us.length;
-    var STEP = 1.0, AHEAD = 14, NR = 132, base0 = NaN;
+    var STEP = 1.0, AHEAD = 44, NR = 160, base0 = NaN;
     var gpos = new Float32Array(NC * NR * 3), gnor = new Float32Array(NC * NR * 3), gu = new Float32Array(NC * NR);
     var gi = [];
     for (var r = 0; r < NR - 1; r++) for (var c = 0; c < NC - 1; c++) { var a = r * NC + c; gi.push(a, a + 1, a + NC, a + 1, a + NC + 1, a + NC); }
@@ -355,7 +355,7 @@
     var barkMat = keep(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, roughness: 0.94, metalness: 0, envMapIntensity: K.envI, color: col(biomeId === 'volcanic' ? 0x4a4442 : 0xb3a897) }));
 
     // ---- scattering: every kind has slots that hop to the front once the truck has left them behind
-    var FAR = 112, NEAR = 15, SPAN = FAR + NEAR, sets = [], dm = new THREE.Object3D();
+    var FAR = 108, NEAR = 42, SPAN = FAR + NEAR, sets = [], dm = new THREE.Object3D();
     function scatter(count, meshes, place) {
       var slots = [], used = [];
       meshes.forEach(function (list) { list.forEach(function (m) { m.count = 0; m.frustumCulled = false; scene.add(m); }); });
@@ -447,7 +447,7 @@
     var up = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
     function updateShafts(tz) {
       for (var i = 0; i < shafts.length; i++) {
-        var m = shafts[i], sp = 72, ph = i / shafts.length * sp, lap = Math.floor((tz - 7 - ph) / sp), z = ph + lap * sp, seed = i * 3.3 + lap * 7.7;
+        var m = shafts[i], sp = 90, ph = i / shafts.length * sp, lap = Math.floor((tz + 22 - ph) / sp), z = ph + lap * sp, seed = i * 3.3 + lap * 7.7;
         if (m.userData.z === z) continue; m.userData.z = z;
         var x = engine.roadCenterX(z, biomeId) + (h1(seed) - 0.5) * 22; m.position.set(x, H(x, z) - 0.5, z);
         qa.setFromUnitVectors(up, sunDir); qb.setFromAxisAngle(up, 0.6 + h1(seed + 1) * 0.6); m.quaternion.copy(qa).multiply(qb);
@@ -461,8 +461,8 @@
         updateGround(tz); updateScatter(tz); updateShafts(tz);
         if (cam) sky.position.copy(cam.position);
         // follow the road behind the truck; snap to whole shadow texels so edges don't crawl
-        var cx = engine.roadCenterX(tz - 17, biomeId), cy = H(cx, tz - 17), g = 54 / sun.shadow.mapSize.x * 8;
-        cx = Math.round(cx / g) * g; var cz = Math.round((tz - 17) / g) * g; cy = Math.round(cy);
+        var cx = engine.roadCenterX(tz - 11, biomeId), cy = H(cx, tz - 11), g = 54 / sun.shadow.mapSize.x * 8;
+        cx = Math.round(cx / g) * g; var cz = Math.round((tz - 11) / g) * g; cy = Math.round(cy);
         sun.target.position.set(cx, cy, cz); sun.position.set(cx + sunDir.x * 55, cy + sunDir.y * 55, cz + sunDir.z * 55); sun.target.updateMatrixWorld();
       },
       dispose: function () { disposables.forEach(function (d) { if (d.dispose) d.dispose(); }); },

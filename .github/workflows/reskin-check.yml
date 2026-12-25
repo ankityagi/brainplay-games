@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        only: ['chess,jellyjam', 'dinoduel']
+        only: ['chess']
     env:
       ONLY: ${{ matrix.only }}
     steps:

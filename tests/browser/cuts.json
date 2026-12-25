@@ -1,14 +1,153 @@
 [
- {"id":"leafleap","film":"leafleap4","still":36,"from":20,"to":62,"crop":[440,410,1264,790],"w":960,"lw":560,"q":42},
- {"id":"racing","film":"racing2","still":20,"from":4,"to":35,"crop":[80,100,800,500]},
- {"id":"dinotrucks","film":"dinotrucks2","still":66,"from":54,"to":90,"crop":[0,40,896,560],"q":45},
- {"id":"basketball","film":"basketball2","still":128,"from":124,"to":157,"crop":[180,125,616,385]},
- {"id":"cricket","film":"cricket","still":42,"from":30,"to":72,"crop":[260,120,1440,900],"q":32},
- {"id":"dinoduel","film":"dinoduel","still":54,"from":42,"to":84,"crop":[360,290,1216,760]},
- {"id":"jellyjam","film":"jellyjam","still":14,"from":0,"to":36,"crop":[250,520,1088,680]},
- {"id":"snake","film":"snake","still":144,"crop":[424,104,1066,666]},
- {"id":"chess","film":"chess","still":3,"crop":[384,560,1152,720]},
- {"id":"blaster","film":"blaster","still":26,"crop":[390,180,1480,925]},
- {"id":"dino","film":"dino","still":14,"crop":[226,110,1452,907]},
- {"id":"roboshooter","film":"roboshooter","still":66,"crop":[262,112,1390,869]}
+{
+"id": "leafleap",
+"film": "leafleap4",
+"still": 36,
+"from": 20,
+"to": 62,
+"crop": [
+440,
+410,
+1264,
+790
+],
+"w": 960,
+"lw": 560,
+"q": 42
+},
+{
+"id": "racing",
+"film": "racing2",
+"still": 20,
+"from": 4,
+"to": 35,
+"crop": [
+80,
+100,
+800,
+500
+]
+},
+{
+"id": "dinotrucks",
+"film": "dinotrucks2",
+"still": 66,
+"from": 54,
+"to": 90,
+"crop": [
+0,
+40,
+896,
+560
+],
+"q": 45
+},
+{
+"id": "basketball",
+"film": "basketball2",
+"still": 128,
+"from": 124,
+"to": 157,
+"crop": [
+180,
+125,
+616,
+385
+]
+},
+{
+"id": "cricket",
+"film": "cricket",
+"still": 42,
+"from": 30,
+"to": 72,
+"crop": [
+260,
+120,
+1440,
+900
+],
+"q": 32
+},
+{
+"id": "dinoduel",
+"film": "dinoduel",
+"still": 18,
+"from": 14,
+"to": 54,
+"crop": [
+250,
+360,
+1152,
+720
+]
+},
+{
+"id": "jellyjam",
+"film": "jellyjam",
+"still": 6,
+"from": 2,
+"to": 32,
+"crop": [
+230,
+440,
+1216,
+760
+]
+},
+{
+"id": "snake",
+"film": "snake",
+"still": 144,
+"crop": [
+424,
+104,
+1066,
+666
+]
+},
+{
+"id": "chess",
+"film": "chess",
+"still": 3,
+"crop": [
+384,
+560,
+1152,
+720
+]
+},
+{
+"id": "blaster",
+"film": "blaster",
+"still": 26,
+"crop": [
+390,
+180,
+1480,
+925
+]
+},
+{
+"id": "dino",
+"film": "dino",
+"still": 14,
+"crop": [
+226,
+110,
+1452,
+907
+]
+},
+{
+"id": "roboshooter",
+"film": "roboshooter",
+"still": 66,
+"crop": [
+262,
+112,
+1390,
+869
+]
+}
 ]

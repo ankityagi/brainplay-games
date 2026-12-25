@@ -10,14 +10,15 @@ async function t(name, opts, fn) {
   try { await fn(p, ctx); if (errs.length) throw new Error(errs[0]); console.log('ok', name); } catch (e) { failed++; console.log('FAIL', name, e.message.split('\n')[0]); }
   await ctx.close();
 }
+const OFF = process.env.STATIC || S;
 const ok = (v, m) => { if (!v) throw new Error(m); };
 await t('works with no internet after one visit', { serviceWorkers: 'allow' }, async (p, ctx) => {
-  await p.goto(S + '/'); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(9000);
+  await p.goto(OFF + '/'); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(9000);
   await ctx.setOffline(true); await p.reload(); await p.waitForSelector('.bp-card');
   for (const y of [600, 1400, 2400, 3400]) { await p.evaluate((v) => scrollTo(0, v), y); await p.waitForTimeout(400); }
   const r = await p.evaluate(async () => { await document.fonts.ready; return { bad: [...document.images].filter((i) => i.complete && !i.naturalWidth).map((i) => i.src), n: document.images.length, font: document.fonts.check('20px "Lilita One"') && [...document.fonts].filter((f) => f.status === 'loaded').length }; });
   ok(!r.bad.length, 'missing pictures ' + r.bad); ok(r.n >= 12, 'pictures ' + r.n); ok(r.font >= 2, 'fonts ' + r.font);
-  await p.goto(S + '/#/jellyjam'); await p.waitForTimeout(1500); ok(await p.frames()[1].evaluate(() => !!window.JellyJam), 'a game opens offline');
+  await p.goto(OFF + '/#/jellyjam'); await p.waitForTimeout(1500); ok(await p.frames()[1].evaluate(() => !!window.JellyJam), 'a game opens offline');
 });
 await t('keyboard: Tab to a card, its clip plays, Enter opens it', {}, async (p) => {
   await p.goto(S + '/'); await p.waitForTimeout(1500);

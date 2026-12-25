@@ -768,8 +768,8 @@
         if (showFlash) truckRig.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
         truckRig.muzzleLight.intensity = showFlash ? 3.5 : 0;
 
-        // 4. Scrolling Terrain & Scenery
-        env.update(t.x, t.z);
+        // 4. Scrolling Terrain, Wind Sway & Scenery
+        env.update(t.x, t.z, st.time);
 
         // 5. Soft Billowing Tire Dust Plumes
         dustAccum += dt * t.speed;

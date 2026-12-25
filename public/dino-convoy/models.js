@@ -8,14 +8,12 @@
     return c;
   }
 
-  // Deterministic pseudo-random helper for repeatable procedural textures & rock sculpting
   function hash2(x, y) {
     var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
     return n - Math.floor(n);
   }
 
-  // --- Organic Lofted Mesh Builder (creates smooth, muscular, curved 3D meshes with zero boxiness) ---
-  // rings: array of { z, y, rx, ry, ridge? } where cross-section is an organic ellipse with optional dorsal ridge
+  // --- Organic Lofted Mesh Builder with Closed End Caps & Outward Normals ---
   function createLoftedMesh(THREE, rings, radialSegs, mat) {
     radialSegs = radialSegs || 16;
     var numRings = rings.length;
@@ -35,11 +33,8 @@
         var ca = Math.cos(ang);
         var sa = Math.sin(ang);
 
-        // Organic dorsal ridge along top (sa near +1) and subtle belly flattening (sa < 0)
-        var rx = r.rx;
-        var ry = r.ry;
-        var x = ca * rx;
-        var y = sa * ry;
+        var x = ca * r.rx;
+        var y = sa * r.ry;
         if (sa > 0.65 && ridge > 0) {
           y += Math.pow((sa - 0.65) / 0.35, 2) * ridge;
         }
@@ -75,6 +70,26 @@
     return mesh;
   }
 
+  // Inject subtle GPU vertex-shader wind sway into StandardMaterial foliage & undergrowth
+  function applyWindShader(mat, windUniforms, strength, freq) {
+    mat.onBeforeCompile = function (shader) {
+      shader.uniforms.uTime = windUniforms.uTime;
+      shader.uniforms.uWindStr = { value: strength };
+      shader.uniforms.uWindFreq = { value: freq };
+      shader.vertexShader =
+        'uniform float uTime;\nuniform float uWindStr;\nuniform float uWindFreq;\n' +
+        shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n' +
+        'float wPhase = uTime * uWindFreq + position.x * 0.7 + position.z * 0.7;\n' +
+        'float wFactor = max(0.0, uv.y) * uWindStr;\n' +
+        'transformed.x += sin(wPhase) * wFactor;\n' +
+        'transformed.z += cos(wPhase * 0.83) * wFactor * 0.6;\n'
+      );
+    };
+  }
+
   // --- High-Resolution Procedural PBR Textures ---
   function createSkyEnvTexture(THREE, biomeId) {
     var c = makeCanvas(512, 256);
@@ -82,55 +97,53 @@
     var grad = ctx.createLinearGradient(0, 0, 0, 256);
 
     if (biomeId === 'canyon') {
-      grad.addColorStop(0.0, '#1d4473');
-      grad.addColorStop(0.32, '#5a83a8');
-      grad.addColorStop(0.50, '#e3a66d');
-      grad.addColorStop(0.55, '#c77f4d');
-      grad.addColorStop(1.0, '#5a311c');
+      grad.addColorStop(0.0, '#183b66');
+      grad.addColorStop(0.32, '#537ba1');
+      grad.addColorStop(0.50, '#e3a264');
+      grad.addColorStop(0.55, '#bd7542');
+      grad.addColorStop(1.0, '#4d2816');
     } else if (biomeId === 'volcanic') {
-      grad.addColorStop(0.0, '#121016');
-      grad.addColorStop(0.35, '#2b2025');
-      grad.addColorStop(0.49, '#a64424');
-      grad.addColorStop(0.55, '#3b2420');
-      grad.addColorStop(1.0, '#171214');
+      grad.addColorStop(0.0, '#100e14');
+      grad.addColorStop(0.35, '#261c21');
+      grad.addColorStop(0.49, '#a64120');
+      grad.addColorStop(0.55, '#361f1b');
+      grad.addColorStop(1.0, '#140f11');
     } else {
-      // Misty golden-hour forest sky
-      grad.addColorStop(0.0, '#365878');
-      grad.addColorStop(0.30, '#7294a8');
-      grad.addColorStop(0.48, '#d4cbb8');
-      grad.addColorStop(0.54, '#8fa197');
-      grad.addColorStop(1.0, '#2c3627');
+      // Atmospheric misty Pacific Northwest forest sky
+      grad.addColorStop(0.0, '#2c4c6b');
+      grad.addColorStop(0.28, '#628399');
+      grad.addColorStop(0.48, '#cfc5b0');
+      grad.addColorStop(0.54, '#7f9186');
+      grad.addColorStop(1.0, '#222b1e');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 256);
 
-    // Glowing sun disc & atmospheric halo
     var sunX = biomeId === 'canyon' ? 350 : 310;
     var sunY = biomeId === 'volcanic' ? 124 : 96;
-    var sunGrad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, 72);
+    var sunGrad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, 74);
     if (biomeId === 'volcanic') {
       sunGrad.addColorStop(0, 'rgba(255,140,60,0.9)');
       sunGrad.addColorStop(0.3, 'rgba(220,70,25,0.45)');
       sunGrad.addColorStop(1, 'rgba(220,70,25,0)');
     } else {
-      sunGrad.addColorStop(0, 'rgba(255,250,230,0.95)');
-      sunGrad.addColorStop(0.25, 'rgba(255,226,170,0.45)');
-      sunGrad.addColorStop(1, 'rgba(255,226,170,0)');
+      sunGrad.addColorStop(0, 'rgba(255,248,225,0.95)');
+      sunGrad.addColorStop(0.25, 'rgba(255,222,162,0.45)');
+      sunGrad.addColorStop(1, 'rgba(255,222,162,0)');
     }
     ctx.fillStyle = sunGrad;
     ctx.fillRect(0, 0, 512, 256);
 
-    // Layered realistic clouds
-    for (var i = 0; i < 38; i++) {
+    for (var i = 0; i < 42; i++) {
       var cx = hash2(i, 1.3) * 512;
-      var cy = 24 + hash2(i, 4.7) * 86;
-      var rw = 26 + hash2(i, 7.1) * 62;
-      var rh = 7 + hash2(i, 9.2) * 16;
+      var cy = 22 + hash2(i, 4.7) * 88;
+      var rw = 26 + hash2(i, 7.1) * 64;
+      var rh = 6 + hash2(i, 9.2) * 15;
       ctx.fillStyle = biomeId === 'volcanic'
-        ? 'rgba(30,22,24,0.45)'
+        ? 'rgba(28,20,22,0.48)'
         : biomeId === 'canyon'
-          ? 'rgba(255,230,200,0.22)'
-          : 'rgba(240,245,248,0.26)';
+          ? 'rgba(255,226,195,0.22)'
+          : 'rgba(235,242,246,0.28)';
       ctx.beginPath();
       ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -148,19 +161,18 @@
     var bump = makeCanvas(512, 512);
     var bctx = bump.getContext('2d');
 
-    cctx.fillStyle = '#2d3238';
+    cctx.fillStyle = '#262b30';
     cctx.fillRect(0, 0, 512, 512);
     bctx.fillStyle = '#383838';
     bctx.fillRect(0, 0, 512, 512);
 
-    // Deep stamped pickup bed corrugations
     for (var x = 0; x < 512; x += 64) {
       var g = cctx.createLinearGradient(x, 0, x + 64, 0);
-      g.addColorStop(0.0, '#1e2227');
-      g.addColorStop(0.15, '#3b414a');
-      g.addColorStop(0.5, '#32373f');
-      g.addColorStop(0.85, '#3d444d');
-      g.addColorStop(1.0, '#1c2025');
+      g.addColorStop(0.0, '#191d21');
+      g.addColorStop(0.15, '#343a42');
+      g.addColorStop(0.5, '#2b3037');
+      g.addColorStop(0.85, '#363d46');
+      g.addColorStop(1.0, '#171b1f');
       cctx.fillStyle = g;
       cctx.fillRect(x, 0, 64, 512);
 
@@ -173,14 +185,13 @@
       bctx.fillRect(x, 0, 64, 512);
     }
 
-    // Fine diamond-plate raised lugs
     for (var gy = 10; gy < 512; gy += 20) {
       for (var gx = 10; gx < 512; gx += 20) {
         var ang = ((gx + gy) / 20) % 2 === 0 ? 0.785 : -0.785;
         cctx.save();
         cctx.translate(gx, gy);
         cctx.rotate(ang);
-        cctx.fillStyle = 'rgba(185,198,212,0.22)';
+        cctx.fillStyle = 'rgba(180,192,206,0.20)';
         cctx.fillRect(-5, -1.6, 10, 3.2);
         cctx.restore();
 
@@ -193,21 +204,20 @@
       }
     }
 
-    // Realistic scratches, wear marks, and dried mud dust
-    for (var s = 0; s < 160; s++) {
+    for (var s = 0; s < 180; s++) {
       var sx = hash2(s, 2.1) * 512;
       var sy = hash2(s, 5.7) * 512;
-      cctx.strokeStyle = 'rgba(190,200,210,0.16)';
+      cctx.strokeStyle = 'rgba(195,205,215,0.16)';
       cctx.lineWidth = 1;
       cctx.beginPath();
       cctx.moveTo(sx, sy);
       cctx.lineTo(sx + (hash2(s, 8.3) - 0.5) * 44, sy + (hash2(s, 9.1) - 0.5) * 44);
       cctx.stroke();
     }
-    for (var m = 0; m < 650; m++) {
+    for (var m = 0; m < 700; m++) {
       var mx = hash2(m, 3.3) * 512;
       var my = hash2(m, 6.4) * 512;
-      cctx.fillStyle = m % 2 === 0 ? 'rgba(98,74,48,0.20)' : 'rgba(20,18,16,0.18)';
+      cctx.fillStyle = m % 2 === 0 ? 'rgba(94,70,45,0.22)' : 'rgba(16,14,12,0.20)';
       cctx.beginPath();
       cctx.arc(mx, my, 1.5 + hash2(m, 1.9) * 5, 0, Math.PI * 2);
       cctx.fill();
@@ -226,17 +236,17 @@
     var c = makeCanvas(256, 256);
     var ctx = c.getContext('2d');
     var g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0.0, '#445746');
-    g.addColorStop(0.62, '#354538');
-    g.addColorStop(0.84, '#4b3f31'); // lower mud splatter band
-    g.addColorStop(1.0, '#5a4632');
+    g.addColorStop(0.0, '#3a4c3c');
+    g.addColorStop(0.62, '#2d3c30');
+    g.addColorStop(0.84, '#473b2d');
+    g.addColorStop(1.0, '#55412d');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
 
-    for (var i = 0; i < 420; i++) {
+    for (var i = 0; i < 450; i++) {
       var x = hash2(i, 1.2) * 256;
-      var y = 155 + hash2(i, 2.8) * 101;
-      ctx.fillStyle = 'rgba(84,62,40,0.34)';
+      var y = 150 + hash2(i, 2.8) * 106;
+      ctx.fillStyle = 'rgba(78,56,36,0.36)';
       ctx.beginPath();
       ctx.arc(x, y, 1 + hash2(i, 4.4) * 5.5, 0, Math.PI * 2);
       ctx.fill();
@@ -249,13 +259,13 @@
   function createTireTexture(THREE) {
     var c = makeCanvas(256, 256);
     var ctx = c.getContext('2d');
-    ctx.fillStyle = '#17191b';
+    ctx.fillStyle = '#141618';
     ctx.fillRect(0, 0, 256, 256);
     for (var y = 0; y < 256; y += 24) {
-      ctx.fillStyle = '#2a2e33';
+      ctx.fillStyle = '#25292e';
       ctx.fillRect(14, y + 3, 86, 13);
       ctx.fillRect(156, y + 12, 86, 13);
-      ctx.fillStyle = '#383028'; // mud in tread grooves
+      ctx.fillStyle = '#362d24';
       ctx.fillRect(108, y, 40, 20);
     }
     var tex = new THREE.CanvasTexture(c);
@@ -264,54 +274,177 @@
     return tex;
   }
 
-  function createPineFrondTexture(THREE) {
+  // High-detail 512x512 multi-branch Douglas fir / redwood foliage cluster texture
+  function createPineBoughTexture(THREE) {
+    var c = makeCanvas(512, 512);
+    var ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 512, 512);
+
+    function drawSubBranch(x0, y0, ang, len, depth) {
+      var x1 = x0 + Math.cos(ang) * len;
+      var y1 = y0 + Math.sin(ang) * len;
+
+      // Woody twig core
+      ctx.strokeStyle = depth === 0 ? '#3a2719' : '#4a3320';
+      ctx.lineWidth = depth === 0 ? 9 : 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+
+      // Dense overlapping realistic conifer needles along the twig
+      var steps = Math.floor(len * (depth === 0 ? 0.55 : 0.72));
+      for (var i = 0; i < steps; i++) {
+        var t = i / Math.max(1, steps);
+        var bx = x0 + (x1 - x0) * t;
+        var by = y0 + (y1 - y0) * t;
+        var nScale = (1 - t * 0.45) * (depth === 0 ? 34 : 26);
+
+        for (var side = -1; side <= 1; side += 2) {
+          var nAng = ang + side * (0.55 + hash2(i + depth * 91, side + t * 50) * 0.55);
+          var nLen = nScale * (0.62 + hash2(bx, by + side) * 0.52);
+          var shade = hash2(bx * 0.7, by * 0.9 + side);
+          // Rich dark-evergreen interior AO transitioning to sunlit pine tips
+          if (t < 0.3 && depth === 0) {
+            ctx.strokeStyle = '#132415';
+          } else if (shade > 0.72) {
+            ctx.strokeStyle = '#385932';
+          } else if (shade > 0.38) {
+            ctx.strokeStyle = '#254122';
+          } else {
+            ctx.strokeStyle = '#193018';
+          }
+          ctx.lineWidth = 2.4 + shade * 1.6;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(nAng) * nLen, by + Math.sin(nAng) * nLen);
+          ctx.stroke();
+        }
+      }
+
+      // Recursive lateral sub-twigs for lush organic silhouette
+      if (depth === 0) {
+        for (var s = 0; s < 10; s++) {
+          var st = 0.16 + (s / 10) * 0.76;
+          var sx = x0 + (x1 - x0) * st;
+          var sy = y0 + (y1 - y0) * st;
+          var sSide = s % 2 === 0 ? 1 : -1;
+          var sAng = ang + sSide * (0.55 + hash2(s, 3.7) * 0.35);
+          var sLen = (1 - st * 0.52) * 148;
+          drawSubBranch(sx, sy, sAng, sLen, 1);
+        }
+      }
+    }
+
+    // Main central bough + 2 flanking boughs for a full, volumetric cluster
+    drawSubBranch(256, 488, -Math.PI / 2, 430, 0);
+    drawSubBranch(256, 465, -Math.PI / 2 - 0.42, 310, 1);
+    drawSubBranch(256, 465, -Math.PI / 2 + 0.42, 310, 1);
+
+    var tex = new THREE.CanvasTexture(c);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  // Prehistoric forest fern / undergrowth tuft texture for instanced ground cover
+  function createFernTexture(THREE, biomeId) {
     var c = makeCanvas(256, 256);
     var ctx = c.getContext('2d');
     ctx.clearRect(0, 0, 256, 256);
 
-    // Central woody branch stem
-    ctx.strokeStyle = '#3f2d1e';
-    ctx.lineWidth = 6;
+    var fronds = 7;
+    for (var f = 0; f < fronds; f++) {
+      var frac = (f / (fronds - 1)) - 0.5;
+      var baseAng = -Math.PI / 2 + frac * 1.35;
+      var len = 165 + (1 - Math.abs(frac) * 1.4) * 58;
+      var x0 = 128 + frac * 22;
+      var y0 = 248;
+      var x1 = x0 + Math.cos(baseAng) * len;
+      var y1 = y0 + Math.sin(baseAng) * len;
+
+      ctx.strokeStyle = biomeId === 'canyon' ? '#6c5a34' : biomeId === 'volcanic' ? '#3d3632' : '#2a4321';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 - 18, x1, y1);
+      ctx.stroke();
+
+      // Leaflets along each fern frond
+      for (var k = 2; k < 18; k++) {
+        var t = k / 18;
+        var fx = x0 + (x1 - x0) * t;
+        var fy = y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 14;
+        var leafLen = Math.sin(t * Math.PI) * (biomeId === 'canyon' ? 14 : 26);
+        for (var side = -1; side <= 1; side += 2) {
+          var la = baseAng + side * 0.95;
+          var sh = hash2(f * 19 + k, side);
+          ctx.strokeStyle = biomeId === 'canyon'
+            ? (sh > 0.5 ? '#8c7648' : '#635232')
+            : biomeId === 'volcanic'
+              ? (sh > 0.5 ? '#524640' : '#332c28')
+              : (sh > 0.55 ? '#3d612d' : '#253f1c');
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.moveTo(fx, fy);
+          ctx.lineTo(fx + Math.cos(la) * leafLen, fy + Math.sin(la) * leafLen);
+          ctx.stroke();
+        }
+      }
+    }
+    var tex = new THREE.CanvasTexture(c);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  // Detailed feather plume texture (rachis shaft + fine barbs + natural earth/rust/olive banding)
+  function createFeatherTexture(THREE, tipHex, baseHex) {
+    var c = makeCanvas(128, 256);
+    var ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 128, 256);
+
+    // Central feather shaft (rachis)
+    ctx.strokeStyle = '#29231b';
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(128, 246);
-    ctx.lineTo(128, 18);
+    ctx.moveTo(64, 248);
+    ctx.quadraticCurveTo(68, 128, 60, 14);
     ctx.stroke();
 
-    // Hundreds of organic layered pine needles radiating from sub-twigs
-    for (var i = 0; i < 420; i++) {
-      var t = hash2(i, 1.7);
-      var y = 26 + t * 204;
-      var spread = Math.sin(t * Math.PI) * 108 + 14;
-      var side = (i % 2 === 0 ? 1 : -1);
-      var len = (0.35 + hash2(i, 3.1) * 0.65) * spread;
-      var ang = side * (0.55 + hash2(i, 5.2) * 0.65);
-      var shade = hash2(i, 8.9);
-      ctx.strokeStyle = shade > 0.65 ? '#355733' : shade > 0.3 ? '#244024' : '#172b19';
-      ctx.lineWidth = 2.2 + hash2(i, 4.1) * 2.2;
-      ctx.beginPath();
-      ctx.moveTo(128 + side * (hash2(i, 2.2) * 12), y);
-      ctx.lineTo(128 + Math.sin(ang) * len, y - Math.cos(ang) * len * 0.55);
-      ctx.stroke();
+    // Fine individual barbs radiating outward
+    for (var y = 20; y < 235; y += 3) {
+      var t = (y - 20) / 215;
+      var width = Math.sin(Math.pow(t, 0.72) * Math.PI) * 52;
+      var isBand = (Math.floor(t * 7) % 2 === 0);
+      for (var side = -1; side <= 1; side += 2) {
+        var jitter = (hash2(y, side) - 0.5) * 6;
+        ctx.strokeStyle = t < 0.25 ? tipHex : (isBand ? baseHex : '#2a241c');
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(64, y);
+        ctx.lineTo(64 + side * (width + jitter), y - 16 - (1 - t) * 10);
+        ctx.stroke();
+      }
     }
-
     var tex = new THREE.CanvasTexture(c);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
     return tex;
   }
 
   function createBarkTexture(THREE) {
-    var c = makeCanvas(128, 256);
+    var c = makeCanvas(256, 256);
     var ctx = c.getContext('2d');
-    ctx.fillStyle = '#3f2e21';
-    ctx.fillRect(0, 0, 128, 256);
-    for (var i = 0; i < 240; i++) {
-      var x = hash2(i, 1.1) * 128;
+    ctx.fillStyle = '#38271b';
+    ctx.fillRect(0, 0, 256, 256);
+    for (var i = 0; i < 420; i++) {
+      var x = hash2(i, 1.1) * 256;
       var y = hash2(i, 2.3) * 256;
-      ctx.fillStyle = i % 3 === 0 ? '#261b12' : '#57402e';
-      ctx.fillRect(x, y, 2 + hash2(i, 3.4) * 5, 16 + hash2(i, 4.5) * 34);
+      ctx.fillStyle = i % 3 === 0 ? '#1f150e' : '#523b29';
+      ctx.fillRect(x, y, 2 + hash2(i, 3.4) * 6, 18 + hash2(i, 4.5) * 42);
     }
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2, 3);
+    tex.repeat.set(2, 4);
     return tex;
   }
 
@@ -342,36 +475,36 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
 
-    bctx.fillStyle = '#555555';
+    bctx.fillStyle = '#505050';
     bctx.fillRect(0, 0, 512, 512);
 
-    // Organic mottled stripes & muscle shading
-    for (var s = 0; s < 32; s++) {
+    // Rich predatory camouflage stripes & organic mottling
+    for (var s = 0; s < 38; s++) {
       var sx = hash2(s, 1.3) * 512;
-      var sy = 40 + hash2(s, 2.7) * 320;
+      var sy = 30 + hash2(s, 2.7) * 340;
       ctx.save();
-      ctx.globalAlpha = 0.24 + hash2(s, 4.1) * 0.22;
+      ctx.globalAlpha = 0.28 + hash2(s, 4.1) * 0.26;
       ctx.fillStyle = s % 2 === 0 ? stripeHex : darkHex;
       ctx.beginPath();
-      ctx.ellipse(sx, sy, 14 + hash2(s, 5.5) * 28, 45 + hash2(s, 6.2) * 75, (hash2(s, 7.1) - 0.5) * 0.8, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy, 12 + hash2(s, 5.5) * 26, 48 + hash2(s, 6.2) * 80, (hash2(s, 7.1) - 0.5) * 0.9, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // Fine pebble reptile scales + skin creases for realistic light-catching bump map
-    for (var y = 5; y < 512; y += 9) {
-      for (var x = 5; x < 512; x += 9) {
-        var ox = (y % 18 === 0) ? 4.5 : 0;
-        var jx = (hash2(x, y) - 0.5) * 2.2;
-        var jy = (hash2(y, x) - 0.5) * 2.2;
-        var rad = 2.6 + hash2(x + 7, y + 3) * 1.6;
+    // Fine pebble reptile scales + skin creases
+    for (var y = 5; y < 512; y += 8) {
+      for (var x = 5; x < 512; x += 8) {
+        var ox = (y % 16 === 0) ? 4 : 0;
+        var jx = (hash2(x, y) - 0.5) * 2.0;
+        var jy = (hash2(y, x) - 0.5) * 2.0;
+        var rad = 2.4 + hash2(x + 7, y + 3) * 1.5;
 
-        bctx.fillStyle = hash2(x + 11, y) > 0.65 ? '#d0d0d0' : '#a4a4a4';
+        bctx.fillStyle = hash2(x + 11, y) > 0.65 ? '#dcdcdc' : '#a0a0a0';
         bctx.beginPath();
         bctx.arc(x + ox + jx, y + jy, rad, 0, Math.PI * 2);
         bctx.fill();
 
-        ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+        ctx.strokeStyle = 'rgba(0,0,0,0.18)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(x + ox + jx, y + jy, rad, 0, Math.PI * 2);
@@ -381,6 +514,7 @@
 
     var map = new THREE.CanvasTexture(col);
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    if (THREE.sRGBEncoding) map.encoding = THREE.sRGBEncoding;
     var bumpMap = new THREE.CanvasTexture(bump);
     bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
     return { map: map, bumpMap: bumpMap };
@@ -392,22 +526,22 @@
     var bump = makeCanvas(512, 512);
     var bctx = bump.getContext('2d');
 
-    var base = biomeId === 'canyon' ? '#a7633b' : biomeId === 'volcanic' ? '#363235' : '#574c39';
+    var base = biomeId === 'canyon' ? '#9e5c35' : biomeId === 'volcanic' ? '#322e31' : '#514635';
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, 512, 512);
     bctx.fillStyle = '#707070';
     bctx.fillRect(0, 0, 512, 512);
 
-    for (var i = 0; i < 6500; i++) {
+    for (var i = 0; i < 7200; i++) {
       var x = hash2(i, 1.4) * 512;
       var y = hash2(i, 3.8) * 512;
       var sz = 1 + hash2(i, 6.2) * 5;
       if (biomeId === 'canyon') {
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(218,148,96,0.22)' : 'rgba(64,30,16,0.22)';
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(210,140,88,0.22)' : 'rgba(58,26,14,0.24)';
       } else if (biomeId === 'volcanic') {
-        ctx.fillStyle = i % 4 === 0 ? 'rgba(105,96,98,0.22)' : 'rgba(14,12,14,0.32)';
+        ctx.fillStyle = i % 4 === 0 ? 'rgba(95,86,88,0.22)' : 'rgba(12,10,12,0.34)';
       } else {
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(134,116,84,0.22)' : 'rgba(28,36,20,0.24)';
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(126,108,78,0.22)' : 'rgba(24,32,18,0.26)';
       }
       ctx.fillRect(x, y, sz, sz);
       bctx.fillStyle = i % 2 === 0 ? '#a8a8a8' : '#3a3a3a';
@@ -417,6 +551,7 @@
     var map = new THREE.CanvasTexture(c);
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.repeat.set(16, 20);
+    if (THREE.sRGBEncoding) map.encoding = THREE.sRGBEncoding;
     var bumpMap = new THREE.CanvasTexture(bump);
     bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
     bumpMap.repeat.set(16, 20);
@@ -435,18 +570,21 @@
 
     var paintMat = new THREE.MeshStandardMaterial({
       map: paintTex,
-      roughness: 0.34,
-      metalness: 0.62,
+      roughness: 0.36,
+      metalness: 0.58,
+      envMapIntensity: 0.85,
     });
     var trimMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1e22,
+      color: 0x181c20,
       roughness: 0.65,
       metalness: 0.42,
+      envMapIntensity: 0.7,
     });
     var chromeMat = new THREE.MeshStandardMaterial({
-      color: 0xd6dce2,
+      color: 0xd0d6dc,
       roughness: 0.18,
       metalness: 0.92,
+      envMapIntensity: 1.0,
     });
     var glassMat = new THREE.MeshStandardMaterial({
       color: 0x101c26,
@@ -458,9 +596,10 @@
     var bedSteelMat = new THREE.MeshStandardMaterial({
       map: bedTex.map,
       bumpMap: bedTex.bumpMap,
-      bumpScale: 0.045,
+      bumpScale: 0.048,
       roughness: 0.52,
       metalness: 0.72,
+      envMapIntensity: 0.8,
     });
     var brakeLightMat = new THREE.MeshStandardMaterial({
       color: 0x991515,
@@ -475,7 +614,6 @@
       roughness: 0.12,
     });
 
-    // Helper for rounded beveled panels via ExtrudeGeometry
     function beveledBox(w, h, d, bevel, mat) {
       var s = new THREE.Shape();
       var hw = w * 0.5 - bevel;
@@ -500,12 +638,10 @@
       return m;
     }
 
-    // Chassis Frame
     var frame = beveledBox(1.42, 0.24, 4.9, 0.03, trimMat);
     frame.position.set(0, 0.28, 0.05);
     chassis.add(frame);
 
-    // Sculpted Forward Cab & Hood (+Z is front)
     var cabLower = beveledBox(2.06, 0.84, 1.86, 0.07, paintMat);
     cabLower.position.set(0, 0.84, 0.95);
     chassis.add(cabLower);
@@ -526,25 +662,21 @@
     var bedGroup = new THREE.Group();
     chassis.add(bedGroup);
 
-    // Corrugated diamond-plate bed floor
     var bedFloor = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.12, 2.66), bedSteelMat);
     bedFloor.position.set(0, 0.54, -1.28);
     bedFloor.receiveShadow = true;
     bedFloor.castShadow = true;
     bedGroup.add(bedFloor);
 
-    // Contoured beveled left & right bed sidewalls + fender flares + chrome tie-down rails
     [-0.99, 0.99].forEach(function (sx) {
       var sideWall = beveledBox(0.16, 0.74, 2.68, 0.035, paintMat);
       sideWall.position.set(sx, 0.92, -1.28);
       bedGroup.add(sideWall);
 
-      // Textured rubberized bed rail cap
       var railCap = beveledBox(0.20, 0.08, 2.70, 0.02, trimMat);
       railCap.position.set(sx, 1.31, -1.28);
       bedGroup.add(railCap);
 
-      // Tubular chrome tie-down side rail mounted above the bed cap
       var railBar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 2.15, 10), chromeMat);
       railBar.rotation.x = Math.PI / 2;
       railBar.position.set(sx, 1.43, -1.30);
@@ -557,7 +689,6 @@
         bedGroup.add(post);
       });
 
-      // Curved inner wheel-well arch inside the bed
       var well = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.30, 14, 1, false, 0, Math.PI), bedSteelMat);
       well.rotation.z = Math.PI / 2;
       well.rotation.y = Math.PI / 2;
@@ -565,7 +696,6 @@
       well.receiveShadow = true;
       bedGroup.add(well);
 
-      // Recessed multi-element taillight housing
       var lightHousing = beveledBox(0.18, 0.38, 0.12, 0.02, trimMat);
       lightHousing.position.set(sx * 0.96, 0.94, -2.62);
       bedGroup.add(lightHousing);
@@ -575,7 +705,6 @@
       bedGroup.add(lightLens);
     });
 
-    // Sculpted Rear Tailgate with reinforced top lip, latch handle, and steel support cables
     var tailgate = beveledBox(1.90, 0.56, 0.13, 0.03, bedSteelMat);
     tailgate.position.set(0, 0.78, -2.59);
     tailgate.rotation.x = 0.22;
@@ -586,7 +715,6 @@
     tgCap.rotation.x = 0.22;
     bedGroup.add(tgCap);
 
-    // Tailgate steel support cables on left & right
     [-0.90, 0.90].forEach(function (sx) {
       var cable = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6), chromeMat);
       cable.position.set(sx, 1.03, -2.42);
@@ -594,12 +722,10 @@
       bedGroup.add(cable);
     });
 
-    // Heavy rear off-road bumper
     var rearBumper = beveledBox(2.16, 0.26, 0.26, 0.04, trimMat);
     rearBumper.position.set(0, 0.44, -2.68);
     bedGroup.add(rearBumper);
 
-    // Tubular Steel Roll Bar & Work Lights behind cab
     var rollBarLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 1.05, 12), trimMat);
     rollBarLeft.position.set(-0.92, 1.72, -0.18);
     bedGroup.add(rollBarLeft);
@@ -629,10 +755,9 @@
       bedGroup.add(lens);
     });
 
-    // Detailed Spare Tire bolted to left bed wall (torus rubber + alloy rim + hub)
     var spareGroup = new THREE.Group();
     spareGroup.position.set(-0.74, 0.96, -1.16);
-    var spareMat = new THREE.MeshStandardMaterial({ map: tireTex, roughness: 0.85, metalness: 0.08 });
+    var spareMat = new THREE.MeshStandardMaterial({ map: tireTex, roughness: 0.85, metalness: 0.08, envMapIntensity: 0.4 });
     var spareRubber = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.13, 12, 22), spareMat);
     spareRubber.rotation.y = Math.PI / 2;
     spareGroup.add(spareRubber);
@@ -641,8 +766,7 @@
     spareGroup.add(spareRim);
     bedGroup.add(spareGroup);
 
-    // Weathered tactical ammo crate on right bed floor with straps & latches
-    var crateMat = new THREE.MeshStandardMaterial({ color: 0x454d33, roughness: 0.76, metalness: 0.25 });
+    var crateMat = new THREE.MeshStandardMaterial({ color: 0x3e452d, roughness: 0.78, metalness: 0.22, envMapIntensity: 0.4 });
     var ammoCrate = beveledBox(0.46, 0.32, 0.68, 0.025, crateMat);
     ammoCrate.position.set(0.64, 0.76, -1.68);
     bedGroup.add(ammoCrate);
@@ -656,7 +780,6 @@
     gunPivot.position.set(0.32, 1.46, -1.12);
     bedGroup.add(gunPivot);
 
-    // Pintle swivel post mounted to the bed side
     var pintle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.34, 10), trimMat);
     pintle.position.set(0, -0.22, -0.05);
     gunPivot.add(pintle);
@@ -664,22 +787,19 @@
     var gunBody = new THREE.Group();
     gunPivot.add(gunBody);
 
-    var gunMetal = new THREE.MeshStandardMaterial({ color: 0x262b31, roughness: 0.32, metalness: 0.86 });
-    var gunPoly = new THREE.MeshStandardMaterial({ color: 0x353b42, roughness: 0.62, metalness: 0.35 });
+    var gunMetal = new THREE.MeshStandardMaterial({ color: 0x22272d, roughness: 0.32, metalness: 0.86, envMapIntensity: 0.9 });
+    var gunPoly = new THREE.MeshStandardMaterial({ color: 0x30363d, roughness: 0.62, metalness: 0.35, envMapIntensity: 0.5 });
     var opticGlass = new THREE.MeshBasicMaterial({ color: 0x22ff88, transparent: true, opacity: 0.38 });
 
-    // Upper & lower sculpted receivers
     var receiver = beveledBox(0.088, 0.115, 0.48, 0.015, gunMetal);
     receiver.position.set(0, 0, -0.16);
     gunBody.add(receiver);
 
-    // Cylindrical ventilated shroud / handguard
     var shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.42, 12), gunPoly);
     shroud.rotation.x = Math.PI / 2;
     shroud.position.set(0, 0.015, -0.58);
     gunBody.add(shroud);
 
-    // Fluted steel barrel + slotted muzzle brake
     var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.56, 12), chromeMat);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0.018, -0.82);
@@ -690,7 +810,6 @@
     brake.position.set(0, 0.018, -1.11);
     gunBody.add(brake);
 
-    // Holographic Reflex Sight (hollow frame + glowing green lens)
     var opticBase = beveledBox(0.058, 0.032, 0.14, 0.006, gunMetal);
     opticBase.position.set(0, 0.072, -0.16);
     gunBody.add(opticBase);
@@ -706,13 +825,11 @@
     lensPlane.position.set(0, 0.105, -0.18);
     gunBody.add(lensPlane);
 
-    // Curved magazine + ergonomic stock
     var mag = beveledBox(0.042, 0.22, 0.08, 0.008, gunPoly);
     mag.position.set(0, -0.14, -0.26);
     mag.rotation.x = 0.24;
     gunBody.add(mag);
 
-    // Muzzle flash star + dynamic point light
     var flashMat = new THREE.MeshBasicMaterial({
       color: 0xffd56e,
       transparent: true,
@@ -743,6 +860,7 @@
       map: tireTex,
       roughness: 0.88,
       metalness: 0.08,
+      envMapIntensity: 0.35,
     });
 
     for (var i = 0; i < 4; i++) {
@@ -754,7 +872,6 @@
       var wheelSpinGroup = new THREE.Group();
       steerPivot.add(wheelSpinGroup);
 
-      // Chunky torus off-road tire + recessed alloy rim
       var tire = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.16, 12, 22), wheelTireMat);
       tire.rotation.y = Math.PI / 2;
       tire.castShadow = true;
@@ -786,54 +903,88 @@
     };
   }
 
-  // --- Sculpted, Organic, High-Poly Dinosaurs ---
+  // --- Feathered, Anatomically Sculpted Dinosaurs with 3-Joint Digitigrade Locomotion ---
   var skinCache = {};
+  var featherMatCache = {};
+
   function getDinoMaterial(THREE, type) {
     if (!skinCache[type]) {
+      // Deep, rich realistic predator hues (low envMapIntensity prevents washed-out look)
       var palette = {
-        raptor: ['#5b6639', '#2b3319', '#38401e', '#a99f7c'],
-        dilo: ['#365e4c', '#182e24', '#1d3a2c', '#95ad84'],
-        trike: ['#725b44', '#3f3021', '#4d3b29', '#b5a084'],
-        carno: ['#743327', '#3b150f', '#4e1f16', '#b08466'],
-        trex: ['#4f4638', '#252018', '#332c21', '#96886f'],
-      }[type] || ['#5b6639', '#2b3319', '#38401e', '#a99f7c'];
+        raptor: ['#4a522c', '#1e2412', '#2c2214', '#8f8464'],
+        dilo: ['#294a3c', '#11221b', '#173024', '#7a906b'],
+        trike: ['#5e4936', '#2e2217', '#3f2e1e', '#998569'],
+        carno: ['#63271d', '#2b0e09', '#42160f', '#946d52'],
+        trex: ['#423a2e', '#1c1812', '#292219', '#7d7059'],
+      }[type] || ['#4a522c', '#1e2412', '#2c2214', '#8f8464'];
 
       var tex = createDinoSkinTexture(THREE, palette[0], palette[1], palette[2], palette[3]);
       skinCache[type] = new THREE.MeshStandardMaterial({
         map: tex.map,
         bumpMap: tex.bumpMap,
-        bumpScale: 0.08,
-        roughness: 0.64,
-        metalness: 0.08,
+        bumpScale: 0.09,
+        roughness: 0.72,
+        metalness: 0.05,
+        envMapIntensity: 0.32,
       });
     }
     return skinCache[type].clone();
   }
 
+  function getFeatherMaterial(THREE, type) {
+    if (!featherMatCache[type]) {
+      var fp = {
+        raptor: ['#b85d28', '#52462d'], // russet-tipped feathered raptor plumage
+        dilo: ['#c94d26', '#294a3c'],
+        carno: ['#5e2a1e', '#261410'],
+        trex: ['#3b3328', '#1f1b15'],
+      }[type] || ['#8a5c32', '#3d3426'];
+      var tex = createFeatherTexture(THREE, fp[0], fp[1]);
+      featherMatCache[type] = new THREE.MeshStandardMaterial({
+        map: tex,
+        alphaTest: 0.32,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+        metalness: 0.02,
+        envMapIntensity: 0.25,
+      });
+    }
+    return featherMatCache[type];
+  }
+
+  function addFeatherPlume(THREE, parent, mat, x, y, z, w, h, rx, ry, rz) {
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.castShadow = false;
+    parent.add(m);
+    return m;
+  }
+
   function createDinoMesh(THREE, type) {
     var g = new THREE.Group();
     var mat = getDinoMaterial(THREE, type);
-    var boneMat = new THREE.MeshStandardMaterial({ color: 0xe6dec8, roughness: 0.38, metalness: 0.06 });
-    var mouthMat = new THREE.MeshStandardMaterial({ color: 0x5c2224, roughness: 0.35 });
+    var featherMat = getFeatherMaterial(THREE, type);
+    var boneMat = new THREE.MeshStandardMaterial({ color: 0xded5be, roughness: 0.42, envMapIntensity: 0.35 });
+    var mouthMat = new THREE.MeshStandardMaterial({ color: 0x521d20, roughness: 0.35 });
     var eyeMat = new THREE.MeshStandardMaterial({
       color: 0xffb71c,
-      emissive: 0xcc6600,
-      emissiveIntensity: 0.65,
-      roughness: 0.1,
-      metalness: 0.2,
+      emissive: 0xb85800,
+      emissiveIntensity: 0.55,
+      roughness: 0.08,
     });
-    var pupilMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
-    var crestMat = new THREE.MeshStandardMaterial({ color: 0xba3820, roughness: 0.5 });
+    var pupilMat = new THREE.MeshBasicMaterial({ color: 0x080808 });
+    var crestMat = new THREE.MeshStandardMaterial({ color: 0xb2341c, roughness: 0.55, envMapIntensity: 0.3 });
 
     var isQuad = type === 'trike';
-    var sc = { raptor: 1.0, dilo: 1.12, trike: 1.32, carno: 1.48, trex: 2.05 }[type] || 1.0;
+    var sc = { raptor: 1.02, dilo: 1.14, trike: 1.32, carno: 1.48, trex: 2.05 }[type] || 1.0;
 
     var bodyGroup = new THREE.Group();
-    bodyGroup.position.y = isQuad ? 1.08 : 1.24;
+    bodyGroup.position.y = isQuad ? 1.08 : 1.32;
     g.add(bodyGroup);
 
-    // 1. Continuous Lofted Organic Torso (chest -> ribcage -> hips)
-    var bulk = type === 'trex' ? 1.25 : type === 'carno' ? 1.1 : isQuad ? 1.45 : 0.92;
+    // 1. Continuous Lofted Organic Torso (sleek horizontal hunting posture for theropods)
+    var bulk = type === 'trex' ? 1.25 : type === 'carno' ? 1.1 : isQuad ? 1.45 : 0.90;
     var torsoRings = isQuad
       ? [
           { z: -1.18, y: 0.04, rx: 0.36, ry: 0.34, ridge: 0.05 },
@@ -843,68 +994,105 @@
           { z: 0.98, y: 0.04, rx: 0.48, ry: 0.50, ridge: 0.04 },
         ]
       : [
-          { z: -0.88, y: 0.04, rx: 0.24 * bulk, ry: 0.26 * bulk, ridge: 0.05 },
-          { z: -0.45, y: 0.08, rx: 0.40 * bulk, ry: 0.46 * bulk, ridge: 0.08 },
-          { z: 0.05, y: 0.10, rx: 0.44 * bulk, ry: 0.50 * bulk, ridge: 0.08, flatBottom: 0.3 },
-          { z: 0.55, y: 0.16, rx: 0.36 * bulk, ry: 0.42 * bulk, ridge: 0.06 },
-          { z: 0.90, y: 0.24, rx: 0.24 * bulk, ry: 0.28 * bulk, ridge: 0.04 },
+          { z: -0.92, y: 0.04, rx: 0.22 * bulk, ry: 0.24 * bulk, ridge: 0.05 },
+          { z: -0.46, y: 0.08, rx: 0.39 * bulk, ry: 0.44 * bulk, ridge: 0.08 },
+          { z: 0.06, y: 0.08, rx: 0.43 * bulk, ry: 0.48 * bulk, ridge: 0.08, flatBottom: 0.35 },
+          { z: 0.58, y: 0.12, rx: 0.35 * bulk, ry: 0.40 * bulk, ridge: 0.06 },
+          { z: 0.94, y: 0.18, rx: 0.22 * bulk, ry: 0.26 * bulk, ridge: 0.04 },
         ];
-    bodyGroup.add(createLoftedMesh(THREE, torsoRings, 16, mat));
+    bodyGroup.add(createLoftedMesh(THREE, torsoRings, 14, mat));
 
-    // 2. Sculpted S-Curved Muscular Neck & Detailed Predator Head
+    // Dorsal proto-feathers / fine quills along the spine & shoulders of theropods
+    if (!isQuad) {
+      var quillCount = type === 'raptor' ? 6 : 4;
+      for (var q = 0; q < quillCount; q++) {
+        var qt = q / Math.max(1, quillCount - 1);
+        var qz = -0.58 + qt * 1.32;
+        var qy = 0.42 * bulk + Math.sin(qt * Math.PI) * 0.10 * bulk;
+        var qw = (type === 'raptor' ? 0.26 : 0.20) * bulk;
+        var qh = (type === 'raptor' ? 0.48 : 0.34) * bulk;
+        addFeatherPlume(THREE, bodyGroup, featherMat, 0, qy, qz, qw, qh, -0.78, Math.PI / 2, 0);
+      }
+      if (type === 'raptor') {
+        // Flanking shoulder feather mantles
+        addFeatherPlume(THREE, bodyGroup, featherMat, -0.22 * bulk, 0.34 * bulk, 0.35, 0.32, 0.52, -0.72, Math.PI / 2 + 0.4, 0.3);
+        addFeatherPlume(THREE, bodyGroup, featherMat, 0.22 * bulk, 0.34 * bulk, 0.35, 0.32, 0.52, -0.72, Math.PI / 2 - 0.4, -0.3);
+      }
+    }
+
+    // 2. Sculpted S-Curved Muscular Neck (pivots to stabilize head while running!)
     var neckPivot = new THREE.Group();
-    neckPivot.position.set(0, isQuad ? 0.08 : 0.22, isQuad ? 0.82 : 0.78);
+    neckPivot.position.set(0, isQuad ? 0.08 : 0.18, isQuad ? 0.82 : 0.82);
     bodyGroup.add(neckPivot);
 
     if (!isQuad) {
       var neckRings = [
-        { z: -0.08, y: 0.00, rx: 0.24 * bulk, ry: 0.26 * bulk, ridge: 0.04 },
-        { z: 0.16, y: 0.14, rx: 0.21 * bulk, ry: 0.23 * bulk, ridge: 0.04 },
-        { z: 0.36, y: 0.32, rx: 0.18 * bulk, ry: 0.20 * bulk, ridge: 0.03 },
-        { z: 0.54, y: 0.48, rx: 0.17 * bulk, ry: 0.19 * bulk, ridge: 0.03 },
+        { z: -0.08, y: 0.00, rx: 0.22 * bulk, ry: 0.24 * bulk, ridge: 0.04 },
+        { z: 0.18, y: 0.14, rx: 0.19 * bulk, ry: 0.21 * bulk, ridge: 0.04 },
+        { z: 0.42, y: 0.30, rx: 0.16 * bulk, ry: 0.18 * bulk, ridge: 0.03 },
+        { z: 0.62, y: 0.42, rx: 0.15 * bulk, ry: 0.17 * bulk, ridge: 0.03 },
       ];
-      neckPivot.add(createLoftedMesh(THREE, neckRings, 14, mat));
+      neckPivot.add(createLoftedMesh(THREE, neckRings, 12, mat));
+
+      // Small nape feathers along back of neck
+      for (var nf = 0; nf < 3; nf++) {
+        var nt = nf / 2;
+        addFeatherPlume(
+          THREE, neckPivot, featherMat,
+          0, 0.24 * bulk + nt * 0.30, 0.08 + nt * 0.40,
+          0.18 * bulk, 0.38 * bulk,
+          -0.95, Math.PI / 2, 0
+        );
+      }
     }
 
     var headGroup = new THREE.Group();
-    headGroup.position.set(0, isQuad ? 0.06 : 0.50, isQuad ? 0.36 : 0.54);
+    headGroup.position.set(0, isQuad ? 0.06 : 0.44, isQuad ? 0.36 : 0.60);
     neckPivot.add(headGroup);
 
-    // Sculpted Tapered Upper Skull & Snout
     var snoutLen = type === 'trex' ? 1.02 : type === 'carno' ? 0.72 : isQuad ? 0.92 : 0.84;
     var skullRings = [
-      { z: -0.18, y: 0.08, rx: 0.23 * bulk, ry: 0.24 * bulk, ridge: 0.04 },
-      { z: 0.06, y: 0.13, rx: 0.24 * bulk, ry: 0.23 * bulk, ridge: 0.05 },
-      { z: snoutLen * 0.45, y: 0.10, rx: 0.16 * bulk, ry: 0.16 * bulk, ridge: 0.03 },
-      { z: snoutLen * 0.85, y: 0.06, rx: 0.11 * bulk, ry: 0.11 * bulk },
-      { z: snoutLen, y: 0.04, rx: 0.04 * bulk, ry: 0.05 * bulk },
+      { z: -0.18, y: 0.08, rx: 0.22 * bulk, ry: 0.23 * bulk, ridge: 0.04 },
+      { z: 0.06, y: 0.12, rx: 0.23 * bulk, ry: 0.22 * bulk, ridge: 0.05 },
+      { z: snoutLen * 0.45, y: 0.09, rx: 0.15 * bulk, ry: 0.15 * bulk, ridge: 0.03 },
+      { z: snoutLen * 0.85, y: 0.05, rx: 0.10 * bulk, ry: 0.10 * bulk },
+      { z: snoutLen, y: 0.03, rx: 0.03 * bulk, ry: 0.04 * bulk },
     ];
-    headGroup.add(createLoftedMesh(THREE, skullRings, 14, mat));
+    headGroup.add(createLoftedMesh(THREE, skullRings, 12, mat));
 
-    // Inner mouth roof
+    // Raptor crown / head-crest feathers
+    if (type === 'raptor') {
+      for (var cf = 0; cf < 3; cf++) {
+        addFeatherPlume(
+          THREE, headGroup, featherMat,
+          (cf - 1) * 0.065, 0.29 * bulk, -0.16 - Math.abs(cf - 1) * 0.03,
+          0.16, 0.42,
+          -1.08, Math.PI / 2 + (cf - 1) * 0.22, 0
+        );
+      }
+    }
+
     var palate = new THREE.Mesh(new THREE.BoxGeometry(0.18 * bulk, 0.04, snoutLen * 0.72), mouthMat);
     palate.position.set(0, 0.01, snoutLen * 0.38);
     headGroup.add(palate);
 
-    // Sculpted Hinged Lower Jaw
     var jawPivot = new THREE.Group();
     jawPivot.position.set(0, -0.02, 0.02);
     headGroup.add(jawPivot);
     var jawRings = [
-      { z: -0.10, y: -0.02, rx: 0.19 * bulk, ry: 0.09 * bulk },
-      { z: snoutLen * 0.45, y: -0.03, rx: 0.13 * bulk, ry: 0.07 * bulk },
-      { z: snoutLen * 0.88, y: -0.01, rx: 0.08 * bulk, ry: 0.05 * bulk },
-      { z: snoutLen * 0.96, y: 0.00, rx: 0.03 * bulk, ry: 0.03 * bulk },
+      { z: -0.10, y: -0.02, rx: 0.18 * bulk, ry: 0.085 * bulk },
+      { z: snoutLen * 0.45, y: -0.03, rx: 0.12 * bulk, ry: 0.065 * bulk },
+      { z: snoutLen * 0.88, y: -0.01, rx: 0.075 * bulk, ry: 0.045 * bulk },
+      { z: snoutLen * 0.96, y: 0.00, rx: 0.025 * bulk, ry: 0.025 * bulk },
     ];
     jawPivot.add(createLoftedMesh(THREE, jawRings, 12, mat));
 
-    // Curved conical teeth along upper & lower jaw
     if (!isQuad) {
       for (var ti = 0; ti < 5; ti++) {
         var tz = 0.14 + ti * (snoutLen * 0.15);
-        var tx = (0.14 - ti * 0.014) * bulk;
+        var tx = (0.135 - ti * 0.014) * bulk;
         [-1, 1].forEach(function (side) {
-          var ut = new THREE.Mesh(new THREE.ConeGeometry(0.02 * bulk, 0.085 * bulk, 6), boneMat);
+          var ut = new THREE.Mesh(new THREE.ConeGeometry(0.018 * bulk, 0.08 * bulk, 6), boneMat);
           ut.rotation.x = Math.PI;
           ut.position.set(side * tx, -0.03, tz);
           headGroup.add(ut);
@@ -912,18 +1100,16 @@
       }
     }
 
-    // Glossy amber predator eyes with vertical slit pupils
     [-1, 1].forEach(function (side) {
-      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.052 * bulk, 10, 10), eyeMat);
-      eye.position.set(side * 0.20 * bulk, 0.17 * bulk, 0.12);
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.050 * bulk, 10, 10), eyeMat);
+      eye.position.set(side * 0.19 * bulk, 0.16 * bulk, 0.12);
       headGroup.add(eye);
-      var pupil = new THREE.Mesh(new THREE.SphereGeometry(0.024 * bulk, 6, 6), pupilMat);
+      var pupil = new THREE.Mesh(new THREE.SphereGeometry(0.022 * bulk, 6, 6), pupilMat);
       pupil.scale.set(0.4, 1.3, 0.8);
-      pupil.position.set(side * 0.235 * bulk, 0.17 * bulk, 0.14);
+      pupil.position.set(side * 0.225 * bulk, 0.16 * bulk, 0.14);
       headGroup.add(pupil);
     });
 
-    // Species-specific sculpted crests, horns & armored frills
     if (type === 'dilo') {
       [-0.08, 0.08].forEach(function (cx) {
         var crestShape = new THREE.Shape();
@@ -963,106 +1149,150 @@
       headGroup.add(noseHorn);
     }
 
-    // 3. Articulated Muscular Lofted Tail (-Z)
+    // 3. Three-Segment Dynamic Counter-Balancing Tail (RVC/Harvard biomechanical lateroflexion)
     var tail1 = new THREE.Group();
-    tail1.position.set(0, 0.06, isQuad ? -1.05 : -0.78);
+    tail1.position.set(0, 0.05, isQuad ? -1.05 : -0.82);
     bodyGroup.add(tail1);
-    var t1Rings = [
-      { z: 0.05, y: 0.0, rx: 0.26 * bulk, ry: 0.28 * bulk, ridge: 0.05 },
-      { z: -0.55, y: 0.02, rx: 0.19 * bulk, ry: 0.21 * bulk, ridge: 0.04 },
-      { z: -1.25, y: 0.04, rx: 0.13 * bulk, ry: 0.15 * bulk, ridge: 0.03 },
-    ];
-    tail1.add(createLoftedMesh(THREE, t1Rings, 12, mat));
+    tail1.add(createLoftedMesh(THREE, [
+      { z: 0.06, y: 0.0, rx: 0.24 * bulk, ry: 0.26 * bulk, ridge: 0.04 },
+      { z: -0.50, y: 0.02, rx: 0.18 * bulk, ry: 0.20 * bulk, ridge: 0.03 },
+      { z: -1.05, y: 0.03, rx: 0.13 * bulk, ry: 0.14 * bulk, ridge: 0.02 },
+    ], 12, mat));
 
     var tail2 = new THREE.Group();
-    tail2.position.set(0, 0.04, -1.22);
+    tail2.position.set(0, 0.03, -1.02);
     tail1.add(tail2);
-    var t2Rings = [
-      { z: 0.04, y: 0.0, rx: 0.13 * bulk, ry: 0.15 * bulk },
-      { z: -0.65, y: 0.02, rx: 0.08 * bulk, ry: 0.09 * bulk },
-      { z: -1.35, y: 0.03, rx: 0.025 * bulk, ry: 0.03 * bulk },
-    ];
-    tail2.add(createLoftedMesh(THREE, t2Rings, 10, mat));
+    tail2.add(createLoftedMesh(THREE, [
+      { z: 0.04, y: 0.0, rx: 0.13 * bulk, ry: 0.14 * bulk },
+      { z: -0.55, y: 0.02, rx: 0.085 * bulk, ry: 0.095 * bulk },
+      { z: -1.10, y: 0.03, rx: 0.05 * bulk, ry: 0.055 * bulk },
+    ], 10, mat));
 
-    // 4. Muscular Anatomical Lofted Legs (thick thigh -> angled calf -> 3-toed clawed foot)
-    function buildMuscularLeg(isFront) {
-      var hip = new THREE.Group();
-      var lBulk = isFront ? bulk * 0.8 : bulk;
-      var thighLen = isFront ? 0.68 : 0.80;
-      var shinLen = isFront ? 0.58 : 0.72;
+    var tail3 = new THREE.Group();
+    tail3.position.set(0, 0.03, -1.06);
+    tail2.add(tail3);
+    tail3.add(createLoftedMesh(THREE, [
+      { z: 0.03, y: 0.0, rx: 0.05 * bulk, ry: 0.055 * bulk },
+      { z: -0.50, y: 0.01, rx: 0.025 * bulk, ry: 0.03 * bulk },
+      { z: -0.95, y: 0.02, rx: 0.01 * bulk, ry: 0.012 * bulk },
+    ], 8, mat));
 
-      // Sculpted muscular drumstick thigh (rotated along -Y)
-      var thighRings = [
-        { z: 0.0, y: 0.08, rx: 0.21 * lBulk, ry: 0.26 * lBulk },
-        { z: 0.04, y: -thighLen * 0.42, rx: 0.18 * lBulk, ry: 0.22 * lBulk },
-        { z: 0.08, y: -thighLen * 0.90, rx: 0.11 * lBulk, ry: 0.13 * lBulk },
-      ];
-      // Build vertical loft by rotating horizontal loft
-      var thighGeoRings = thighRings.map(function (r) {
-        return { z: r.y, y: r.z, rx: r.rx, ry: r.ry };
-      });
-      var thighMesh = createLoftedMesh(THREE, thighGeoRings, 12, mat);
-      thighMesh.rotation.x = -Math.PI / 2;
-      hip.add(thighMesh);
-
-      var knee = new THREE.Group();
-      knee.position.set(0, -thighLen * 0.86, 0.08);
-      hip.add(knee);
-
-      var shinGeoRings = [
-        { z: 0.0, y: 0.0, rx: 0.11 * lBulk, ry: 0.13 * lBulk },
-        { z: -shinLen * 0.45, y: -0.06, rx: 0.095 * lBulk, ry: 0.11 * lBulk },
-        { z: -shinLen * 0.95, y: 0.02, rx: 0.08 * lBulk, ry: 0.09 * lBulk },
-      ];
-      var shinMesh = createLoftedMesh(THREE, shinGeoRings, 10, mat);
-      shinMesh.rotation.x = -Math.PI / 2;
-      knee.add(shinMesh);
-
-      // 3-toed spreading foot with curved claws
-      var footGroup = new THREE.Group();
-      footGroup.position.set(0, -shinLen * 0.94, 0.05);
-      knee.add(footGroup);
-      [-0.12 * lBulk, 0, 0.12 * lBulk].forEach(function (tx, idx) {
-        var toeLen = idx === 1 ? 0.34 * lBulk : 0.26 * lBulk;
-        var toe = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * lBulk, 0.05 * lBulk, toeLen, 8), mat);
-        toe.rotation.x = Math.PI / 2;
-        toe.position.set(tx, 0.03, toeLen * 0.42);
-        footGroup.add(toe);
-
-        var claw = new THREE.Mesh(new THREE.ConeGeometry(0.028 * lBulk, 0.12 * lBulk, 6), boneMat);
-        claw.rotation.x = Math.PI / 2 + 0.35;
-        claw.position.set(tx, 0.01, toeLen * 0.92);
-        footGroup.add(claw);
-      });
-
-      return { hip: hip, knee: knee };
+    // Feathered tail fan on Velociraptor!
+    if (type === 'raptor') {
+      for (var tf = 0; tf < 6; tf++) {
+        var tfz = -0.18 - tf * 0.14;
+        addFeatherPlume(THREE, tail3, featherMat, -0.16, 0.02, tfz, 0.20, 0.42, Math.PI / 2, 0, 1.15);
+        addFeatherPlume(THREE, tail3, featherMat, 0.16, 0.02, tfz, 0.20, 0.42, Math.PI / 2, 0, -1.15);
+      }
     }
 
-    var legL = buildMuscularLeg(false);
-    legL.hip.position.set(-0.36 * bulk, -0.04, isQuad ? -0.58 : -0.10);
+    // 4. Three-Joint Digitigrade Theropod Legs (Femur -> Tibia -> Metatarsus/Ankle -> Clawed Foot)
+    function buildDigitigradeLeg(isFront) {
+      var hip = new THREE.Group();
+      var lBulk = isFront ? bulk * 0.8 : bulk;
+      var femurLen = isFront ? 0.56 : 0.62;
+      var tibiaLen = isFront ? 0.48 : 0.56;
+      var metaLen = isFront ? 0.24 : 0.44;
+
+      var femurMesh = createLoftedMesh(THREE, [
+        { z: 0.08, y: 0.0, rx: 0.21 * lBulk, ry: 0.26 * lBulk },
+        { z: -femurLen * 0.45, y: 0.02, rx: 0.17 * lBulk, ry: 0.21 * lBulk },
+        { z: -femurLen, y: 0.0, rx: 0.11 * lBulk, ry: 0.13 * lBulk },
+      ], 12, mat);
+      femurMesh.rotation.x = -Math.PI / 2;
+      hip.add(femurMesh);
+
+      var knee = new THREE.Group();
+      knee.position.set(0, -femurLen, 0);
+      hip.add(knee);
+
+      var tibiaMesh = createLoftedMesh(THREE, [
+        { z: 0.04, y: 0.0, rx: 0.12 * lBulk, ry: 0.14 * lBulk },
+        { z: -tibiaLen * 0.45, y: 0.0, rx: 0.095 * lBulk, ry: 0.11 * lBulk },
+        { z: -tibiaLen, y: 0.0, rx: 0.072 * lBulk, ry: 0.08 * lBulk },
+      ], 10, mat);
+      tibiaMesh.rotation.x = -Math.PI / 2;
+      knee.add(tibiaMesh);
+
+      // Digitigrade reverse-ankle (metatarsus) — key to realistic bird/raptor running!
+      var ankle = new THREE.Group();
+      ankle.position.set(0, -tibiaLen, 0);
+      knee.add(ankle);
+
+      var metaMesh = createLoftedMesh(THREE, [
+        { z: 0.03, y: 0.0, rx: 0.07 * lBulk, ry: 0.078 * lBulk },
+        { z: -metaLen * 0.55, y: 0.0, rx: 0.058 * lBulk, ry: 0.065 * lBulk },
+        { z: -metaLen, y: 0.0, rx: 0.065 * lBulk, ry: 0.07 * lBulk },
+      ], 8, mat);
+      metaMesh.rotation.x = -Math.PI / 2;
+      ankle.add(metaMesh);
+
+      // Flexing 3-toed foot with curved talons (raptor gets raised sickle killer claw!)
+      var foot = new THREE.Group();
+      foot.position.set(0, -metaLen, 0);
+      ankle.add(foot);
+      [-0.11 * lBulk, 0, 0.11 * lBulk].forEach(function (tx, idx) {
+        var toeLen = idx === 1 ? 0.34 * lBulk : 0.25 * lBulk;
+        var toe = new THREE.Mesh(new THREE.CylinderGeometry(0.032 * lBulk, 0.046 * lBulk, toeLen, 8), mat);
+        toe.rotation.x = Math.PI / 2;
+        toe.position.set(tx, 0.03, toeLen * 0.42);
+        foot.add(toe);
+
+        var isSickle = (type === 'raptor' && idx === 0);
+        var claw = new THREE.Mesh(
+          new THREE.ConeGeometry(isSickle ? 0.032 : 0.025 * lBulk, isSickle ? 0.20 : 0.11 * lBulk, 6),
+          boneMat
+        );
+        claw.rotation.x = isSickle ? (Math.PI / 2 - 0.55) : (Math.PI / 2 + 0.35);
+        claw.position.set(tx, isSickle ? 0.09 : 0.01, toeLen * 0.90);
+        foot.add(claw);
+      });
+
+      return { hip: hip, knee: knee, ankle: ankle, foot: foot };
+    }
+
+    var legL = buildDigitigradeLeg(false);
+    legL.hip.position.set(-0.34 * bulk, -0.02, isQuad ? -0.58 : -0.14);
     bodyGroup.add(legL.hip);
 
-    var legR = buildMuscularLeg(false);
-    legR.hip.position.set(0.36 * bulk, -0.04, isQuad ? -0.58 : -0.10);
+    var legR = buildDigitigradeLeg(false);
+    legR.hip.position.set(0.34 * bulk, -0.02, isQuad ? -0.58 : -0.14);
     bodyGroup.add(legR.hip);
 
     var frontL = null;
     var frontR = null;
+    var arms = [];
     if (isQuad) {
-      frontL = buildMuscularLeg(true);
-      frontL.hip.position.set(-0.46 * bulk, -0.08, 0.62);
+      frontL = buildDigitigradeLeg(true);
+      frontL.hip.position.set(-0.46 * bulk, -0.06, 0.62);
       bodyGroup.add(frontL.hip);
 
-      frontR = buildMuscularLeg(true);
-      frontR.hip.position.set(0.46 * bulk, -0.08, 0.62);
+      frontR = buildDigitigradeLeg(true);
+      frontR.hip.position.set(0.46 * bulk, -0.06, 0.62);
       bodyGroup.add(frontR.hip);
     } else {
-      var armLen = type === 'trex' ? 0.28 : 0.48;
+      var armLen = type === 'trex' ? 0.26 : 0.48;
       [-1, 1].forEach(function (side) {
-        var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055 * bulk, 0.035 * bulk, armLen, 8), mat);
-        arm.position.set(side * 0.30 * bulk, -0.08, 0.52);
-        arm.rotation.x = 0.85;
-        bodyGroup.add(arm);
+        var armPivot = new THREE.Group();
+        armPivot.position.set(side * 0.28 * bulk, -0.06, 0.54);
+        bodyGroup.add(armPivot);
+        var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.052 * bulk, 0.032 * bulk, armLen, 8), mat);
+        arm.position.set(0, -armLen * 0.42, 0.10);
+        arm.rotation.x = 0.75;
+        armPivot.add(arm);
+
+        // Feathered raptor forearm wing-quills!
+        if (type === 'raptor') {
+          for (var af = 0; af < 4; af++) {
+            addFeatherPlume(
+              THREE, armPivot, featherMat,
+              side * 0.05, -0.12 - af * 0.08, -0.04 + af * 0.04,
+              0.14, 0.34,
+              0.45, side * 0.35, side * 0.5
+            );
+          }
+        }
+        arms.push(armPivot);
       });
     }
 
@@ -1071,16 +1301,58 @@
       mat: mat,
       bodyGroup: bodyGroup,
       neckPivot: neckPivot,
+      headGroup: headGroup,
       jawPivot: jawPivot,
       tail1: tail1,
       tail2: tail2,
+      tail3: tail3,
       legL: legL,
       legR: legR,
       frontL: frontL,
       frontR: frontR,
+      arms: arms,
       isQuad: isQuad,
     };
     return g;
+  }
+
+  // Biomechanical 3-joint digitigrade running solver (asymmetric stance vs swing + bird head stabilization)
+  function solveDigitigradeLeg(leg, phase, isQuad) {
+    // Normalize phase to [0, 1)
+    var p = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
+    var hipA, kneeA, ankleA, footA;
+
+    if (isQuad) {
+      var s = Math.sin(phase);
+      var c = Math.cos(phase);
+      hipA = -0.15 + s * 0.45;
+      kneeA = 0.35 + Math.max(0, -c) * 0.55;
+      ankleA = -0.20 - Math.max(0, -c) * 0.35;
+      footA = -(hipA + kneeA + ankleA) * 0.7;
+    } else if (p < 0.44) {
+      // GROUNDED STANCE / POWER PUSH PHASE (0 -> 0.44):
+      // Foot plants in front, leg compresses like a spring at mid-stance, then drives powerfully back!
+      var st = p / 0.44;
+      var springDip = Math.sin(st * Math.PI);
+      hipA = -0.62 + st * 1.12;          // femur sweeps from forward (-0.62) to back (+0.50)
+      kneeA = 0.58 + springDip * 0.34;   // tibia angled back, absorbs impact at mid-stance
+      ankleA = -0.58 - springDip * 0.26 + st * 0.25; // metatarsus springs forward then extends on toe-off
+      footA = -(hipA + kneeA + ankleA) * 0.88; // keep foot flat against dirt!
+    } else {
+      // AIRBORNE SWING / RECOVERY PHASE (0.44 -> 1.0):
+      // Leg tucks sharply under body to clear ground, then whips forward to strike again!
+      var sw = (p - 0.44) / 0.56;
+      var tuck = Math.sin(sw * Math.PI);
+      hipA = 0.50 - sw * 1.12;           // femur whips forward
+      kneeA = 0.58 + tuck * 0.78;        // deep knee tuck during swing
+      ankleA = -0.33 - tuck * 0.65 - sw * 0.25; // heel folds tight
+      footA = 0.42 * tuck;               // toes curl down in mid-air
+    }
+
+    leg.hip.rotation.x = hipA;
+    leg.knee.rotation.x = kneeA;
+    leg.ankle.rotation.x = ankleA;
+    leg.foot.rotation.x = footA;
   }
 
   function animateDinoMesh(mesh, dino, time) {
@@ -1097,35 +1369,48 @@
     mesh.rotation.set(0, dino.yaw, 0);
 
     var ph = dino.stridePhase;
-    var swing = Math.sin(ph) * 0.70;
-    var swingOpp = Math.sin(ph + Math.PI) * 0.70;
-
-    u.legL.hip.rotation.x = swing;
-    u.legL.knee.rotation.x = Math.max(0, -Math.cos(ph)) * 0.68;
-    u.legR.hip.rotation.x = swingOpp;
-    u.legR.knee.rotation.x = Math.max(0, -Math.cos(ph + Math.PI)) * 0.68;
+    solveDigitigradeLeg(u.legL, ph, u.isQuad);
+    solveDigitigradeLeg(u.legR, ph + Math.PI, u.isQuad);
 
     if (u.isQuad && u.frontL && u.frontR) {
-      u.frontL.hip.rotation.x = swingOpp * 0.85;
-      u.frontR.hip.rotation.x = swing * 0.85;
+      solveDigitigradeLeg(u.frontL, ph + Math.PI * 0.85, true);
+      solveDigitigradeLeg(u.frontR, ph - Math.PI * 0.15, true);
     }
 
+    // Dynamic predatory horizontal crouch + double-frequency footfall hip bob
     var lungeBoost = dino.lungeTimer > 0 ? Math.sin((dino.lungeTimer / 0.35) * Math.PI) : 0;
-    u.bodyGroup.position.y = (u.isQuad ? 1.08 : 1.24) + Math.abs(Math.sin(ph)) * 0.16 + lungeBoost * 0.25;
-    u.bodyGroup.rotation.x = Math.sin(ph * 2) * 0.05 + lungeBoost * 0.28;
-    u.bodyGroup.rotation.z = Math.sin(ph) * 0.06;
+    var hipBob = Math.abs(Math.sin(ph)) * 0.14;
+    var torsoPitch = (u.isQuad ? 0.0 : 0.14) + Math.sin(ph * 2) * 0.06 + lungeBoost * 0.24;
+    var torsoRoll = Math.sin(ph) * 0.075;
+    var torsoYaw = Math.cos(ph) * 0.055; // hip twist on each stride
 
-    u.neckPivot.rotation.x = -0.05 + Math.sin(ph * 2 + 0.5) * 0.06 + lungeBoost * 0.22;
-    u.jawPivot.rotation.x = 0.10 + Math.abs(Math.sin(time * 4.5 + dino.id)) * 0.24 + lungeBoost * 0.55;
+    u.bodyGroup.position.y = (u.isQuad ? 1.08 : 1.32) + hipBob + lungeBoost * 0.22;
+    u.bodyGroup.rotation.set(torsoPitch, torsoYaw, torsoRoll);
 
-    u.tail1.rotation.y = Math.sin(ph) * 0.22;
-    u.tail2.rotation.y = Math.sin(ph - 0.8) * 0.34;
+    // Bird-like head stabilization: neck & head counter-pitch/roll to keep eyes locked on the truck!
+    u.neckPivot.rotation.set(-torsoPitch * 0.65 + lungeBoost * 0.18, -torsoYaw * 0.7, -torsoRoll * 0.6);
+    if (u.headGroup) {
+      u.headGroup.rotation.set(-torsoPitch * 0.35, -torsoYaw * 0.3, -torsoRoll * 0.35);
+    }
+    u.jawPivot.rotation.x = 0.08 + Math.abs(Math.sin(time * 4.2 + dino.id)) * 0.20 + lungeBoost * 0.58;
+
+    // Traveling lateroflexion wave down 3-segment tail (controls angular momentum during sprint!)
+    u.tail1.rotation.set(-torsoPitch * 0.45 + Math.sin(ph * 2) * 0.05, Math.sin(ph) * 0.20, 0);
+    u.tail2.rotation.set(Math.sin(ph * 2 - 0.7) * 0.06, Math.sin(ph - 0.85) * 0.28, 0);
+    if (u.tail3) {
+      u.tail3.rotation.set(Math.sin(ph * 2 - 1.4) * 0.07, Math.sin(ph - 1.7) * 0.36, 0);
+    }
+
+    // Subtle forearm flutter while sprinting
+    for (var ai = 0; ai < u.arms.length; ai++) {
+      u.arms[ai].rotation.x = Math.sin(ph + ai * Math.PI) * 0.18;
+    }
 
     if (dino.hitFlash > 0) {
-      u.mat.emissive.setHex(0xaa5522);
+      u.mat.emissive.setHex(0x994418);
       u.mat.emissiveIntensity = 0.75;
     } else if (dino.stunTimer > 0) {
-      u.mat.emissive.setHex(0x665522);
+      u.mat.emissive.setHex(0x554418);
       u.mat.emissiveIntensity = 0.35;
     } else {
       u.mat.emissive.setHex(0x000000);
@@ -1133,7 +1418,7 @@
     }
   }
 
-  // --- Realistic Environment with Sky Dome, PMREM Reflections & Alpha-Textured Pine Trees ---
+  // --- Realistic Environment: Sky Dome, Spherical-Normal Lush Pine Trees, Wind Shader & Instanced Ferns ---
   function createEnvironment(THREE, renderer, scene, engine, biomeId) {
     var skyTex = createSkyEnvTexture(THREE, biomeId);
     scene.background = skyTex;
@@ -1148,74 +1433,76 @@
 
     var palette = {
       forest: {
-        fog: 0x9aa9a4,
-        fogDensity: 0.0108,
-        sunColor: 0xffecd0,
-        sunInt: 1.55,
-        hemiSky: 0xaac4d0,
-        hemiGround: 0x353b27,
-        roadCol: new THREE.Color(0x6a553e),
-        rutCol: new THREE.Color(0x413222),
-        sideCol: new THREE.Color(0x324628),
+        fog: 0x97a6a0,
+        fogDensity: 0.0112,
+        sunColor: 0xffe8c6,
+        sunInt: 1.6,
+        hemiSky: 0x9eb8c6,
+        hemiGround: 0x2a3120,
+        roadCol: new THREE.Color(0x634f39),
+        rutCol: new THREE.Color(0x3a2c1d),
+        sideCol: new THREE.Color(0x283b20),
       },
       canyon: {
-        fog: 0xd69b69,
-        fogDensity: 0.0092,
-        sunColor: 0xffe0ad,
-        sunInt: 1.7,
-        hemiSky: 0xf4c28e,
-        hemiGround: 0x61361e,
-        roadCol: new THREE.Color(0xb26f44),
-        rutCol: new THREE.Color(0x7c4625),
-        sideCol: new THREE.Color(0x944828),
+        fog: 0xd49664,
+        fogDensity: 0.0094,
+        sunColor: 0xffdea8,
+        sunInt: 1.75,
+        hemiSky: 0xf0be8a,
+        hemiGround: 0x57301a,
+        roadCol: new THREE.Color(0xab683e),
+        rutCol: new THREE.Color(0x744020),
+        sideCol: new THREE.Color(0x8a4222),
       },
       volcanic: {
-        fog: 0x3a2624,
-        fogDensity: 0.0118,
-        sunColor: 0xff985c,
-        sunInt: 1.35,
-        hemiSky: 0x704846,
-        hemiGround: 0x22191a,
-        roadCol: new THREE.Color(0x463f42),
-        rutCol: new THREE.Color(0x252124),
-        sideCol: new THREE.Color(0x2c2427),
+        fog: 0x362220,
+        fogDensity: 0.012,
+        sunColor: 0xff9456,
+        sunInt: 1.4,
+        hemiSky: 0x66403e,
+        hemiGround: 0x1e1617,
+        roadCol: new THREE.Color(0x40393c),
+        rutCol: new THREE.Color(0x211d20),
+        sideCol: new THREE.Color(0x272022),
       },
     }[biomeId] || {
-      fog: 0x9aa9a4,
-      fogDensity: 0.0108,
-      sunColor: 0xffecd0,
-      sunInt: 1.55,
-      hemiSky: 0xaac4d0,
-      hemiGround: 0x353b27,
-      roadCol: new THREE.Color(0x6a553e),
-      rutCol: new THREE.Color(0x413222),
-      sideCol: new THREE.Color(0x324628),
+      fog: 0x97a6a0,
+      fogDensity: 0.0112,
+      sunColor: 0xffe8c6,
+      sunInt: 1.6,
+      hemiSky: 0x9eb8c6,
+      hemiGround: 0x2a3120,
+      roadCol: new THREE.Color(0x634f39),
+      rutCol: new THREE.Color(0x3a2c1d),
+      sideCol: new THREE.Color(0x283b20),
     };
 
     scene.fog = new THREE.FogExp2(palette.fog, palette.fogDensity);
 
-    var hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, 0.9);
+    var hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, 0.78);
     scene.add(hemi);
 
     var sun = new THREE.DirectionalLight(palette.sunColor, palette.sunInt);
     sun.castShadow = true;
-    sun.shadow.mapSize.width = 2048;
-    sun.shadow.mapSize.height = 2048;
-    sun.shadow.bias = -0.0004;
+    sun.shadow.mapSize.width = 1024;
+    sun.shadow.mapSize.height = 1024;
+    sun.shadow.bias = -0.0005;
     sun.shadow.camera.near = 5;
-    sun.shadow.camera.far = 150;
-    sun.shadow.camera.left = -46;
-    sun.shadow.camera.right = 46;
-    sun.shadow.camera.top = 46;
-    sun.shadow.camera.bottom = -46;
+    sun.shadow.camera.far = 140;
+    sun.shadow.camera.left = -42;
+    sun.shadow.camera.right = 42;
+    sun.shadow.camera.top = 42;
+    sun.shadow.camera.bottom = -42;
     scene.add(sun);
     scene.add(sun.target);
 
-    // High-res deformable terrain mesh with bump-mapped dirt/rock texture
-    var segX = 68;
-    var segZ = 76;
-    var sizeX = 116;
-    var sizeZ = 144;
+    var windUniforms = { uTime: { value: 0 } };
+
+    // Deformable scrolling terrain mesh (rebuilt only when snap grid advances — huge CPU win!)
+    var segX = 56;
+    var segZ = 64;
+    var sizeX = 112;
+    var sizeZ = 140;
     var geom = new THREE.PlaneGeometry(sizeX, sizeZ, segX, segZ);
     geom.rotateX(-Math.PI / 2);
 
@@ -1227,10 +1514,11 @@
     var terrainMat = new THREE.MeshStandardMaterial({
       map: tTex.map,
       bumpMap: tTex.bumpMap,
-      bumpScale: 0.14,
+      bumpScale: 0.16,
       vertexColors: true,
-      roughness: 0.94,
-      metalness: 0.03,
+      roughness: 0.95,
+      metalness: 0.02,
+      envMapIntensity: 0.22,
     });
     var terrainMesh = new THREE.Mesh(geom, terrainMat);
     terrainMesh.receiveShadow = true;
@@ -1238,61 +1526,151 @@
 
     var tmpCol = new THREE.Color();
     var biomeDef = engine.BIOMES[biomeId] || engine.BIOMES.forest;
+    var lastSnapX = NaN;
+    var lastSnapZ = NaN;
 
     function updateTerrain(truckX, truckZ) {
       var snapX = Math.round(truckX / 2) * 2;
       var snapZ = Math.round((truckZ - 28) / 2) * 2;
-      terrainMesh.position.set(snapX, 0, snapZ);
 
-      var pos = geom.attributes.position;
-      var col = geom.attributes.color;
-      var hw = biomeDef.roadHalfWidth;
+      if (snapX !== lastSnapX || snapZ !== lastSnapZ) {
+        lastSnapX = snapX;
+        lastSnapZ = snapZ;
+        terrainMesh.position.set(snapX, 0, snapZ);
 
-      for (var i = 0; i < pos.count; i++) {
-        var lx = pos.getX(i);
-        var lz = pos.getZ(i);
-        var wx = lx + snapX;
-        var wz = lz + snapZ;
-        var wy = engine.terrainHeight(wx, wz, biomeId);
-        pos.setY(i, wy);
+        var pos = geom.attributes.position;
+        var col = geom.attributes.color;
+        var hw = biomeDef.roadHalfWidth;
 
-        var cx = engine.roadCenterX(wz, biomeId);
-        var dist = Math.abs(wx - cx);
-        if (dist < hw) {
-          var rut = Math.min(Math.abs(Math.abs(wx - cx) - 1.15), 1.0);
-          tmpCol.copy(palette.rutCol).lerp(palette.roadCol, rut);
-        } else {
-          var blend = Math.min(1, (dist - hw) / 3.8);
-          tmpCol.copy(palette.roadCol).lerp(palette.sideCol, blend);
+        for (var i = 0; i < pos.count; i++) {
+          var lx = pos.getX(i);
+          var lz = pos.getZ(i);
+          var wx = lx + snapX;
+          var wz = lz + snapZ;
+          var wy = engine.terrainHeight(wx, wz, biomeId);
+          pos.setY(i, wy);
+
+          var cx = engine.roadCenterX(wz, biomeId);
+          var dist = Math.abs(wx - cx);
+          if (dist < hw) {
+            var rut = Math.min(Math.abs(Math.abs(wx - cx) - 1.15), 1.0);
+            tmpCol.copy(palette.rutCol).lerp(palette.roadCol, rut);
+          } else {
+            var blend = Math.min(1, (dist - hw) / 3.8);
+            tmpCol.copy(palette.roadCol).lerp(palette.sideCol, blend);
+          }
+          col.setXYZ(i, tmpCol.r, tmpCol.g, tmpCol.b);
         }
-        col.setXYZ(i, tmpCol.r, tmpCol.g, tmpCol.b);
+        pos.needsUpdate = true;
+        col.needsUpdate = true;
+        geom.computeVertexNormals();
       }
-      pos.needsUpdate = true;
-      col.needsUpdate = true;
-      geom.computeVertexNormals();
 
       sun.position.set(truckX + 28, 40, truckZ - 14);
       sun.target.position.set(truckX, 0, truckZ - 18);
       sun.target.updateMatrixWorld();
     }
 
-    // --- Realistic Roadside Props (Multi-Branch Alpha-Needle Pines, Craggy Sculpted Rocks, Mesas) ---
+    // --- Lush Volumetric Pine Trees (Merged Single-Draw-Call Canopy + Spherical Normals + Wind Sway) ---
     var props = [];
-    var barkMat = new THREE.MeshStandardMaterial({ map: createBarkTexture(THREE), roughness: 0.94 });
-    var frondTex = createPineFrondTexture(THREE);
-    var frondMat = new THREE.MeshStandardMaterial({
-      map: frondTex,
-      alphaTest: 0.35,
-      side: THREE.DoubleSide,
-      roughness: 0.84,
-      metalness: 0.02,
+    var barkMat = new THREE.MeshStandardMaterial({
+      map: createBarkTexture(THREE),
+      roughness: 0.94,
+      envMapIntensity: 0.2,
     });
+    var boughTex = createPineBoughTexture(THREE);
+    var boughMat = new THREE.MeshStandardMaterial({
+      map: boughTex,
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
+      roughness: 0.86,
+      metalness: 0.02,
+      envMapIntensity: 0.22,
+    });
+    applyWindShader(boughMat, windUniforms, 0.16, 1.7);
+
+    // Build 3 reusable merged high-detail pine canopy geometries (1 draw call per tree instead of 38!)
+    function createMergedPineCanopyGeo(variantSeed) {
+      var baseBough = new THREE.PlaneGeometry(1.0, 1.0, 2, 2);
+      var bp0 = baseBough.attributes.position;
+      var bn0 = baseBough.attributes.normal;
+      var v3 = new THREE.Vector3();
+      for (var vi = 0; vi < bp0.count; vi++) {
+        var bx = bp0.getX(vi);
+        var by = bp0.getY(vi);
+        var t = by + 0.5;
+        var droop = -t * t * 0.16 - Math.abs(bx) * 0.12;
+        bp0.setXYZ(vi, bx, by + 0.5, droop);
+        v3.set(bx * 0.45, 0.74 + t * 0.32, 0.55).normalize();
+        bn0.setXYZ(vi, v3.x, v3.y, v3.z);
+      }
+
+      var positions = [];
+      var normals = [];
+      var uvs = [];
+      var indices = [];
+      var vertOffset = 0;
+
+      var dummyM = new THREE.Object3D();
+      var tmpV = new THREE.Vector3();
+      var tmpN = new THREE.Vector3();
+      var normMat = new THREE.Matrix3();
+
+      var tiers = 5;
+      for (var ti = 0; ti < tiers; ti++) {
+        var frac = ti / (tiers - 1);
+        var ty = 0.22 + frac * 0.74;
+        var rad = (0.33 - frac * 0.21) * (0.88 + hash2(variantSeed, ti) * 0.24);
+        var branches = ti >= tiers - 1 ? 3 : 4;
+        for (var bi = 0; bi < branches; bi++) {
+          var ang = (bi / branches) * Math.PI * 2 + ti * 0.95 + variantSeed * 0.6;
+          dummyM.position.set(Math.cos(ang) * 0.015, ty, Math.sin(ang) * 0.015);
+          dummyM.rotation.order = 'YXZ';
+          dummyM.rotation.set(1.76 - frac * 0.82 + (hash2(variantSeed + bi, ti) - 0.5) * 0.16, -ang + Math.PI / 2, 0);
+          dummyM.scale.set(rad * 1.25, rad * 1.32, 1.0);
+          dummyM.updateMatrix();
+          normMat.getNormalMatrix(dummyM.matrix);
+
+          var bPos = baseBough.attributes.position;
+          var bNorm = baseBough.attributes.normal;
+          var bUv = baseBough.attributes.uv;
+          var bIdx = baseBough.index;
+
+          for (var k = 0; k < bPos.count; k++) {
+            tmpV.fromBufferAttribute(bPos, k).applyMatrix4(dummyM.matrix);
+            tmpN.fromBufferAttribute(bNorm, k).applyMatrix3(normMat).normalize();
+            positions.push(tmpV.x, tmpV.y, tmpV.z);
+            normals.push(tmpN.x, tmpN.y, tmpN.z);
+            uvs.push(bUv.getX(k), bUv.getY(k));
+          }
+          for (var ii = 0; ii < bIdx.count; ii++) {
+            indices.push(bIdx.getX(ii) + vertOffset);
+          }
+          vertOffset += bPos.count;
+        }
+      }
+
+      var merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      merged.setIndex(indices);
+      return merged;
+    }
+
+    var canopyVariants = biomeId === 'forest'
+      ? [createMergedPineCanopyGeo(1), createMergedPineCanopyGeo(2), createMergedPineCanopyGeo(3)]
+      : [];
+    var trunkUnitGeo = new THREE.CylinderGeometry(0.014, 0.044, 0.88, 8);
+    trunkUnitGeo.translate(0, 0.44, 0);
+
     var rockMat = new THREE.MeshStandardMaterial({
       map: tTex.map,
       bumpMap: tTex.bumpMap,
-      bumpScale: 0.16,
-      color: biomeId === 'canyon' ? 0xb4623c : biomeId === 'volcanic' ? 0x3b363a : 0x6d7069,
+      bumpScale: 0.18,
+      color: biomeId === 'canyon' ? 0xb4623c : biomeId === 'volcanic' ? 0x3b363a : 0x676b64,
       roughness: 0.92,
+      envMapIntensity: 0.2,
     });
     var lavaMat = new THREE.MeshBasicMaterial({ color: 0xff5a1f });
 
@@ -1315,32 +1693,19 @@
 
     function createProp(seedIdx) {
       var p = new THREE.Group();
-      var isRock = seedIdx % 3 === 0;
+      var isRock = seedIdx % 4 === 0;
 
       if (biomeId === 'forest' && !isRock) {
-        var h = 9.0 + (seedIdx % 5) * 2.2;
-        var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.44, h * 0.82, 10), barkMat);
-        trunk.position.y = h * 0.41;
+        var h = 10.5 + (seedIdx % 5) * 2.4;
+        var trunk = new THREE.Mesh(trunkUnitGeo, barkMat);
+        trunk.scale.setScalar(h);
         trunk.castShadow = true;
         p.add(trunk);
 
-        // Layered drooping alpha-textured pine boughs radiating organically around the trunk
-        var tiers = 6;
-        for (var t = 0; t < tiers; t++) {
-          var frac = t / (tiers - 1);
-          var ty = h * (0.28 + frac * 0.68);
-          var rad = (2.8 - frac * 1.9) * (0.85 + hash2(seedIdx, t) * 0.3);
-          var branches = t === tiers - 1 ? 3 : 5;
-          for (var b = 0; b < branches; b++) {
-            var ang = (b / branches) * Math.PI * 2 + t * 0.8 + seedIdx * 0.4;
-            var card = new THREE.Mesh(new THREE.PlaneGeometry(rad * 1.35, rad * 1.15), frondMat);
-            card.position.set(Math.cos(ang) * rad * 0.42, ty, Math.sin(ang) * rad * 0.42);
-            card.rotation.y = -ang + Math.PI / 2;
-            card.rotation.x = 0.42 + frac * 0.18;
-            card.castShadow = true;
-            p.add(card);
-          }
-        }
+        var canopy = new THREE.Mesh(canopyVariants[seedIdx % canopyVariants.length], boughMat);
+        canopy.scale.setScalar(h);
+        canopy.castShadow = false; // avoids expensive alpha-test shadow overdraw on iPad/WebGL
+        p.add(canopy);
       } else if (biomeId === 'canyon') {
         if (isRock) {
           var bld = makeCraggyBoulder(1.4 + (seedIdx % 3) * 0.7, seedIdx);
@@ -1373,13 +1738,13 @@
       }
 
       scene.add(p);
-      return { mesh: p, z: 0, side: seedIdx % 2 === 0 ? 1 : -1, offset: 2.2 + ((seedIdx * 17) % 24) };
+      return { mesh: p, z: 0, side: seedIdx % 2 === 0 ? 1 : -1, offset: 2.0 + ((seedIdx * 17) % 24) };
     }
 
-    var PROP_COUNT = 80;
+    var PROP_COUNT = 54;
     for (var i = 0; i < PROP_COUNT; i++) {
       var pr = createProp(i);
-      pr.z = -95 + i * 2.3;
+      pr.z = -95 + i * 3.1;
       props.push(pr);
     }
 
@@ -1389,8 +1754,88 @@
       var wy = engine.terrainHeight(wx, pr.z, biomeId);
       pr.mesh.position.set(wx, wy - 0.18, pr.z);
     }
-
     for (var j = 0; j < props.length; j++) placeProp(props[j]);
+
+    // --- Instanced Prehistoric Ferns & Grass Undergrowth (96 lush tufts in 1 draw call, lazy matrix updates!) ---
+    var FERN_COUNT = 96;
+    var fernTex = createFernTexture(THREE, biomeId);
+    var fernMat = new THREE.MeshStandardMaterial({
+      map: fernTex,
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.88,
+      envMapIntensity: 0.2,
+    });
+    applyWindShader(fernMat, windUniforms, 0.14, 2.3);
+
+    var p1 = new THREE.PlaneGeometry(1.9, 1.35);
+    p1.translate(0, 0.62, 0);
+    var p2 = new THREE.PlaneGeometry(1.9, 1.35);
+    p2.rotateY(Math.PI / 2);
+    p2.translate(0, 0.62, 0);
+    var fPos = new Float32Array(p1.attributes.position.array.length * 2);
+    fPos.set(p1.attributes.position.array, 0);
+    fPos.set(p2.attributes.position.array, p1.attributes.position.array.length);
+    var fUv = new Float32Array(p1.attributes.uv.array.length * 2);
+    fUv.set(p1.attributes.uv.array, 0);
+    fUv.set(p2.attributes.uv.array, p1.attributes.uv.array.length);
+    var fIdx = [0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5];
+    var fernGeo = new THREE.BufferGeometry();
+    fernGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+    fernGeo.setAttribute('uv', new THREE.BufferAttribute(fUv, 2));
+    fernGeo.setIndex(fIdx);
+    fernGeo.computeVertexNormals();
+
+    var fernInst = new THREE.InstancedMesh(fernGeo, fernMat, FERN_COUNT);
+    fernInst.receiveShadow = false;
+    fernInst.castShadow = false;
+    scene.add(fernInst);
+
+    var fernSlots = [];
+    var dummy = new THREE.Object3D();
+    for (var fi = 0; fi < FERN_COUNT; fi++) {
+      var fs0 = {
+        z: -95 + (fi / FERN_COUNT) * 148,
+        side: fi % 2 === 0 ? 1 : -1,
+        offset: 0.35 + hash2(fi, 4.1) * 14.0,
+        rotY: hash2(fi, 7.3) * Math.PI * 2,
+        scale: 0.8 + hash2(fi, 2.9) * 0.9,
+      };
+      fernSlots.push(fs0);
+      var fcx0 = engine.roadCenterX(fs0.z, biomeId);
+      var fwx0 = fcx0 + fs0.side * (biomeDef.roadHalfWidth + fs0.offset);
+      var fwy0 = engine.terrainHeight(fwx0, fs0.z, biomeId);
+      dummy.position.set(fwx0, fwy0 - 0.08, fs0.z);
+      dummy.rotation.set(0, fs0.rotY, 0);
+      dummy.scale.setScalar(fs0.scale);
+      dummy.updateMatrix();
+      fernInst.setMatrixAt(fi, dummy.matrix);
+    }
+    fernInst.instanceMatrix.needsUpdate = true;
+
+    function updateFerns(truckZ) {
+      var minZ = truckZ - 98;
+      var maxZ = truckZ + 50;
+      var dirty = false;
+      for (var k = 0; k < FERN_COUNT; k++) {
+        var fs = fernSlots[k];
+        var moved = false;
+        if (fs.z < minZ) { fs.z += (maxZ - minZ); moved = true; }
+        else if (fs.z > maxZ) { fs.z -= (maxZ - minZ); moved = true; }
+        if (moved) {
+          var cx = engine.roadCenterX(fs.z, biomeId);
+          var wx = cx + fs.side * (biomeDef.roadHalfWidth + fs.offset);
+          var wy = engine.terrainHeight(wx, fs.z, biomeId);
+          dummy.position.set(wx, wy - 0.08, fs.z);
+          dummy.rotation.set(0, fs.rotY, 0);
+          dummy.scale.setScalar(fs.scale);
+          dummy.updateMatrix();
+          fernInst.setMatrixAt(k, dummy.matrix);
+          dirty = true;
+        }
+      }
+      if (dirty) fernInst.instanceMatrix.needsUpdate = true;
+    }
 
     function updateProps(truckZ) {
       var minZ = truckZ - 104;
@@ -1409,9 +1854,11 @@
 
     return {
       smokeTexture: createSoftSmokeTexture(THREE),
-      update: function (truckX, truckZ) {
+      update: function (truckX, truckZ, time) {
+        if (time !== undefined) windUniforms.uTime.value = time;
         updateTerrain(truckX, truckZ);
         updateProps(truckZ);
+        updateFerns(truckZ);
       },
     };
   }

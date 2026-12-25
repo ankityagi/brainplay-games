@@ -16,8 +16,11 @@ const browser = await chromium.launch({
 let failed = 0;
 const results = [];
 const only = process.argv[2];
+const [shard, shards] = (process.env.SHARD || '1/1').split('/').map(Number);
+let count = 0;
 
 async function scene(name, opts, fn) {
+  if (count++ % shards !== shard - 1) return;
   if (only && !name.includes(only)) return;
   const context = await browser.newContext({ viewport: opts.viewport || { width: 1920, height: 1080 }, serviceWorkers: 'block' });
   const page = await context.newPage();

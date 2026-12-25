@@ -1,0 +1,48 @@
+name: Browser check
+# Plays the built site in Chrome with pretend controllers, and with keyboard and touch on this branch and on main.
+on:
+  push:
+    branches: [claude/game-controllers]
+permissions:
+  contents: read
+concurrency:
+  group: browser-check
+  cancel-in-progress: true
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/5, 2/5, 3/5, 4/5, 5/5]
+    env:
+      SHARD: ${{ matrix.shard }}
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: before }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright
+      - run: cp -r node_modules before/ && cd before && npx vite build
+      - run: |
+          npx vite preview --port 4173 > /dev/null 2>&1 &
+          (cd before && npx vite preview --port 4174 > /dev/null 2>&1) &
+          sleep 4
+          TAG=before SITE=http://localhost:4174 node tests/browser/as-before.mjs | tee before.txt || true
+          TAG=now SITE=http://localhost:4173 node tests/browser/as-before.mjs | tee now.txt
+          a=${PIPESTATUS[0]}
+          node tests/browser/controller.mjs
+          b=$?
+          exit $((a + b))
+        shell: bash --noprofile --norc -o pipefail {0}
+      - if: always()
+        id: name
+        run: echo "n=${SHARD%/*}" >> "$GITHUB_OUTPUT"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ steps.name.outputs.n }}
+          path: test-shots

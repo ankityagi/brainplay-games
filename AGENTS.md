@@ -74,6 +74,17 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 - **Gate state (`src/lib/playgate.ts` + `src/lib/useGate.ts`):** Persisted in `localStorage` under `brainplay:gate`, broadcasts `brainplay:gate` custom event + listens to `storage` event for multi-tab sync. `PARENT_CODE` (`2451Q1`) grants `PARENT_FREE_MINUTES` (60 min) of free play offline in any code box.
 - **Offline caching (`public/sw.js` + `vite.config.ts`):** `precacheList()` Vite build plugin walks `dist/` (excluding `sw.js`, `precache.json`, `CNAME`) and writes `dist/precache.json` with a SHA-256 build hash. `public/sw.js` precaches every file in `precache.json` and caches Google Fonts on first load. SW registers only in `import.meta.env.PROD`.
 
+## Game Controllers & TV (`public/controller.js`)
+
+One plain script loaded by `index.html` drives the whole site from a gamepad; the games themselves know nothing about controllers.
+
+- **In a game** it presses the keyboard keys the game already listens for (synthetic `keydown`/`keyup`, also into the same-origin game frame, found by `data-game-frame`). Button maps live in `GAMES` (standalone, by folder) and `STAGE_GAMES` (React). **A new standalone game needs an entry in `GAMES`** (its menu screens' ids, back buttons and keys); `tests/controller.test.ts` fails without one.
+- **On menus** the D-pad moves a highlight (`data-bp-lit`) and the bottom button clicks it. Arrow keys + Enter do the same, so keyboard-type homemade controllers work.
+- Everything must stay playable on a D-pad, 4 buttons, L, R, Start and Select (cheap SNES-style pads). Pads without the browser's `standard` mapping get a set-up screen, saved under `brainplay:pads`.
+- The controller menu (Start or Select) sets `data-bp-paused` on `<html>` and fires `brainplay:pause`; React game loops respect it through `src/lib/pause.ts`. `brainplay:restart` restarts the stage.
+- With a controller on and a wide window, `html.bp-tv` enlarges text and scales the game frame (setting under `brainplay:tv`).
+- `tests/browser/controller.mjs` plays the built site in Chrome with pretend controllers (not part of `npm test`).
+
 ## Invariants & Gotchas
 
 1. **No external script CDNs in `public/` games:** All embedded games must work offline and pass `tests/games-registry.test.ts` (no CDN `<script src=...>`; vendor libraries like `three.min.js` locally in the game's `public/<slug>/` folder).

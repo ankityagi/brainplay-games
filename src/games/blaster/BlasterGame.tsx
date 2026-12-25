@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameComponentProps } from '../../lib/types';
+import { isPaused, usePaused } from '../../lib/pause';
 import { passedFraction, starsForFraction } from '../../lib/scoring';
 import { generateDistractors, generateProblem } from './generator';
 import { BLASTER_STAGES } from './stages';
@@ -131,6 +132,7 @@ export default function BlasterGame({ stage, onFinish }: GameComponentProps) {
   const [timeLeft, setTimeLeft] = useState(config.timePerProblem);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [box, setBox] = useState({ width: 640, height: 400 });
+  const paused = usePaused();
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const pressedKeys = useRef<Set<string>>(new Set());
@@ -264,7 +266,7 @@ export default function BlasterGame({ stage, onFinish }: GameComponentProps) {
 
   // Per-problem countdown
   useEffect(() => {
-    if (feedback !== null) return;
+    if (feedback !== null || paused) return;
     if (timeLeft <= 0) {
       resolve({ kind: 'timeout', answer: problem.answer }, false);
       return;
@@ -272,7 +274,7 @@ export default function BlasterGame({ stage, onFinish }: GameComponentProps) {
     const t = setTimeout(() => setTimeLeft((v) => v - 1), 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, feedback]);
+  }, [timeLeft, feedback, paused]);
 
   // Main animation loop
   useEffect(() => {
@@ -283,7 +285,7 @@ export default function BlasterGame({ stage, onFinish }: GameComponentProps) {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
 
-      if (!resolvedRef.current) {
+      if (!resolvedRef.current && !isPaused()) {
         if (pressedKeys.current.has('left')) {
           setTurretAngle((a) => Math.max(-MAX_TURRET_ANGLE, a - TURRET_ROTATE_SPEED * dt));
         } else if (pressedKeys.current.has('right')) {

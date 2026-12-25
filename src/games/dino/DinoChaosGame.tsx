@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameComponentProps } from '../../lib/types';
+import { isPaused, usePaused } from '../../lib/pause';
 import { DINO_STAGES, DINO_TIERS, EAT_PER_DINO, starsFor, tierForEaten } from './stages';
 import { DinoProblem, generateProblem } from './generator';
 
@@ -60,6 +61,7 @@ export default function DinoChaosGame({ stage, onFinish }: GameComponentProps) {
   const [box, setBox] = useState({ width: 640, height: 480 });
   const [warning, setWarning] = useState(false);
   const [grewTo, setGrewTo] = useState<number | null>(null);
+  const paused = usePaused();
   // Every game starts as the Lizard; each EAT_PER_DINO animals eaten grows you into
   // the next dinosaur, up to the Spinosaurus.
   const myTier = tierForEaten(eaten, MAX_TIER);
@@ -202,7 +204,7 @@ export default function DinoChaosGame({ stage, onFinish }: GameComponentProps) {
 
   // Countdown while a question is active
   useEffect(() => {
-    if (!encounter || encounter.feedback) return;
+    if (!encounter || encounter.feedback || paused) return;
     if (timeLeft <= 0) {
       resolveEncounter(false, 'timeout');
       return;
@@ -210,7 +212,7 @@ export default function DinoChaosGame({ stage, onFinish }: GameComponentProps) {
     const t = setTimeout(() => setTimeLeft((v) => v - 1), 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, encounter]);
+  }, [timeLeft, encounter, paused]);
 
   // Keyboard controls
   useEffect(() => {
@@ -257,7 +259,7 @@ export default function DinoChaosGame({ stage, onFinish }: GameComponentProps) {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
 
-      if (startedRef.current && !encounterRef.current && !finishedRef.current) {
+      if (startedRef.current && !encounterRef.current && !finishedRef.current && !isPaused()) {
         const myTier = tierForEaten(eatenRef.current, MAX_TIER);
         // move player
         let dx = 0;
@@ -463,6 +465,7 @@ export default function DinoChaosGame({ stage, onFinish }: GameComponentProps) {
 
           {!started && !encounter && (
             <button
+              data-testid="start-stage"
               onClick={() => setStarted(true)}
               className="absolute inset-0 bg-black/60 text-white font-bold flex items-center justify-center text-lg text-center px-4"
             >
@@ -471,7 +474,7 @@ export default function DinoChaosGame({ stage, onFinish }: GameComponentProps) {
           )}
 
           {encounter && (
-            <div className="absolute inset-0 bg-black/70 flex items-center justify-center p-4">
+            <div data-testid="encounter" className="absolute inset-0 bg-black/70 flex items-center justify-center p-4">
               <div
                 className={`w-full max-w-xs rounded-xl border-2 p-4 flex flex-col items-center gap-3 ${
                   encounter.kind === 'danger' ? 'bg-rose-950 border-rose-500' : 'bg-emerald-950 border-emerald-500'
@@ -518,6 +521,7 @@ export default function DinoChaosGame({ stage, onFinish }: GameComponentProps) {
       {eaten >= config.targetScore && !encounter && (
         <button
           onClick={() => finish(eatenRef.current)}
+          data-testid="finish-stage"
           className="shrink-0 bg-brand-600 hover:bg-brand-500 rounded-lg px-4 py-2 font-semibold text-sm"
         >
           Finish stage now

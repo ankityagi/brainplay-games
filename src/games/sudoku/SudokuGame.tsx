@@ -194,6 +194,7 @@ export default function SudokuGame({ stage, onFinish }: GameComponentProps) {
         </div>
 
         <div
+          data-testid="number-pad"
           className={layout.horizontal ? 'grid grid-cols-3 gap-2 shrink-0' : 'flex gap-1.5 shrink-0'}
           style={layout.horizontal ? { width: PAD_WIDTH } : { width: layout.boardPx, height: PAD_ROW_HEIGHT }}
         >

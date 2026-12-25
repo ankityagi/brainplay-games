@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GameComponentProps } from '../../lib/types';
+import { usePaused } from '../../lib/pause';
 import { createRotationPicker } from '../../lib/rotation';
 import { passedFraction, starsForFraction, PASS_THRESHOLD } from '../../lib/scoring';
 import { MAP_COUNTRIES, MapCountry } from './countries';
@@ -26,6 +27,8 @@ export default function MapGame({ stage, onFinish }: GameComponentProps) {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [guessDistanceKm, setGuessDistanceKm] = useState<number | null>(null);
   const [timeLeft, setTimeLeft] = useState(config.timePerQuestion);
+
+  const paused = usePaused();
 
   const target = targets[index];
   const isLast = index === targets.length - 1;
@@ -61,7 +64,7 @@ export default function MapGame({ stage, onFinish }: GameComponentProps) {
   }
 
   useEffect(() => {
-    if (feedback !== null) return;
+    if (feedback !== null || paused) return;
     if (timeLeft <= 0) {
       setFeedback('timeout');
       advance(false);
@@ -70,7 +73,7 @@ export default function MapGame({ stage, onFinish }: GameComponentProps) {
     const t = setTimeout(() => setTimeLeft((v) => v - 1), 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, feedback]);
+  }, [timeLeft, feedback, paused]);
 
   const progressPct = (index / targets.length) * 100;
 

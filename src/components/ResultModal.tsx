@@ -22,7 +22,7 @@ export default function ResultModal({
   onStageSelect,
 }: ResultModalProps) {
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div data-testid="result-modal" className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
       <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
         <div className="text-5xl mb-2">{passed ? (isLastStage ? '🏆' : '🎉') : '💪'}</div>
         <h2 className="text-2xl font-bold mb-1">

@@ -24,6 +24,16 @@ export default function StagePlayPage() {
     setResult(null);
   }, [gameId, stage]);
 
+  // "Start this stage again" in the controller menu
+  useEffect(() => {
+    const again = () => {
+      setResult(null);
+      setPlayKey((k) => k + 1);
+    };
+    window.addEventListener('brainplay:restart', again);
+    return () => window.removeEventListener('brainplay:restart', again);
+  }, []);
+
   if (!game || game.embedSrc || !Number.isInteger(stage) || stage < 1 || stage > TOTAL_STAGES) {
     return <NotFound />;
   }

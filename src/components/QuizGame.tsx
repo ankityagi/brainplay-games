@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { usePaused } from '../lib/pause';
 import { PASS_THRESHOLD, passedFraction, starsForFraction } from '../lib/scoring';
 
 export interface QuizQuestion {
@@ -22,6 +23,8 @@ export default function QuizGame({ questions, timePerQuestion, onFinish, scoreSu
   const [selected, setSelected] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [timeLeft, setTimeLeft] = useState(timePerQuestion ?? 0);
+
+  const paused = usePaused();
 
   const question = questions[index];
   const isLast = index === questions.length - 1;
@@ -55,7 +58,7 @@ export default function QuizGame({ questions, timePerQuestion, onFinish, scoreSu
   }
 
   useEffect(() => {
-    if (!timePerQuestion || selected !== null) return;
+    if (!timePerQuestion || selected !== null || paused) return;
     if (timeLeft <= 0) {
       setSelected(-1);
       setFeedback('timeout');
@@ -65,7 +68,7 @@ export default function QuizGame({ questions, timePerQuestion, onFinish, scoreSu
     const t = setTimeout(() => setTimeLeft((v) => v - 1), 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, selected, timePerQuestion]);
+  }, [timeLeft, selected, timePerQuestion, paused]);
 
   const progressPct = useMemo(() => (index / questions.length) * 100, [index, questions.length]);
 

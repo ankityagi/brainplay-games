@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GameComponentProps } from '../../lib/types';
+import { usePaused } from '../../lib/pause';
 import { SNAKE_STAGES } from './stages';
 
 interface Cell {
@@ -66,6 +67,7 @@ export default function SnakeGame({ stage, onFinish }: GameComponentProps) {
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const boardAreaRef = useRef<HTMLDivElement>(null);
   const [boardPx, setBoardPx] = useState(280);
+  const paused = usePaused();
   const directionRef = useRef<Direction>('right');
   const queuedRef = useRef<Direction>('right');
   const scoreRef = useRef(0);
@@ -125,7 +127,7 @@ export default function SnakeGame({ stage, onFinish }: GameComponentProps) {
   }, [started]);
 
   useEffect(() => {
-    if (!started || gameOver) return;
+    if (!started || gameOver || paused) return;
     const interval = setInterval(() => {
       setState((prev) => {
         directionRef.current = queuedRef.current;
@@ -161,7 +163,7 @@ export default function SnakeGame({ stage, onFinish }: GameComponentProps) {
       });
     }, tickMs);
     return () => clearInterval(interval);
-  }, [started, gameOver, boardSize, tickMs, finish]);
+  }, [started, gameOver, paused, boardSize, tickMs, finish]);
 
   function setDirection(dir: Direction) {
     if (!started) setStarted(true);
@@ -209,6 +211,7 @@ export default function SnakeGame({ stage, onFinish }: GameComponentProps) {
 
           {!started && !gameOver && (
             <button
+              data-testid="start-stage"
               onClick={() => setStarted(true)}
               className="absolute inset-0 bg-black/60 text-white font-bold flex items-center justify-center text-lg text-center px-2"
             >
@@ -221,6 +224,7 @@ export default function SnakeGame({ stage, onFinish }: GameComponentProps) {
       {score >= targetScore && !gameOver && (
         <button
           onClick={() => finish(scoreRef.current)}
+          data-testid="finish-stage"
           className="shrink-0 bg-brand-600 hover:bg-brand-500 rounded-lg px-4 py-2 font-semibold text-sm"
         >
           Finish stage now

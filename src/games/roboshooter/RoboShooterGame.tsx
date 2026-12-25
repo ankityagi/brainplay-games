@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameComponentProps } from '../../lib/types';
 import { MathProblem, generateDistractors, generateProblem } from '../../lib/mathProblem';
+import { isPaused } from '../../lib/pause';
 import { ROBOSHOOTER_STAGES } from './stages';
 
 const ASPECT_RATIO = 16 / 10;
@@ -324,7 +325,7 @@ export default function RoboShooterGame({ stage, onFinish }: GameComponentProps)
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
 
-      if (!gameOverRef.current && !reloadingRef.current) {
+      if (!gameOverRef.current && !reloadingRef.current && !isPaused()) {
         const dyStep = AIM_SPEED * dt;
         const dxStep = dyStep / ASPECT_RATIO;
         if (movementKeys.current.size > 0) {
@@ -532,6 +533,7 @@ export default function RoboShooterGame({ stage, onFinish }: GameComponentProps)
       {kills >= config.targetKills && !gameOver && (
         <button
           onClick={finishNow}
+          data-testid="finish-stage"
           className="shrink-0 bg-brand-600 hover:bg-brand-500 rounded-lg px-4 py-2 font-semibold text-sm"
         >
           Finish stage now

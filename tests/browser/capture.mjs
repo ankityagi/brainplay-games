@@ -6,14 +6,15 @@ const OUT = 'frames';
 const only = (process.env.ONLY || '').split(',').filter(Boolean);
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--force-color-profile=srgb'] });
 const T0 = new Date('2026-01-01T10:00:00');
-async function film(name, path, { size = [960, 600], css = '', setup, tick, warm = 0, secs = 8, fps = 12 }) {
+async function film(name, path, { size = [960, 600], css = '', setup, tick, warm = 0, secs = 8, fps = 12, dpr = 1 }) {
   if (only.length && !only.includes(name)) return;
   const t = Date.now();
-  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(name, 'page error', String(e)));
   try {
     await page.clock.install({ time: T0 });
+    await page.addInitScript(() => { let r = 12345; Math.random = () => (r = (r * 16807) % 2147483647) / 2147483647; });
     await page.addInitScript(() => localStorage.setItem('brainplay:gate', JSON.stringify({ enabled: false, bankSeconds: 0, freeUntil: null, usedCodes: [], pinHash: null })));
     await page.goto(SITE + path, { waitUntil: 'load' });
     await page.waitForTimeout(2500);
@@ -48,7 +49,7 @@ await film('dinotrucks', '/dino-trucks/index.html', race('__dt', 2));
 await film('dinotrucks2', '/dino-trucks/index.html', race('__dt', 4));
 
 const duel = (p1, p2, arena) => ({
-  css: HIDE, warm: 2, secs: 12,
+  css: HIDE, warm: 2, secs: 12, dpr: 2,
   setup: (p) => p.evaluate(([a, b, ar]) => (0, eval)(`
     drawHud = () => {}; drawBanner = () => {};
     DinoDuel.startMatch({ mode: '2p', p1: '${a}', p2: '${b}', arena: ${ar} });
@@ -62,7 +63,7 @@ await film('dinoduel', '/dino-duel/index.html', duel('rex', 'trike', 0));
 await film('dinoduel2', '/dino-duel/index.html', duel('spino', 'anky', 1));
 
 await film('cricket', '/cricket/index.html', {
-  css: HIDE, warm: 1, secs: 14,
+  css: HIDE, warm: 1, secs: 9, dpr: 2,
   setup: (p) => p.evaluate(() => {
     const { game, swing, startInnings, CONTACT_AHEAD, SWEET, BAT_SIDE } = window.__boundaryBash;
     startInnings();
@@ -80,12 +81,12 @@ await film('cricket', '/cricket/index.html', {
 });
 
 await film('jellyjam', '/jelly-jam/index.html', {
-  css: HIDE, warm: 0.5, secs: 9,
+  css: HIDE, warm: 0.5, secs: 5, dpr: 2,
   setup: (p) => p.evaluate(() => (0, eval)(`
-    JellyJam.start('level', 4);
+    JellyJam.start('level', 4); S.popups = [];
     window.__fill = () => { const g = S.game, ks = Object.keys(E.SHAPES).filter((k) => !E.SHAPES[k].bomb); const R = E.ROWS, C = E.COLS; const top = R - 7;
       for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) g.board[y][x] = null;
-      let k = 0; for (let y = top; y < R; y++) for (let x = 0; x < C; x++) { if (x === 6 && y > top + 1) continue; if (y <= top + 1 && (x > 4 + (y - top) * 2 || (x + y) % 5 === 0)) continue; g.board[y][x] = { key: ks[(Math.floor(x / 2) + Math.floor((y + x) / 2) * 3) % ks.length] }; }
+      let k = 0; for (let y = top; y < R; y++) for (let x = 0; x < C; x++) { if (x === 6) continue; if (y <= top + 1 && (x > 4 + (y - top) * 2 || (x + y) % 5 === 0)) continue; g.board[y][x] = { key: ks[(Math.floor(x / 2) + Math.floor((y + x) / 2) * 3) % ks.length] }; }
       g.setPiece('longnoodle', 1, 1); };
     __fill();
   `)),
@@ -94,7 +95,7 @@ await film('jellyjam', '/jelly-jam/index.html', {
 });
 
 const leaf = (lvl, warm, secs = 10) => ({
-  css: HIDE, warm, secs,
+  css: HIDE, warm, secs, dpr: 2,
   setup: (p) => p.evaluate((l) => (0, eval)(`
     drawHud = () => {}; LeafLeap.start(${l});
     (() => { let plan = { jump: false, t: 0 };
@@ -129,4 +130,25 @@ const hoops = (lvl, seed) => ({
 });
 await film('basketball', '/court-kings/index.html', hoops(1, 7));
 await film('basketball2', '/court-kings/index.html', hoops(4, 11));
+
+/* the stage games, from the new build */
+const START = 'header,p.shrink-0,button.shrink-0{display:none!important}';
+const key = async (p, k) => p.keyboard.press(k);
+await film('snake', '/#/snake/stage/3', { css: START, dpr: 2, secs: 14, setup: (p) => key(p, 'ArrowUp'), tick: async (p) => {
+  for (let n = 0; n < 1; n++) {
+    const dir = await p.evaluate(() => {
+      const g = [...document.querySelectorAll('main .grid > div')]; const N = Math.round(Math.sqrt(g.length)); if (!N) return null;
+      const at = (c) => g.map((d, i) => (d.className.includes(c) ? i : -1)).filter((i) => i >= 0);
+      const head = at('bg-emerald-400')[0], food = at('bg-rose-500')[0]; if (head == null || food == null) return null;
+      const wall = new Set([...at('bg-emerald-600'), ...at('bg-slate-500')]);
+      const q = [[head, null]], seen = new Set([head]);
+      while (q.length) { const [c, d] = q.shift(); if (c === food) return d; const x = c % N, y = (c / N) | 0;
+        for (const [k, dx, dy] of [['ArrowUp', 0, -1], ['ArrowDown', 0, 1], ['ArrowLeft', -1, 0], ['ArrowRight', 1, 0]]) { const a = x + dx, b = y + dy, i = b * N + a; if (a < 0 || b < 0 || a >= N || b >= N || seen.has(i) || wall.has(i)) continue; seen.add(i); q.push([i, d || k]); } }
+      return null; });
+    if (dir) await key(p, dir);
+  } } });
+await film('chess', '/#/chess/stage/6', { css: START, dpr: 2, secs: 1, setup: async () => {} });
+await film('blaster', '/#/blaster/stage/3', { css: START, dpr: 2, secs: 5, setup: (p) => key(p, 'ArrowRight'), tick: async (p, s) => { const i = Math.round(s * 12); if (i % 10 === 4) await key(p, ' '); } });
+await film('dino', '/#/dino/stage/4', { css: START, dpr: 2, secs: 6, setup: (p) => key(p, 'ArrowRight') });
+await film('roboshooter', '/#/roboshooter/stage/4', { css: START, dpr: 2, secs: 7, setup: (p) => key(p, 'ArrowUp'), tick: async (p, s) => { const i = Math.round(s * 12); if (i % 24 === 20) await key(p, ' '); } });
 await browser.close();

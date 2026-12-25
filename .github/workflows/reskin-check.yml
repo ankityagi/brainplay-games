@@ -8,7 +8,32 @@ permissions:
 concurrency:
   group: reskin-check
   cancel-in-progress: false
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        only: ['cricket', 'dinoduel,jellyjam', 'leafleap4', 'leafleap', 'snake,chess', 'blaster,dino,roboshooter']
+    env:
+      ONLY: ${{ matrix.only }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright sharp
+      - run: |
+          npx vite preview --port 4173 > /dev/null 2>&1 &
+          sleep 3
+          node tests/browser/capture.mjs
+      - run: mkdir -p film && mv frames film/a && FILM=film SHEETS=1 node tests/browser/cut.mjs
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'film-${{ strategy.job-index }}', path: film/a }
   cut:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -19,4 +44,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: film, run-id: 51751048011, github-token: '${{ github.token }}' }
       - run: npm i --no-save --no-package-lock --prefix /tmp/s sharp && mkdir -p node_modules && cp -r /tmp/s/node_modules/. node_modules/
-      - run: SHEETS=1 node tests/browser/cut.mjs
+      - run: node tests/browser/cut.mjs
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright
+      - run: |
+          npx vite preview --port 4173 > /dev/null 2>&1 &
+          sleep 3
+          node tests/browser/look.mjs

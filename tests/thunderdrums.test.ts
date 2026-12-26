@@ -175,6 +175,15 @@ describe('Thunder Drums', () => {
     expect(E.learnedLag(few)).toBeNull();
   });
 
+  it('finds the first strokes of a song right after the warm-up, when the clock starts again', () => {
+    const chart = E.makeChart('puddle', 2), b = M.createBody(), st = K.create();
+    const at = (t: number, notes: Note[]) => { M.update(b, body(t, notes, { late: 0, size: 80, lift: 0.55 }), t); K.update(st, b, t, { L: true, R: true }); return K.takeEvents(st); };
+    for (let t = 6; t < 9; t += 1 / 30) at(t, []);
+    let found = 0;
+    for (let t = 0; t < chart.notes[3].t + 0.3; t += 1 / 30) found += at(t, chart.notes.slice(0, 4)).length;
+    expect(found).toBe(4);
+  });
+
   it('tells the drums apart by side and height, and forgives a high lift when a low drum is due', () => {
     expect(K.drumAt({ x: -0.7, y: 0.5 }, [], false)).toBe('boom');
     expect(K.drumAt({ x: 0.9, y: -0.6 }, [], false)).toBe('crash');

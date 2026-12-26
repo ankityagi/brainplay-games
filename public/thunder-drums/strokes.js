@@ -45,8 +45,9 @@
     const kind = limb || HAND;
     const need = due ? kind.due : kind.free;
     const dt = t - h.t;
-    if (!h.seen || dt > 0.3) {
-      Object.assign(h, { seen: true, t, x, y, vx: 0, vy: 0 });
+    // a long gap, or a clock that went back to the start of a new song: begin afresh
+    if (!h.seen || dt > 0.3 || dt < -0.05) {
+      Object.assign(h, { seen: true, t, x, y, vx: 0, vy: 0, struckT: -9, falling: false, odd: null });
       settle(h, y);
       return;
     }

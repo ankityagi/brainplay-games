@@ -33,7 +33,7 @@
         const bus = (v) => { const g = ctx.createGain(); g.gain.value = v; g.connect(squash); return g; };
         master = ctx.createGain();
         master.gain.value = muted ? 0 : 0.95;
-        band = bus(0.46);
+        band = bus(0.5);
         fx = bus(0.7);
         squash.connect(master);
         // the player's drums go straight out: the compressor would hold them back a few thousandths of a second
@@ -59,10 +59,12 @@
     }
     const now = () => (ctx ? ctx.currentTime : 0);
 
-    function env(out, t, peak, attack, len) {
+    function env(out, t, peak, attack, len, hold) {
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(peak, t + attack);
+      // a note that is held keeps most of its loudness and then lets go
+      if (hold) g.gain.linearRampToValueAtTime(peak * 0.62, t + Math.max(attack + 0.01, len * 0.78));
       g.gain.exponentialRampToValueAtTime(0.0001, t + len);
       g.connect(out);
       return g;
@@ -73,7 +75,7 @@
       osc.frequency.setValueAtTime(from, t);
       if (to !== from) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len * ((o && o.bend) || 1));
       if (o && o.detune) osc.detune.value = o.detune;
-      const g = env(out, t, peak, (o && o.attack) || 0.004, len);
+      const g = env(out, t, peak, (o && o.attack) || 0.004, len, o && o.hold);
       if (o && o.cut) {
         const f = ctx.createBiquadFilter();
         f.type = 'lowpass';
@@ -135,11 +137,11 @@
 
     /** The tune's own instruments. */
     const voices = {
-      marimba(out, m, t, len, v) { tone(out, 'sine', hz(m), hz(m), t, 0.55, 0.5 * v); tone(out, 'sine', hz(m) * 3.93, hz(m) * 3.93, t, 0.09, 0.2 * v); tone(out, 'triangle', hz(m), hz(m), t, 0.2, 0.16 * v); },
-      horn(out, m, t, len, v) { for (const d of [-6, 6]) tone(out, 'sawtooth', hz(m), hz(m), t, Math.max(0.22, len * 0.95), 0.2 * v, { attack: 0.02, cut: 2100, close: 0.45, detune: d }); },
-      vibes(out, m, t, len, v) { tone(out, 'sine', hz(m), hz(m), t, 1.1, 0.42 * v); tone(out, 'sine', hz(m) * 4, hz(m) * 4, t, 0.35, 0.1 * v); tone(out, 'triangle', hz(m), hz(m), t, 0.5, 0.12 * v); },
-      pluck(out, m, t, len, v) { tone(out, 'square', hz(m), hz(m), t, 0.3, 0.17 * v, { cut: 4200, close: 0.15 }); tone(out, 'sawtooth', hz(m), hz(m), t, 0.24, 0.15 * v, { cut: 3000, close: 0.2, detune: 9 }); },
-      guitar(out, m, t, len, v) { for (const [d, r] of [[-5, 1], [5, 1], [0, 1.5]]) tone(out, 'sawtooth', hz(m) * r, hz(m) * r, t, Math.max(0.24, len * 0.98), (r === 1 ? 0.19 : 0.08) * v, { attack: 0.006, cut: 2700, close: 0.5, detune: d }); },
+      marimba(out, m, t, len, v) { tone(out, 'sine', hz(m), hz(m), t, 0.8, 0.6 * v); tone(out, 'sine', hz(m) * 3.93, hz(m) * 3.93, t, 0.09, 0.2 * v); tone(out, 'triangle', hz(m), hz(m), t, 0.2, 0.16 * v); },
+      horn(out, m, t, len, v) { for (const d of [-6, 6]) tone(out, 'sawtooth', hz(m), hz(m), t, Math.max(0.22, len * 0.95), 0.2 * v, { attack: 0.02, cut: 2100, close: 0.45, detune: d, hold: true }); },
+      vibes(out, m, t, len, v) { tone(out, 'sine', hz(m), hz(m), t, 1.5, 0.5 * v); tone(out, 'sine', hz(m) * 4, hz(m) * 4, t, 0.35, 0.1 * v); tone(out, 'triangle', hz(m), hz(m), t, 0.5, 0.12 * v); },
+      pluck(out, m, t, len, v) { tone(out, 'square', hz(m), hz(m), t, Math.max(0.3, len * 0.9), 0.15 * v, { cut: 4200, close: 0.15, hold: true }); tone(out, 'sawtooth', hz(m), hz(m), t, Math.max(0.24, len * 0.8), 0.14 * v, { cut: 3000, close: 0.2, detune: 9, hold: true }); },
+      guitar(out, m, t, len, v) { for (const [d, r] of [[-5, 1], [5, 1], [0, 1.5]]) tone(out, 'sawtooth', hz(m) * r, hz(m) * r, t, Math.max(0.24, len * 0.98), (r === 1 ? 0.19 : 0.08) * v, { attack: 0.006, cut: 2700, close: 0.5, detune: d, hold: true }); },
     };
     const lead = (s, n, t, v) => voices[s.song.voice](band, n.note, t, n.len * s.beat, v);
 
@@ -164,13 +166,13 @@
       const low = 36 + c.root - (c.root > 7 ? 12 : 0);
       if (ending) {
         if (at === score.beats - 4) {
-          tone(band, 'sawtooth', hz(low), hz(low), t, s.beat * 3.6, 0.42, { cut: 500 });
-          for (const n of triad.concat(12)) tone(band, 'triangle', hz(60 + c.root + n - 12), hz(60 + c.root + n - 12), t, s.beat * 3.8, 0.17, { attack: 0.01 });
+          tone(band, 'sawtooth', hz(low), hz(low), t, s.beat * 3.6, 0.4, { cut: 500, hold: true });
+          for (const n of triad.concat(12)) tone(band, 'triangle', hz(60 + c.root + n - 12), hz(60 + c.root + n - 12), t, s.beat * 3.8, 0.15, { attack: 0.01, hold: true });
         }
       } else {
         const b = groove.bass[k];
-        if (b !== '.') { const n = low + { 1: 0, 5: 7, 8: 12 }[b]; tone(band, 'sawtooth', hz(n), hz(n), t, s.beat * 0.46, 0.46, { cut: 620 }); tone(band, 'triangle', hz(n + 12), hz(n + 12), t, s.beat * 0.4, 0.16); }
-        if (groove.strum[k] === 'x') triad.forEach((n, j) => { const m = 60 + ((c.root + n) % 12); tone(band, 'triangle', hz(m), hz(m), t + j * 0.008, groove.strumLen, 0.13, { attack: 0.006 }); tone(band, 'sawtooth', hz(m), hz(m), t + j * 0.008, groove.strumLen, 0.035, { cut: 1800 }); });
+        if (b !== '.') { const n = low + { 1: 0, 5: 7, 8: 12 }[b]; tone(band, 'sawtooth', hz(n), hz(n), t, s.beat * 0.46, 0.4, { cut: 620, close: 0.6, hold: true }); tone(band, 'triangle', hz(n + 12), hz(n + 12), t, s.beat * 0.42, 0.18, { hold: true }); }
+        if (groove.strum[k] === 'x') triad.forEach((n, j) => { const m = 60 + ((c.root + n) % 12); tone(band, 'triangle', hz(m), hz(m), t + j * 0.008, groove.strumLen, 0.11, { attack: 0.006, hold: true }); tone(band, 'sawtooth', hz(m), hz(m), t + j * 0.008, groove.strumLen, 0.03, { cut: 1800, hold: true }); });
         if (groove.shake[k] === 'x') noise(band, t, 0.05, k % 4 === 2 ? 0.16 : 0.1, 'highpass', 8200);
         // a good streak brings in claps and a sparkle on top
         if (full > 0.45 && k % 4 === 2) for (const d of [0, 0.011, 0.023]) noise(band, t + d, 0.09, 0.22 * full, 'bandpass', 1500);

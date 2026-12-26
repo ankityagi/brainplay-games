@@ -226,7 +226,8 @@
     const s = pl.state;
     const playing = screen === 'play' && s;
     const free = screen === 'check' && pl.spot === 'good';
-    K.update(pl.strokes, pl.body, songAt, playing ? { L: E.due(s, 'L', songAt), R: E.due(s, 'R', songAt) } : { L: false, R: false });
+    // with no song on, the drums can still be tried out
+    K.update(pl.strokes, pl.body, playing ? songAt : performance.now() / 1000, playing ? { L: E.due(s, 'L', songAt), R: E.due(s, 'R', songAt) } : { L: false, R: false });
     for (const e of K.takeEvents(pl.strokes)) {
       if (!playing && !free) continue;
       const kit = playing ? s.chart.kit : 2;
@@ -252,7 +253,7 @@
     const playing = screen === 'play' && s;
     if (screen === 'check') pl.board = pl.spot === 'good' && pl.body.raw ? K.layKeys(pl.body) : pl.board;
     if (!pl.board || (!playing && !(screen === 'check' && pl.spot === 'good'))) return;
-    K.updateFeet(pl.strokes, pl.body, pl.board, songAt, !!playing && E.due(s, 'K', songAt));
+    K.updateFeet(pl.strokes, pl.body, pl.board, playing ? songAt : performance.now() / 1000, !!playing && E.due(s, 'K', songAt));
     for (const e of K.takeEvents(pl.strokes)) {
       const lane = K.keyAt(e.x, playing ? E.wanted(s, e.t) : []);
       if (!lane) continue;
@@ -393,6 +394,7 @@
       pl.state = E.createState(c, { lag: known === null || known === undefined ? music.outDelay() : known });
       pl.hit = {};
       pl.sounded = [];
+      pl.strokes = K.create();
       pl.near = pl.nearFor = pl.stopFor = 0;
       if (pl.keys && pl.body.seen && spotOf(pl) === 'good') pl.board = K.layKeys(pl.body);
     }

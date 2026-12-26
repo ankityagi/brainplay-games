@@ -1,6 +1,6 @@
 // test only: one or two drawn children in front of a pretend camera, playing the round that is on
 (() => {
-  const D = window.FizzDancer, E = window.FizzEngine;
+  const D = window.FizzDancer, E = window.FizzEngine; { const M = window.FizzMoves, up = M.tooNear; M.tooNear = (b, ...r) => { const l = window.__bodies = window.__bodies || []; const i = l.indexOf(b); if (i >= 0) l.splice(i, 1); l.push(b); return up(b, ...r); }; }
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none'; document.body.append(cv); const TALL = innerHeight > innerWidth && !window.__two; const VW = cv.width = TALL ? 480 : 640, VH = cv.height = TALL ? 640 : 480; const x = cv.getContext('2d');
   const two = !!window.__two;
   const pup = window.__pup = { states: [], stream: null, gone: -1, near: -1, still: -1, u: two ? [60, window.__twoBig || 74] : [TALL ? (innerWidth < 500 ? 62 : 84) : 72], grow: [1, 1] };

@@ -221,8 +221,8 @@
     const left = b.anchor.x - side * U, right = b.anchor.x + side * U;
     if (Math.max(U, b.size) > NEAR.start * (tall || h) || U * 2.65 > h || U * side * 2 > w || !b.hipsSeen) return 'back';
     if (U < 0.08 * h) return 'closer';
-    if (left < view.x0) return 'right';
-    if (right > view.x1) return 'left';
+    if (left < view.x0 - 0.15 * U) return 'right';
+    if (right > view.x1 + 0.15 * U) return 'left';
     if (top < view.y0) return 'higher';
     if (bottom > view.y1) return 'lower';
     return 'good';

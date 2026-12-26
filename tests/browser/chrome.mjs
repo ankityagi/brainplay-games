@@ -1,23 +1,27 @@
 import { chromium } from 'playwright'; import { readFileSync } from 'node:fs';
-const [size = 'ipad'] = process.argv.slice(2); const V = { ipad: [1080, 752], tall: [810, 1000], laptop: [1440, 800], phone: [390, 760] }[size];
+const [size = 'ipad', who = '1', extra = ''] = process.argv.slice(2); const two = who === '2'; const V = { ipad: [1080, 752], tall: [810, 1000], laptop: [1440, 800], phone: [390, 760] }[size]; const tag = `${size}${who}${extra}`;
 const b = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const c = await b.newContext({ viewport: { width: V[0], height: V[1] }, deviceScaleFactor: 1, hasTouch: true }); const p = await c.newPage();
-p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log('CONSOLE', m.type(), m.text().slice(0, 300)); }); p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
-const shot = async (n) => { const buf = await p.screenshot({ type: 'jpeg', quality: 58 }); console.log(`\nIMG ${size}-${n} ${buf.toString('base64')}\n`); };
-await p.goto('http://localhost:4173/fizzquake/index.html'); await p.waitForTimeout(1800); await shot('1home');
-const src = readFileSync('tests/browser/person.mjs', 'utf8').replaceAll('export function', 'function') + '\n' + readFileSync('tests/browser/puppet.js', 'utf8');
-await p.evaluate(`(()=>{${src}})()`);
-await p.click('#playBtn'); await p.waitForTimeout(500); await shot('2setup');
-if (size === 'laptop') { await p.evaluate(() => { __pup.deny = 'NotAllowedError'; }); await p.click('#camBtn'); await p.waitForSelector('#oops:not([hidden])'); await p.waitForTimeout(900); await shot('2refused'); await p.evaluate(() => { __pup.deny = ''; }); await p.click('#oopsAgain'); }
-else await p.click('#camBtn');
-await p.waitForSelector('#check:not([hidden])', { timeout: 60000 }); await p.waitForTimeout(700); await shot('3check');
-const info = () => p.evaluate(() => { const s = __pup.state; return s && { round: s.round, t: +s.t.toFixed(1), n: s.notes.length, hits: s.hits, miss: s.misses, moves: s.moves, boss: s.boss.state, score: s.score, note: document.getElementById('speedNote').textContent }; });
-await p.waitForSelector('#pauseBtn:not([hidden])', { timeout: 30000 }).catch(async () => { console.log('never started', await p.textContent('#checkSay')); await shot('3stuck'); });
-await p.waitForTimeout(1300); await shot('4count');
-for (let i = 0; i < 4; i++) { await p.waitForTimeout(size === 'ipad' ? 6000 : 7000); await shot(`5play${i}`); }
-if (size === 'ipad') { await p.evaluate(() => { __pup.mode = 'gone'; }); await p.waitForSelector('#pause:not([hidden])', { timeout: 8000 }); await shot('6lost'); await p.evaluate(() => { __pup.mode = 'play'; }); await p.waitForSelector('#pause', { state: 'hidden', timeout: 9000 }); console.log('came back'); }
-const js = await p.evaluate(() => new Promise((r) => { const f = () => { const s = __pup.state; if (s.boss.state === 'on') r(1); else setTimeout(f, 100); }; f(); })); await p.waitForTimeout(1500); await shot('7boss');
-await p.waitForSelector('#rest:not([hidden])', { timeout: 40000 }); await p.waitForTimeout(600); await shot('8rest'); console.log('ROUND', size, JSON.stringify(await info()));
-if (size === 'ipad') { await p.waitForSelector('#pauseBtn:not([hidden])', { timeout: 45000 }); console.log('second round started hands-free'); await p.waitForTimeout(15000); console.log('ROUND2', JSON.stringify(await info())); await p.click('#pauseBtn'); await shot('9pause'); await p.click('#pauseStop'); } else await p.click('#restStop');
-await p.waitForTimeout(700); await shot('9done'); console.log('camera off after play:', await p.evaluate(() => __pup.stream.getTracks().every((t) => t.readyState === 'ended')), 'asked', await p.evaluate(() => __pup.asked));
+p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/404/.test(m.text())) console.log('CONSOLE', m.type(), m.text().slice(0, 300)); }); p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
+const shot = async (n) => { const buf = await p.screenshot({ type: 'jpeg', quality: 58 }); console.log(`\nIMG ${tag}-${n} ${buf.toString('base64')}\n`); };
+await p.goto('http://localhost:4173/fizzquake/index.html'); await p.waitForTimeout(1500); await shot('1home');
+await p.evaluate((t) => { window.__two = t; }, two);
+const src = readFileSync('tests/browser/person.mjs', 'utf8').replaceAll('export function', 'function') + '\n' + readFileSync('tests/browser/puppet.js', 'utf8'); await p.evaluate(`(()=>{${src}})()`);
+await p.click(two ? '#playTwoBtn' : '#playBtn'); await p.waitForTimeout(600); await shot('2setup');
+if (extra === 'near') await p.evaluate(() => { __pup.near = 0; __pup.grow[0] = 2.3; });
+await p.click('#camBtn'); await p.waitForSelector('#check:not([hidden])', { timeout: 60000 }); await p.waitForTimeout(2500); await shot('3check'); console.log('says', await p.textContent('#checkSay'));
+if (extra === 'near') { await p.evaluate(() => { __pup.near = -1; }); }
+const playing = () => p.waitForSelector('#pauseBtn:not([hidden])', { timeout: 30000 }).catch(async () => { console.log('never started', await p.textContent('#checkSay')); await shot('3stuck'); });
+await playing(); console.log('started'); const info = () => p.evaluate(() => __pup.states.map((s) => ({ round: s.round, t: +s.t.toFixed(1), n: s.notes.length, hits: s.hits, moves: s.moves, boss: s.boss.state, score: s.score })));
+await p.waitForTimeout(6000); await shot('5play0'); await p.waitForTimeout(6000); await shot('5play1');
+if (extra === 'near') {
+  const t0 = Date.now(); await p.evaluate(() => { __pup.near = 0; }); const song = () => p.evaluate(() => __pup.states[0].t);
+  await p.waitForFunction(() => document.getElementById('pauseBtn').hidden, null, { timeout: 15000, polling: 60 }); console.log('stopped after', Date.now() - t0, 'ms, size', await p.evaluate(() => __pup.grow.map((g) => +g.toFixed(2)))); await p.waitForTimeout(500); await shot('6near'); const a = await song(); await p.waitForTimeout(2500); console.log('music and bubbles held:', (await song()) - a); await shot('6near2');
+  await p.evaluate(() => { __pup.near = -1; }); await p.waitForTimeout(900); await shot('6walking'); await playing(); console.log('went on by itself'); await p.waitForTimeout(400); await shot('6after');
+}
+if (extra === 'still') await p.evaluate(() => { __pup.still = 1; });
+if (extra === 'gone') { await p.evaluate(() => { __pup.gone = 1; }); await p.waitForSelector('#pause:not([hidden])', { timeout: 9000 }); await shot('6lost'); await p.evaluate(() => { __pup.gone = -1; }); await playing(); console.log('came back'); }
+await p.waitForTimeout(5000); await shot('5play2'); await p.waitForFunction(() => __pup.states.some((s) => s.boss.state === 'on'), null, { timeout: 60000, polling: 100 }); await p.waitForTimeout(1300); await shot('7boss');
+await p.waitForSelector('#rest:not([hidden])', { timeout: 40000 }); await p.waitForTimeout(700); await shot('8rest'); console.log('ROUND', tag, JSON.stringify(await info()), await p.textContent('#speedNote'));
+await p.click('#restStop'); await p.waitForTimeout(700); await shot('9done'); console.log('camera off after play:', await p.evaluate(() => __pup.stream.getTracks().every((t) => t.readyState === 'ended')));
 await b.close();

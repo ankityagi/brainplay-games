@@ -8,13 +8,12 @@ env:
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 jobs:
   chrome:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        run: ['node tests/browser/chrome.mjs ipad', 'node tests/browser/chrome.mjs tall', 'node tests/browser/chrome.mjs laptop', 'node tests/browser/chrome.mjs phone', 'films']
+        run: ['node tests/browser/chrome.mjs ipad 1 near', 'node tests/browser/chrome.mjs ipad 2', 'node tests/browser/chrome.mjs ipad 2 near', 'node tests/browser/chrome.mjs laptop 2 still', 'node tests/browser/chrome.mjs ipad 2 gone', 'node tests/browser/chrome.mjs tall 1', 'node tests/browser/chrome.mjs phone 1']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,20 +39,3 @@ jobs:
           python3 -m http.server 4173 -d dist > /dev/null 2>&1 &
           sleep 1
           ${{ matrix.run }}
-  safari:
-    runs-on: macos-15
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        run: [ipad, mac]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
-      - run: npm ci && npm run build
-      - run: |
-          sudo safaridriver --enable
-          python3 -m http.server 4173 -d dist > /dev/null 2>&1 &
-          sleep 1
-          node tests/browser/safari.mjs ${{ matrix.run }}

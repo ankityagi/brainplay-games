@@ -316,6 +316,15 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     letGo();
   };
 
+  // While a block is dragged, the browser must not read the finger as a scroll or a swipe: it would take
+  // the drag away, or swallow the next tap. React's own touch listeners can't say no to that.
+  useEffect(() => {
+    const r = root.current;
+    const mine = (e: TouchEvent) => press.current && e.cancelable && e.preventDefault();
+    r?.addEventListener('touchmove', mine, { passive: false });
+    return () => r?.removeEventListener('touchmove', mine);
+  }, []);
+
   // while a block is held near the edge of the board, the board scrolls along
   useEffect(() => {
     if (!lift) return;

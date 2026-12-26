@@ -39,7 +39,7 @@ export function GateScreen() {
         <Coin size={104} />
         <h1 className="font-display text-4xl">Play time needed</h1>
         <p className="text-lg text-ink/85">
-          Earn coins on your learning site, trade them for a code, and type it here. Learn games are always free.
+          Earn coins on your learning site, trade them for a code, and type it here. Learn games and camera games are always free.
         </p>
         <CodeEntry autoFocus />
         <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-base">

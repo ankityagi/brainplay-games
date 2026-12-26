@@ -82,7 +82,7 @@ export default function HomePage() {
           <div className="bp-counter">
             <PlayTimeBar />
           </div>
-          <Shelf id="big" title="Big games" note="Our newest and biggest. Play games use play time." games={on('big')} art={<Worm />} quiet={quiet} />
+          <Shelf id="big" title="Big games" note="Our newest and biggest. They use play time, but the camera games are always free." games={on('big')} art={<Worm />} quiet={quiet} />
         </div>
         <div className="bp-cave">
           <Edge fill="#173f6b" lip="#6fe3e6" />

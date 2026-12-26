@@ -1,7 +1,7 @@
 import { useParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { LEARN_ART } from '../home/LearnArt';
-import { getGameMeta } from '../lib/games';
+import { getGameMeta, usesPlayTime } from '../lib/games';
 import { getProgress } from '../lib/progress';
 import { GameId } from '../lib/types';
 import GameShell from './GameShell';
@@ -21,8 +21,8 @@ export default function GameIntroPage() {
 
   if (game.embedSrc) {
     const frame = <EmbeddedGame title={game.title} src={game.embedSrc} />;
-    // a grown-ups' game brings its own lock, which play time can't open
-    return <GameShell game={game}>{game.parentOnly ? frame : <PlayGate>{frame}</PlayGate>}</GameShell>;
+    // a grown-ups' game brings its own lock, which play time can't open; a free one has none
+    return <GameShell game={game}>{usesPlayTime(game) ? <PlayGate>{frame}</PlayGate> : frame}</GameShell>;
   }
 
   const Art = LEARN_ART[game.id];

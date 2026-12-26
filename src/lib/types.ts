@@ -18,6 +18,7 @@ export type GameId =
   | 'basketball'
   | 'leafleap'
   | 'fizzquake'
+  | 'thunderdrums'
   | 'dinoconvoy';
 
 /** Games that ship as their own static page (GameMeta.embedSrc) instead of a stage component. */
@@ -30,6 +31,7 @@ export type EmbeddedGameId =
   | 'basketball'
   | 'leafleap'
   | 'fizzquake'
+  | 'thunderdrums'
   | 'dinoconvoy';
 
 export type GameCategory = 'learn' | 'play';

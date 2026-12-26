@@ -20,14 +20,14 @@ export const GAMES: GameMeta[] = [
   {
     id: 'thunderdrums',
     title: 'Thunder Drums',
-    tagline: 'Drum in the air in front of the camera and play a whole song',
+    tagline: 'Drum in the air in front of the camera, or start a band of two',
     emoji: '🥁',
     category: 'play',
     shelf: 'big',
     tint: '#ffd84a',
     pictures: 'live',
     embedSrc: '/thunder-drums/index.html',
-    levelsLabel: '5 songs, always free',
+    levelsLabel: '5 songs, 1 or 2 players, always free',
     alwaysFree: true,
   },
   {

@@ -125,10 +125,11 @@ h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1; }
   <div>
     <div class="side">
       <h1>Thunder Drums</h1>
-      <p class="say">Stand back and drum in the air. When a raindrop lands on a drum, hit it! The song needs your beat.</p>
+      <p class="say">Stand back and drum in the air: when a raindrop lands on a drum, hit it! With two, one drums and one stomps the keyboard on the floor.</p>
       <div class="songs" id="songs" role="radiogroup" aria-label="Song"></div>
       <div class="row">
-        <button type="button" class="btn" id="playBtn">Play</button>
+        <button type="button" class="btn" id="playBtn">1 player</button>
+        <button type="button" class="btn" id="bandBtn">2-player band</button>
         <div class="kits" id="kits" role="radiogroup" aria-label="How many drums"></div>
       </div>
       <p class="note">The camera picture stays on this device. It is never saved or sent.</p>
@@ -138,11 +139,11 @@ h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1; }
 
 <section id="setup" class="screen" hidden>
   <div class="card">
-    <h2>Get ready to drum</h2>
+    <h2 id="setupTitle"></h2>
     <ol class="steps">
       <li><canvas data-pic="stand"></canvas><div><b>Stand it up</b>Lean the screen on something steady, about as high as your tummy.</div></li>
-      <li><canvas data-pic="back"></canvas><div><b>Step back</b>Three big steps, about 6 feet, with room to swing both arms.</div></li>
-      <li><canvas data-pic="hit"></canvas><div><b>Lift, then hit</b>No sticks needed. Lift your hand and bring it down like you hit a real drum.</div></li>
+      <li><canvas data-pic="back"></canvas><div><b>Step back</b><span id="step-back"></span></div></li>
+      <li><canvas data-pic="hit"></canvas><div><b id="step-hit-title"></b><span id="step-hit"></span></div></li>
     </ol>
     <div class="row mid"><button type="button" class="btn quiet" id="setupBack">Back</button><button type="button" class="btn" id="camBtn">Turn on the camera</button></div>
     <p class="fine">Your browser will ask to use the camera. Choose Allow. The picture is only looked at here on this device. For the quickest drums, use this device's own speaker or a cable: wireless speakers make every hit sound late.</p>

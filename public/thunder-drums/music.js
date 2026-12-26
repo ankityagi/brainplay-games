@@ -34,10 +34,22 @@
         master = ctx.createGain();
         master.gain.value = muted ? 0 : 0.95;
         band = bus(0.46);
-        drums = bus(1);
         fx = bus(0.7);
         squash.connect(master);
-        master.connect(ctx.destination);
+        // the player's drums go straight out: the compressor would hold them back a few thousandths of a second
+        drums = ctx.createGain();
+        drums.gain.value = 0.72;
+        drums.connect(master);
+        // rounds off the loudest moments, so many sounds at once don't crackle
+        const soft = ctx.createWaveShaper();
+        const curve = new Float32Array(1025);
+        for (let i = 0; i < 1025; i++) { const v = (i / 512 - 1) * 1.6; curve[i] = Math.tanh(v) * 0.92; }
+        soft.curve = curve;
+        const into = ctx.createGain();
+        into.gain.value = 1 / 1.6;
+        master.connect(into);
+        into.connect(soft);
+        soft.connect(ctx.destination);
         noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
         const d = noiseBuf.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -210,6 +222,25 @@
       /** One of the player's drums, at a time on the song's clock (or right now). */
       drum(lane, songT, v) { if (ctx && ctx.state === 'running') kit[lane](Math.max(ctx.currentTime, song && songT !== null ? song.zero + songT : 0), v || 1); },
       grow(v) { full = v; },
+      /** The keyboard: one stomp plays its bit of the tune, the first note now and the rest where they belong. */
+      keys(n, songT) {
+        if (!ctx || ctx.state !== 'running' || !song || !song.song) return;
+        n.run.forEach((q, i) => {
+          const own = song.zero + (song.countIn + q.at) * song.beat;
+          const t = Math.max(ctx.currentTime, i ? own : song.zero + songT);
+          voices[song.song.voice](drums, q.note, t, q.len * song.beat, 0.85);
+          tone(drums, 'triangle', hz(q.note), hz(q.note), t, 0.3, 0.3);
+        });
+      },
+      /** A key stomped with no beat due: a soft note of the chord, so it never sounds wrong. */
+      key(i) {
+        if (!ctx || ctx.state !== 'running') return;
+        const at = song && song.score ? ctx.currentTime - song.zero : 0;
+        const c = song && song.score && song.score.chords.filter((q) => (q.at + song.countIn) * song.beat <= at).pop();
+        const m = 60 + (c ? c.root : 0) + [0, c && c.minor ? 3 : 4, 7, 12][i];
+        tone(drums, 'triangle', hz(m), hz(m), ctx.currentTime, 0.4, 0.4);
+        tone(drums, 'sine', hz(m) * 2, hz(m) * 2, ctx.currentTime, 0.25, 0.16);
+      },
       time: () => (song && ctx ? ctx.currentTime - song.zero : 0),
       running: () => !!ctx && ctx.state === 'running',
       /** How long this device says a sound takes from here to its speaker. Not every browser knows. */

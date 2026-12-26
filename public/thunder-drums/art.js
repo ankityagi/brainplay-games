@@ -11,6 +11,10 @@
     boom: { a: '#ff7d5c', b: '#c42d17', ink: '#570d04', name: 'Boom' },
     crack: { a: '#4fd4ff', b: '#0b78b8', ink: '#02304e', name: 'Crack' },
     crash: { a: '#cf9bff', b: '#7a35cc', ink: '#2e0a5c', name: 'Crash' },
+    k0: { a: '#8df0a0', b: '#1f9a4c', ink: '#05401b' },
+    k1: { a: '#ff9ccb', b: '#d0337f', ink: '#560a31' },
+    k2: { a: '#ffc069', b: '#d9730a', ink: '#5a2c00' },
+    k3: { a: '#a9c0ff', b: '#3f5fd8', ink: '#0b1d5e' },
   };
   const FONT = '"Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
 
@@ -42,6 +46,10 @@
     if (lane === 'boom') { x.arc(0, 0, r * 0.62, 0, TAU); x.fill(); }
     else if (lane === 'crack') { const q = r * 0.55; x.moveTo(-q, -q); x.lineTo(q, q); x.moveTo(q, -q); x.lineTo(-q, q); x.stroke(); }
     else if (lane === 'splash') { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.42 : r; x.lineTo(Math.cos(a) * q, Math.sin(a) * q); } x.closePath(); x.fill(); }
+    else if (lane === 'k0') { x.moveTo(0, -r * 0.8); x.lineTo(r * 0.82, r * 0.62); x.lineTo(-r * 0.82, r * 0.62); x.closePath(); x.fill(); }
+    else if (lane === 'k1') { x.moveTo(0, r * 0.8); x.bezierCurveTo(-r * 1.5, -r * 0.3, -r * 0.5, -r * 1.05, 0, -r * 0.35); x.bezierCurveTo(r * 0.5, -r * 1.05, r * 1.5, -r * 0.3, 0, r * 0.8); x.fill(); }
+    else if (lane === 'k2') { x.rect(-r * 0.62, -r * 0.62, r * 1.24, r * 1.24); x.fill(); }
+    else if (lane === 'k3') { x.arc(0, 0, r * 0.55, 0, TAU); x.stroke(); }
     else { x.moveTo(0, -r); x.lineTo(r * 0.72, 0); x.lineTo(0, r); x.lineTo(-r * 0.72, 0); x.closePath(); x.fill(); }
     x.restore();
   }
@@ -76,6 +84,78 @@
     x.beginPath();
     x.ellipse(-r * 0.5, -r * 0.42, r * 0.12, r * 0.28, 0.55, 0, TAU);
     x.fill();
+    x.restore();
+  }
+
+  /** A falling beat for the feet: a hailstone as wide as its key. */
+  function hail(x, px, py, w, h, id, o) {
+    const L = LANE[id], lost = o && o.lost;
+    x.save();
+    x.translate(px, py);
+    x.globalAlpha *= lost ? 0.45 : 1;
+    x.beginPath();
+    x.roundRect(-w / 2, -h / 2, w, h, h * 0.38);
+    x.lineWidth = h * 0.26;
+    x.strokeStyle = C.night;
+    x.stroke();
+    x.lineWidth = h * 0.11;
+    x.strokeStyle = '#fff';
+    x.stroke();
+    const g = x.createLinearGradient(0, -h / 2, 0, h / 2);
+    g.addColorStop(0, lost ? '#aab' : L.a);
+    g.addColorStop(1, lost ? '#667' : L.b);
+    x.fillStyle = g;
+    x.fill();
+    sign(x, id, 0, 0, h * 0.34, '#fff');
+    x.restore();
+  }
+
+  /**
+   * The keyboard on the floor, seen from the front. keys: [{ id, x, hit, near }] from left to right,
+   * y the line the feet stand on, w the width of one key, deep how far it reaches toward the player.
+   */
+  function keyboard(x, keys, y, w, deep) {
+    const x0 = keys[0].x - w / 2, x1 = keys[keys.length - 1].x + w / 2, mid = (x0 + x1) / 2;
+    const far = (q) => mid + (q - mid) * 0.9; // the far edge is a little narrower
+    const top = y - deep * 0.55, low = y + deep * 0.45, lip = deep * 0.24;
+    x.save();
+    x.lineJoin = 'round';
+    x.beginPath();
+    x.moveTo(far(x0), top); x.lineTo(far(x1), top); x.lineTo(x1, low); x.lineTo(x1, low + lip); x.lineTo(x0, low + lip); x.lineTo(x0, low);
+    x.closePath();
+    x.lineWidth = w * 0.16;
+    x.strokeStyle = C.night;
+    x.stroke();
+    x.fillStyle = C.night;
+    x.fill();
+    keys.forEach((k) => {
+      const L = LANE[k.id], a = k.x - w * 0.47, b = k.x + w * 0.47, d = k.hit * lip * 0.7;
+      x.fillStyle = L.b;
+      x.beginPath(); x.moveTo(a, low + d); x.lineTo(b, low + d); x.lineTo(b, low + lip); x.lineTo(a, low + lip); x.closePath(); x.fill();
+      x.fillStyle = k.hit > 0.05 ? '#fff' : '#f3f4ff';
+      x.beginPath(); x.moveTo(far(a), top + d * 0.4); x.lineTo(far(b), top + d * 0.4); x.lineTo(b, low + d); x.lineTo(a, low + d); x.closePath(); x.fill();
+      x.globalAlpha = Math.min(1, 0.34 + 0.5 * k.near + k.hit);
+      x.fillStyle = L.a;
+      x.fill();
+      x.globalAlpha = 1;
+      sign(x, k.id, (far(k.x) + k.x) / 2, y - deep * 0.05 + d, Math.min(w * 0.2, deep * 0.26), L.b);
+      if (k.near > 0) {
+        const q = (1 - k.near) * w * 0.3;
+        x.globalAlpha = k.near;
+        x.lineWidth = w * 0.07;
+        x.strokeStyle = L.a;
+        x.beginPath(); x.moveTo(far(a) - q, top - q * 0.6); x.lineTo(far(b) + q, top - q * 0.6); x.lineTo(b + q, low + q * 0.6); x.lineTo(a - q, low + q * 0.6); x.closePath(); x.stroke();
+        x.globalAlpha = 1;
+      }
+    });
+    x.restore();
+  }
+  /** A glowing boot print under a foot. */
+  function foot(x, px, py, s, up) {
+    x.save();
+    x.translate(px, py);
+    x.globalAlpha *= 0.9;
+    for (const [q, c] of [[s * 1.25, C.night], [s, up ? '#fff' : C.bolt]]) { x.fillStyle = c; x.beginPath(); x.ellipse(0, 0, q, q * 0.42, 0, 0, TAU); x.fill(); }
     x.restore();
   }
 
@@ -418,5 +498,5 @@
     }
   }
 
-  root.DrumArt = { C, LANE, words, sign, drop, lane, drum, cymbal, stick, clouds, bolt, ring, createFx, shade, outline, chevrons, night };
+  root.DrumArt = { C, LANE, words, sign, drop, hail, keyboard, foot, lane, drum, cymbal, stick, clouds, bolt, ring, createFx, shade, outline, chevrons, night };
 })(typeof window !== 'undefined' ? window : globalThis);

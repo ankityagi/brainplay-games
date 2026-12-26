@@ -15,13 +15,14 @@
   const fx = A.createFx();
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  let save = { song: SONGS[0].id, kit: 2, best: {}, muted: false, lag: null };
+  let save = { song: SONGS[0].id, kit: 2, best: {}, muted: false, lag: null, footLag: null };
   try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch { /* starts fresh */ }
   if (!SONGS.some((s) => s.id === save.song)) save.song = SONGS[0].id;
   if (save.kit !== 4) save.kit = 2;
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private window */ } };
   const songNow = () => SONGS.find((s) => s.id === save.song);
   const bestOf = (id, kit) => save.best[`${id}-${kit}`];
+  const lagKey = (pl) => (pl.keys ? 'footLag' : 'lag');
 
   let screen = 'home';
   let W = 0, H = 0;
@@ -32,7 +33,10 @@
   let trackerJob = null;
   let stream = null;
   let trackOn = 0;
-  let pl = null; // the player: body, strokes, score, drums
+  let ps = []; // the players: body, strokes, score, drums or keys. One drummer, or a drummer and a keyboard player
+  let two = false;
+  let keysOn = 1; // which side the keyboard player stands on: 0 left, 1 right
+  let team = null; // the score of a band of two
   const cam = { w: 0, h: 0 };
   let map = null;
   let chart = null; // the song being played, or the warm-up
@@ -56,9 +60,12 @@
     canvas.width = W;
     canvas.height = H;
     map = null;
-    if (pl) pl.box = { x0: 0, x1: W };
+    placePlayers();
     const title = document.querySelector('#home h1').getBoundingClientRect();
     if (title.height) sideTop = (title.top * H) / cssH;
+  }
+  function placePlayers() {
+    for (const pl of ps) pl.box = two ? { x0: (pl.index * W) / 2, x1: ((pl.index + 1) * W) / 2 } : { x0: 0, x1: W };
   }
   window.addEventListener('resize', size);
   size();
@@ -169,10 +176,10 @@
     setTimeout(() => go(), 250);
   });
 
-  /** Looks at every camera picture the device has time for, and plays the drums. */
+  /** Looks at every camera picture the device has time for, once for each player, and plays what they play. */
   async function follow() {
     const me = ++trackOn;
-    pl.eye.forget();
+    for (const pl of ps) pl.eye.forget();
     rate.n = 0;
     rate.from = performance.now();
     let bad = 0;
@@ -184,20 +191,30 @@
       cam.w = vw;
       cam.h = vh;
       const startAt = performance.now();
-      const songAt = music.time() - age;
-      let pts;
-      try {
-        pts = await pl.eye.find(video, vw, vh);
-        bad = 0;
-      } catch (e) {
-        if (++bad > 20) { oops('tracker'); return; }
-        continue;
+      for (const pl of ps) {
+        // the second player is looked for in a newer picture, so each has a time of their own
+        const seenAt = performance.now();
+        const songAt = music.time() - age;
+        let pts;
+        try {
+          // each player is looked for in their own half only, so the two can't be mixed up.
+          // The picture is a mirror: the left of the screen is the right of the camera's picture.
+          pts = two
+            ? await pl.eye.find(video, vw, vh, pl.index ? 0 : vw / 2, pl.index ? vw / 2 : vw)
+            : await pl.eye.find(video, vw, vh);
+          bad = 0;
+        } catch (e) {
+          if (++bad > 20) { oops('tracker'); return; }
+          continue;
+        }
+        if (me !== trackOn) return;
+        for (const p of pts) p.x = vw - p.x;
+        pl.body.fence = two ? { x0: pl.index ? vw / 2 : 0, x1: pl.index ? vw : vw / 2 } : null;
+        M.update(pl.body, pts, seenAt / 1000);
+        M.takeEvents(pl.body);
+        if (pl.keys) hearFeet(pl, songAt);
+        else hear(pl, songAt);
       }
-      if (me !== trackOn) return;
-      for (const p of pts) p.x = vw - p.x; // a mirror
-      M.update(pl.body, pts, startAt / 1000);
-      M.takeEvents(pl.body);
-      hear(songAt);
       rate.n++;
       rate.age += ((performance.now() - startAt) / 1000 + age - rate.age) * 0.1;
       if (startAt - rate.from > 1000) { rate.fps = (rate.n * 1000) / (startAt - rate.from); rate.n = 0; rate.from = startAt; }
@@ -205,7 +222,7 @@
   }
 
   /** The newest picture may hold a stroke: its drum sounds before anything else happens. */
-  function hear(songAt) {
+  function hear(pl, songAt) {
     const s = pl.state;
     const playing = screen === 'play' && s;
     const free = screen === 'check' && pl.spot === 'good';
@@ -216,7 +233,7 @@
       const lane = K.drumAt(e, playing ? E.wanted(s, e.t) : [], kit === 2);
       const n = playing ? E.strike(s, lane, e.t, e) : null;
       if (e.soft && !n) continue;
-      const now = music.time(), at = E.soundAt(n, now);
+      const at = E.soundAt(n, music.time());
       music.drum(lane, at, Math.max(0.7, Math.min(1.1, 0.6 + e.speed / 20)));
       pl.hit[lane] = 1;
       if (n) pl.sounded.push({ hand: e.hand, seenT: e.seenT, heard: at + music.outDelay() });
@@ -227,7 +244,26 @@
       delays.push(pl.sounded[i].heard - l.t);
       pl.sounded.splice(0, i + 1);
     }
-    if (playing) react();
+    if (playing) react(pl);
+  }
+  /** The same for the feet on the floor keyboard. */
+  function hearFeet(pl, songAt) {
+    const s = pl.state;
+    const playing = screen === 'play' && s;
+    if (screen === 'check') pl.board = pl.spot === 'good' && pl.body.raw ? K.layKeys(pl.body) : pl.board;
+    if (!pl.board || (!playing && !(screen === 'check' && pl.spot === 'good'))) return;
+    K.updateFeet(pl.strokes, pl.body, pl.board, songAt, !!playing && E.due(s, 'K', songAt));
+    for (const e of K.takeEvents(pl.strokes)) {
+      const lane = K.keyAt(e.x, playing ? E.wanted(s, e.t) : []);
+      if (!lane) continue;
+      const n = playing ? E.strike(s, lane, e.t, e) : null;
+      if (n && !s.chart.warm) music.keys(n, E.soundAt(n, music.time()));
+      // walking from key to key is quiet; a real stomp plays along
+      else if (n || (!e.soft && e.speed > 2)) music.key(Number(lane[1]));
+      if (n || !e.soft) pl.hit[lane] = 1;
+    }
+    K.takeLandings(pl.strokes);
+    if (playing) react(pl);
   }
 
   const OOPS = {
@@ -270,7 +306,8 @@
     video.classList.add('on');
     cam.w = video.videoWidth;
     cam.h = video.videoHeight;
-    pl = { eye: tracker.eye(), body: M.createBody(), strokes: K.create(), state: null, box: { x0: 0, x1: W }, hit: {}, swing: {}, sounded: [], near: 0, nearFor: 0, stopFor: 0, goodFor: 0, spot: '' };
+    ps = (two ? [0, 1] : [0]).map((index) => ({ index, keys: two && index === keysOn, eye: tracker.eye(), body: M.createBody(), strokes: K.create(), state: null, board: null, box: null, hit: {}, swing: {}, sounded: [], near: 0, nearFor: 0, stopFor: 0, goodFor: 0, spot: '' }));
+    placePlayers();
     warmed = false;
     warmTries = 0;
     stayAwake(true);
@@ -287,93 +324,140 @@
     right: 'Step this way ➡',
     higher: 'Tip the screen back a little',
     lower: 'Tip the screen down a little',
+    feet: 'Tip the screen down until your feet show',
     good: 'Both hands up to start!',
   };
   const spoken = (spot) => (spot === 'left' || spot === 'right' ? 'Step to the middle' : SPOT_SAY[spot]);
-  function viewOf() {
+  /** The part of the camera picture that belongs to a player. */
+  function viewOf(pl) {
     const v = Object.assign({}, S.fit(cam.w, cam.h, W, H).view);
-    // on a wide screen the picture moves up and down with the player
+    // on a wide screen the picture moves up and down with the players
     if (map && map.vh === cam.h) { v.y0 = map.view.y0; v.y1 = map.view.y1; }
-    return v;
+    if (!two) return v;
+    return pl.index ? { x0: cam.w / 2, y0: v.y0, x1: v.x1, y1: v.y1 } : { x0: v.x0, y0: v.y0, x1: cam.w / 2, y1: v.y1 };
   }
+  /** Two players have half the width each, and the keyboard needs feet in the picture, so they stand further back. */
+  const tall = () => cam.h * (two ? 0.84 : 1);
+  function spotOf(pl) {
+    const b = pl.body;
+    // in a band the picture is held at the floor, so tipping the screen can't be judged by what shows
+    const view = viewOf(pl);
+    if (two) { view.y0 = 0; view.y1 = cam.h; }
+    const spot = M.spot(b, view, tall(), two ? 1 : 1.3);
+    if (!pl.keys || (spot !== 'good' && spot !== 'lower')) return spot;
+    const p = b.raw, U = b.unit;
+    const seen = p[15].score > 0.25 && p[16].score > 0.25, floor = Math.max(p[15].y, p[16].y);
+    if (!seen || floor > cam.h - 0.16 * U) return b.anchor.y - 1.05 * U > cam.h * 0.08 ? 'feet' : 'back';
+    return 'good';
+  }
+  const nameOf = (pl) => (pl.keys ? 'Keyboard' : 'Drums');
   function startCheck() {
     chart = null;
-    pl.state = null;
-    pl.goodFor = 0;
-    pl.body.handsUpFor = 0;
+    for (const pl of ps) { pl.state = null; pl.goodFor = 0; pl.body.handsUpFor = 0; }
     music.stop();
     show('check');
   }
   function runCheck(dt) {
-    pl.spot = M.spot(pl.body, viewOf(), cam.h, 1.3);
-    const good = pl.spot === 'good';
-    // small wobbles out of the good spot are forgiven once the hands are up
-    if (pl.body.handsUpFor > 0.6 && (good || pl.goodFor > 0.4)) { hush(); snd.go(); startSong(); return; }
-    pl.goodFor = good ? pl.goodFor + dt : Math.max(0, pl.goodFor - dt);
-    const text = SPOT_SAY[pl.spot];
-    say(spoken(pl.spot));
+    let text = '', ready = 0;
+    if (two && cam.h >= cam.w) {
+      text = 'Turn the screen on its side for two players';
+      say(text);
+    } else {
+      for (const pl of ps) {
+        pl.spot = spotOf(pl);
+        const good = pl.spot === 'good';
+        // small wobbles out of the good spot are forgiven once the hands are up
+        if (pl.body.handsUpFor > 0.6 && (good || pl.goodFor > 0.4)) ready++;
+        pl.goodFor = good ? pl.goodFor + dt : Math.max(0, pl.goodFor - dt);
+      }
+      if (ready === ps.length) { hush(); snd.go(); startSong(); return; }
+      const lost = ps.find((pl) => pl.spot !== 'good');
+      if (two && lost) {
+        text = lost.spot === 'nobody' ? `${nameOf(lost)}: stand on the ${lost.index ? 'right' : 'left'}` : `${nameOf(lost)}: ${SPOT_SAY[lost.spot].toLowerCase()}`;
+        say(lost.spot === 'nobody' ? text.replace(':', ',') : `${nameOf(lost)}, ${spoken(lost.spot)}`);
+      } else {
+        text = lost ? SPOT_SAY[lost.spot] : two ? 'Both of you, hands up!' : SPOT_SAY.good;
+        say(lost ? spoken(lost.spot) : text);
+      }
+    }
     if ($('checkSay').textContent !== text) $('checkSay').textContent = text;
-    $('speedNote').textContent = rate.fps ? `Following your hands ${Math.round(rate.fps)} times a second${rate.fps < 14 ? '. That is slow here, so start with 2 drums' : ''}` : 'Getting started';
+    $('speedNote').textContent = rate.fps ? `Following you ${Math.round(rate.fps)} times a second${rate.fps < 14 ? `. That is slow here, so start with ${two ? 'one player' : '2 drums'}` : ''}` : 'Getting started';
   }
 
   // ---- a song -----------------------------------------------------------------------------------
   function startSong() {
     const warm = !warmed;
-    chart = warm ? E.warmChart(2) : E.makeChart(save.song, save.kit);
-    pl.state = E.createState(chart, { lag: save.lag === null ? music.outDelay() : save.lag });
-    pl.hit = {};
-    pl.sounded = [];
-    pl.near = pl.nearFor = pl.stopFor = 0;
+    for (const pl of ps) {
+      const c = pl.keys ? (warm ? E.warmKeys() : E.makeKeys(save.song, save.kit)) : warm ? E.warmChart(2) : E.makeChart(save.song, save.kit);
+      const known = save[lagKey(pl)];
+      pl.state = E.createState(c, { lag: known === null || known === undefined ? music.outDelay() : known });
+      pl.hit = {};
+      pl.sounded = [];
+      pl.near = pl.nearFor = pl.stopFor = 0;
+      if (pl.keys && pl.body.seen && spotOf(pl) === 'good') pl.board = K.layKeys(pl.body);
+    }
+    chart = ps[0].state.chart;
+    team = two ? E.createBand() : null;
     if (!warm) delays = [];
     fx.clear();
     pausedFor = '';
-    music.play({ chart, countIn: E.COUNT_IN, lead: warm ? 1.6 : 1.1 });
+    // with a keyboard player, the tune is theirs: the band leaves it out
+    music.play({ chart, countIn: E.COUNT_IN, playTune: !two, lead: warm ? 1.6 : 1.1 });
     show('play');
-    say(warm ? 'Warm up! Hit each drum when the drop lands.' : songNow().name, true);
+    say(warm ? (two ? 'Warm up! Hit and stomp when the beats land.' : 'Warm up! Hit each drum when the drop lands.') : songNow().name, true);
   }
 
   const GRADE = { perfect: ['Perfect!', A.C.bolt], good: ['Good!', '#fff'], ok: ['OK', '#cfd6f5'] };
   /** Turns what the rules decided into splashes and lightning. The drums themselves have already sounded. */
-  function react() {
+  function react(pl) {
     const s = pl.state, pads = pl.pads;
+    const cx = (pl.box.x0 + pl.box.x1) / 2, wide = pl.box.x1 - pl.box.x0;
     for (const e of E.drain(s)) {
       if (!pads) continue;
       const d = pads[e.note ? e.note.lane : e.lane];
-      if (e.type === 'hit') {
+      if (e.type === 'hit' && d) {
         const [word, color] = GRADE[e.grade];
         fx.splash(d.x, d.y, d.r, d.id, e.grade === 'perfect');
-        fx.text(word, d.x, d.y - d.r * 0.9, d.r * 0.62, color);
+        fx.text(word, d.x, d.y - d.r * (pl.keys ? 1.5 : 0.9), d.r * 0.62, color);
         if (s.streak >= 10 && e.grade === 'perfect') fx.bolt(d.x + d.way * d.r, H * 0.1, d.x, d.y, H * 0.006);
-        if (s.streak % 10 === 0) { snd.streak(); fx.text(`${s.streak} in a row!`, W / 2, H * 0.62, Math.min(H * 0.1, W * 0.1), A.C.bolt, 1.2); }
+        if (s.streak % 10 === 0) { if (!two) snd.streak(); fx.text(`${s.streak} in a row!`, cx, H * 0.42, Math.min(H * 0.1, wide * 0.1), A.C.bolt, 1.2); }
         if (s.streak === 30 || (s.streak > 30 && s.streak % 40 === 0)) { snd.thunder(); shake = 1; }
-      } else if (e.type === 'miss' && d) { fx.drip(d.x, d.y, d.r, true); if (!chart.warm) snd.miss(); }
+      } else if (e.type === 'miss' && d) { fx.drip(d.x, d.y, d.r, true); if (!s.chart.warm && !pl.keys) snd.miss(); }
       else if (e.type === 'extra' && d) { fx.text('Extra hit', d.x, d.y - d.r * 0.9, d.r * 0.5, '#ffb3ba'); snd.extra(); }
     }
-    music.grow(Math.min(1, s.streak / 24));
+    if (two && !s.chart.warm && ps.every((q) => q.state)) {
+      const fresh = E.together(team, ps.map((q) => q.state));
+      if (fresh) { fx.text('Together!', W / 2, H * 0.34, Math.min(H * 0.085, W * 0.06), A.C.ok, 0.8); }
+    }
+    music.grow(Math.min(1, Math.min(...ps.map((q) => (q.state ? q.state.streak : 0))) / (two ? 14 : 24)));
   }
 
   function playFrame(dt) {
-    const t = music.time(), s = pl.state;
-    E.tick(s, t, rate.age + (rate.fps ? 1 / rate.fps : 0.1));
-    react();
-    if (s.over) { if (chart.warm) endWarm(); else endSong(); return; }
+    const t = music.time();
+    for (const pl of ps) { E.tick(pl.state, t, rate.age + (rate.fps ? 1 / rate.fps : 0.1)); react(pl); }
+    if (ps.every((pl) => pl.state.over)) { if (chart.warm) endWarm(); else endSong(); return; }
     // a phone call or another app can take the sound away, and the clock with it
     silentFor = music.running() ? 0 : silentFor + dt;
     if (silentFor > 1.5) { pause('button'); return; }
-    const near = M.tooNear(pl.body, cam.h);
-    pl.nearFor = near ? pl.nearFor + dt : Math.max(0, pl.nearFor - dt * 2);
-    pl.stopFor = near === 2 ? pl.stopFor + dt : 0;
-    if (pl.stopFor > 0.6) { pause('close'); return; }
-    if (pl.nearFor > 0.4 && !pl.near) { pl.near = 1; snd.near(); say('Step back'); }
-    if (!pl.nearFor) pl.near = 0;
-    if (pl.body.lostFor > 2.2) pause('lost');
+    for (const pl of ps) {
+      const near = M.tooNear(pl.body, tall());
+      pl.nearFor = near ? pl.nearFor + dt : Math.max(0, pl.nearFor - dt * 2);
+      pl.stopFor = near === 2 ? pl.stopFor + dt : 0;
+      if (pl.stopFor > 0.6) { pause('close', pl); return; }
+      if (pl.nearFor > 0.4 && !pl.near) { pl.near = 1; snd.near(); say(two ? `${nameOf(pl)}, step back` : 'Step back'); }
+      if (!pl.nearFor) pl.near = 0;
+      if (pl.body.lostFor > 2.2) { pause('lost', pl); return; }
+    }
   }
 
   function endWarm() {
-    const lag = E.learnedLag(pl.state);
-    warmTries++;
-    if (lag !== null) { save.lag = lag; keep(); }
-    else if (warmTries < 2) { say('Once more. Lift your hand high, then hit.', true); startSong(); return; }
+    let learned = 0;
+    for (const pl of ps) {
+      const lag = E.learnedLag(pl.state);
+      if (lag !== null) { save[lagKey(pl)] = lag; learned++; }
+    }
+    keep();
+    if (learned < ps.length && ++warmTries < 2) { say(two ? 'Once more. Lift high, then hit or stomp.' : 'Once more. Lift your hand high, then hit.', true); startSong(); return; }
     warmed = true;
     startSong();
   }
@@ -383,29 +467,31 @@
     close: ['Step back', 'You are very close. Walk back to your spot and the song goes on.'],
     button: ['Paused', 'Take your time.'],
   };
-  function pause(why) {
+  function pause(why, who) {
     if (screen !== 'play' || pausedFor) return;
     pausedFor = why;
     silentFor = 0;
-    pl.goodFor = 0;
+    for (const pl of ps) pl.goodFor = 0;
     music.hold();
-    $('pauseTitle').textContent = PAUSE[why][0];
+    $('pauseTitle').textContent = two && who ? `${nameOf(who)}: ${why === 'lost' ? 'where did you go?' : 'step back'}` : PAUSE[why][0];
     $('pauseSay').textContent = PAUSE[why][1];
-    if (why === 'lost') say('Come back in front of the camera', true);
-    if (why === 'close') say('Too close! Walk back', true);
+    const call = two && who ? `${nameOf(who)}, ` : '';
+    if (why === 'lost') say(`${call}come back in front of the camera`, true);
+    if (why === 'close') say(`${call}too close! Walk back`, true);
     show('pause');
   }
   function runPause(dt) {
     if (pausedFor === 'button') return;
-    const b = pl.body;
-    pl.goodFor = b.seen && b.lostFor === 0 && b.size < M.NEAR.start * cam.h ? pl.goodFor + dt : 0;
-    if (pl.goodFor > 0.9) resume();
+    for (const pl of ps) {
+      const b = pl.body;
+      pl.goodFor = b.seen && b.lostFor === 0 && b.size < M.NEAR.start * tall() * 1.04 ? pl.goodFor + dt : 0;
+    }
+    if (ps.every((pl) => pl.goodFor > 0.9)) resume();
   }
   function resume() {
     if (!chart) return;
     pausedFor = '';
-    pl.nearFor = pl.stopFor = 0;
-    pl.strokes = K.create();
+    for (const pl of ps) { pl.nearFor = pl.stopFor = 0; pl.strokes = K.create(); }
     music.go();
     show('play');
   }
@@ -420,27 +506,38 @@
   const plural = (n, one, many) => (n === 1 ? one : many);
 
   const nextSong = () => SONGS[(SONGS.findIndex((s) => s.id === save.song) + 1) % SONGS.length];
-  function endSong() {
-    const s = pl.state, stars = E.stars(s), wrong = E.mistakes(s);
-    const key = `${chart.song.id}-${chart.kit}`, was = save.best[key];
-    const best = !was || wrong < was.mistakes;
-    save.best[key] = { stars: Math.max(stars, was ? was.stars : 0), mistakes: was ? Math.min(was.mistakes, wrong) : wrong, score: Math.max(s.score, was ? was.score : 0) };
-    save.lag = s.lag;
-    keep();
-    $('doneTitle').textContent = wrong === 0 ? 'Not one mistake!' : stars === 3 ? 'What a drummer!' : stars === 2 ? 'Great drumming!' : stars === 1 ? 'You got the beat!' : 'You finished the song!';
-    drawStars($('doneStars'), stars);
+  function tally(rows) {
     const box = $('doneTally');
     box.textContent = '';
-    for (const [n, label, main] of [[wrong, plural(wrong, 'mistake', 'mistakes'), true], [s.hits, `of ${s.notes.length} beats hit`], [s.best, 'in a row'], [s.score, 'points']]) {
+    for (const [n, label, main] of rows) {
       const d = document.createElement('div'), b = document.createElement('b');
       if (main) d.className = 'main';
       b.textContent = String(n);
       d.append(b, label);
       box.append(d);
     }
-    const line = !was ? 'Now see who can play it with fewer mistakes.' : best ? `A new best! It was ${was.mistakes}.` : `The best so far is ${was.mistakes} ${plural(was.mistakes, 'mistake', 'mistakes')}.`;
-    $('doneSay').textContent = line;
-    $('pickLSay').textContent = 'Same song again';
+  }
+  function endSong() {
+    const s = ps[0].state, wrong = ps.reduce((n, pl) => n + E.mistakes(pl.state), 0);
+    const stars = two ? E.bandStars(ps.map((pl) => pl.state)) : E.stars(s);
+    const score = two ? team.score : s.score;
+    const key = `${chart.song.id}-${chart.kit}${two ? '-band' : ''}`, was = save.best[key];
+    const best = !was || (two ? score > was.score : wrong < was.mistakes);
+    save.best[key] = { stars: Math.max(stars, was ? was.stars : 0), mistakes: was ? Math.min(was.mistakes, wrong) : wrong, score: Math.max(score, was ? was.score : 0) };
+    for (const pl of ps) save[lagKey(pl)] = pl.state.lag;
+    keep();
+    drawStars($('doneStars'), stars);
+    if (two) {
+      const drums = ps.find((pl) => !pl.keys).state, keys = ps.find((pl) => pl.keys).state;
+      $('doneTitle').textContent = stars === 3 ? 'What a band!' : stars === 2 ? 'You two sound great!' : stars === 1 ? 'A good jam!' : 'You played the whole song!';
+      tally([[score, 'band points', true], [team.pairs.size, plural(team.pairs.size, 'time together', 'times together')], [`${drums.hits}/${drums.notes.length}`, 'drum beats hit'], [`${keys.hits}/${keys.notes.length}`, 'keys stomped']]);
+      $('doneSay').textContent = !was ? 'Swap parts and see how it sounds!' : best ? `A new best for this band! It was ${was.score}.` : `This band's best is ${was.score}.`;
+    } else {
+      $('doneTitle').textContent = wrong === 0 ? 'Not one mistake!' : stars === 3 ? 'What a drummer!' : stars === 2 ? 'Great drumming!' : stars === 1 ? 'You got the beat!' : 'You finished the song!';
+      tally([[wrong, plural(wrong, 'mistake', 'mistakes'), true], [s.hits, `of ${s.notes.length} beats hit`], [s.best, 'in a row'], [s.score, 'points']]);
+      $('doneSay').textContent = !was ? 'Now see who can play it with fewer mistakes.' : best ? `A new best! It was ${was.mistakes}.` : `The best so far is ${was.mistakes} ${plural(was.mistakes, 'mistake', 'mistakes')}.`;
+    }
+    $('pickLSay').textContent = two ? 'Swap parts, same song' : 'Same song again';
     $('pickRSay').textContent = `Next: ${nextSong().name}`;
     // for a grown-up setting this up: is the sound quick enough here?
     const ms = delays.length > 5 ? Math.round(E.median(delays) * 1000) : null;
@@ -450,14 +547,14 @@
     if (stars) fx.confetti(W, H, 40 * stars);
     picks = { L: 0, R: 0, ready: false, at: performance.now() };
     chart = null;
-    say(`${$('doneTitle').textContent} ${wrong} ${plural(wrong, 'mistake', 'mistakes')}.`, true);
+    say(two ? $('doneTitle').textContent : `${$('doneTitle').textContent} ${wrong} ${plural(wrong, 'mistake', 'mistakes')}.`, true);
     show('done');
   }
   /** One hand held up picks what comes next, so nobody has to walk to the screen. */
   function runDone(dt) {
     if (!stream) return;
-    const b = pl.body, up = (h) => !!h && h.y < b.anchor.y - 0.5 * b.unit;
-    const L = b.seen && up(b.hands.L), R = b.seen && up(b.hands.R);
+    const up = (side) => ps.some((pl) => { const b = pl.body, h = b.hands[side]; return b.seen && !!h && h.y < b.anchor.y - 0.5 * b.unit; });
+    const L = up('L'), R = up('R');
     if (performance.now() - picks.at < 1800) return;
     // hands have to come down once after the last hit
     if (!L && !R) picks.ready = true;
@@ -470,11 +567,16 @@
   }
   function pick(side) {
     if (side === 'R') { save.song = nextSong().id; keep(); }
+    else if (two) {
+      // nobody has to walk: the drums and the keyboard change places
+      keysOn = 1 - keysOn;
+      for (const pl of ps) { pl.keys = pl.index === keysOn; pl.strokes = K.create(); pl.pads = null; pl.state = null; }
+    }
     hush();
     snd.go();
     fx.clear();
     if (!stream) { turnOn(); return; }
-    if (M.spot(pl.body, viewOf(), cam.h, 1.3) === 'good') startSong();
+    if (ps.every((pl) => spotOf(pl) === 'good')) startSong();
     else startCheck();
   }
 
@@ -540,23 +642,31 @@
     ctx.clearRect(0, 0, W, H);
     A.shade(ctx, W, H);
     if (!map) return;
-    const b = pl.body, ok = pl.spot === 'good';
-    const at = b.seen && b.anchor ? S.put(map, b.anchor) : null;
-    const u = at && ok ? b.unit * map.k : Math.min(0.21 * cam.h * map.k, W / 4);
-    A.outline(ctx, at && ok ? at.x : W / 2, at && ok ? at.y : H * 0.4, u, ok ? 1 : 0, clock);
-    if (at && ok) {
-      const pads = pl.pads = S.layout(map, b, 2, pl.box);
-      for (const d of Object.values(pads)) A.drum(ctx, d.x, d.y, d.r, d.id, pl.hit[d.id] || 0, 0);
-      A.chevrons(ctx, at.x - 0.75 * u, at.y - 0.95 * u, u * 0.26, -1, clock, A.C.ok);
-      A.chevrons(ctx, at.x + 0.75 * u, at.y - 0.95 * u, u * 0.26, -1, clock, A.C.ok);
+    for (const pl of ps) {
+      const b = pl.body, ok = pl.spot === 'good';
+      const cx = (pl.box.x0 + pl.box.x1) / 2, wide = pl.box.x1 - pl.box.x0;
+      const at = b.seen && b.anchor ? S.put(map, b.anchor) : null;
+      const u = at && ok ? b.unit * map.k : Math.min((two ? 0.18 : 0.21) * cam.h * map.k, wide / 4);
+      A.outline(ctx, at && ok ? at.x : cx, at && ok ? at.y : H * (two ? 0.36 : 0.4), u, ok ? 1 : 0, clock);
+      if (at && ok) {
+        if (pl.keys) {
+          if (pl.board) { const keys = pl.pads = S.layKeys(map, pl.board, pl.box), list = Object.values(keys); A.keyboard(ctx, list.map((d) => ({ id: d.id, x: d.x, hit: pl.hit[d.id] || 0, near: 0 })), list[0].y, list[0].w, list[0].w * 0.72); }
+        } else {
+          const pads = pl.pads = S.layout(map, b, 2, pl.box);
+          for (const d of Object.values(pads)) A.drum(ctx, d.x, d.y, d.r, d.id, pl.hit[d.id] || 0, 0);
+        }
+        A.chevrons(ctx, at.x - 0.75 * u, at.y - 0.95 * u, u * 0.26, -1, clock, A.C.ok);
+        A.chevrons(ctx, at.x + 0.75 * u, at.y - 0.95 * u, u * 0.26, -1, clock, A.C.ok);
+      }
+      if (!pl.keys && b.seen && b.anchor) for (const side of ['L', 'R']) {
+        const h = b.hands[side];
+        if (h) { const p = S.put(map, h); A.stick(ctx, p.x, p.y, side === 'R' ? -1.1 : Math.PI + 1.1, Math.max(b.unit * map.k * 0.5, H * 0.08), false); }
+      }
+      if (pl.spot === 'back') A.chevrons(ctx, cx, H * 0.5, H * 0.09, -1, clock, A.C.bolt);
+      if (pl.spot === 'left' || pl.spot === 'right') { ctx.save(); ctx.translate(cx, H * 0.55); ctx.rotate(((pl.spot === 'left' ? -1 : 1) * Math.PI) / 2); A.chevrons(ctx, 0, 0, Math.min(H * 0.12, wide * 0.08), -1, clock, A.C.bolt); ctx.restore(); }
     }
-    if (b.seen && b.anchor) for (const side of ['L', 'R']) {
-      const h = b.hands[side];
-      if (h) { const p = S.put(map, h); A.stick(ctx, p.x, p.y, side === 'R' ? -1.1 : Math.PI + 1.1, Math.max(b.unit * map.k * 0.5, H * 0.08), false); }
-    }
-    if (pl.spot === 'back') A.chevrons(ctx, W / 2, H * 0.5, H * 0.09, -1, clock, A.C.bolt);
-    if (pl.spot === 'left' || pl.spot === 'right') { ctx.save(); ctx.translate(W / 2, H * 0.55); ctx.rotate(((pl.spot === 'left' ? -1 : 1) * Math.PI) / 2); A.chevrons(ctx, 0, 0, Math.min(H * 0.12, W * 0.08), -1, clock, A.C.bolt); ctx.restore(); }
     A.clouds(ctx, W, H * S.CLOUD, clock, 0);
+    if (two) for (const pl of ps) A.words(ctx, nameOf(pl), (pl.box.x0 + pl.box.x1) / 2, H * 0.07, Math.min(H * 0.075, W * 0.05), pl.keys ? A.LANE.k1.a : A.LANE.boom.a);
   }
   /** Keeps the camera picture under the drawing: a mirror, moved and scaled with it. */
   function placeVideo() {
@@ -583,10 +693,13 @@
       if (slowFor > 2 && sharp > 0.5) { sharp -= 0.25; slowFor = 0; size(); }
     }
     shake = Math.max(0, shake - dt * 1.8);
-    if (pl) for (const k of Object.keys(pl.hit)) pl.hit[k] = Math.max(0, pl.hit[k] - dt * 5);
-    const live = stream && cam.w && pl;
+    for (const pl of ps) for (const k of Object.keys(pl.hit)) pl.hit[k] = Math.max(0, pl.hit[k] - dt * 5);
+    const live = stream && cam.w && ps.length;
     if (live) {
-      map = S.follow(map, pl.body, cam.w, cam.h, W, H, dt, screen === 'check');
+      // for two, the picture is held so that the keyboard on the floor shows, on a wide screen too
+      const stomper = ps.find((pl) => pl.keys);
+      const floor = !two ? 0 : stomper.board ? stomper.board.y : cam.h * 0.9;
+      map = S.follow(map, ps[0].body, cam.w, cam.h, W, H, dt, screen === 'check', floor);
       placeVideo();
     }
     if (screen === 'home' || screen === 'setup' || screen === 'load' || screen === 'oops' || (screen === 'done' && !live)) drawHome(clock, dt);
@@ -597,8 +710,8 @@
       if (chart && map && (screen === 'play' || screen === 'pause')) {
         ctx.clearRect(0, 0, W, H);
         A.shade(ctx, W, H);
-        S.draw(ctx, { players: [pl], map, t: music.time(), outDelay: music.outDelay(), clock, fx, dt: pausedFor ? 0 : dt, shake: calm.matches ? 0 : shake, power: Math.min(1, pl.state.streak / 30), safeRight: 132 * (W / window.innerWidth) });
-        if (pl.near) A.words(ctx, 'Step back!', W / 2, H * 0.86, Math.min(H * 0.12, W * 0.12), A.C.bolt);
+        S.draw(ctx, { players: ps, band: team, map, t: music.time(), outDelay: music.outDelay(), clock, fx, dt: pausedFor ? 0 : dt, shake: calm.matches ? 0 : shake, power: Math.min(1, Math.min(...ps.map((pl) => pl.state.streak)) / (two ? 16 : 30)), safeRight: 132 * (W / window.innerWidth) });
+        for (const pl of ps) if (pl.near) A.words(ctx, 'Step back!', (pl.box.x0 + pl.box.x1) / 2, H * 0.78, Math.min(H * 0.12, W * (two ? 0.08 : 0.12)), A.C.bolt);
       }
     } else if (screen === 'done') {
       ctx.clearRect(0, 0, W, H);
@@ -611,6 +724,10 @@
 
   /** The three little pictures on the get-ready screen. */
   function drawSteps() {
+    $('setupTitle').textContent = two ? 'Get the band ready' : 'Get ready to drum';
+    $('step-back').textContent = two ? 'About 8 feet, side by side, with room to move. The keyboard player\'s feet must show in the picture.' : 'Three big steps, about 6 feet, with room to swing both arms.';
+    $('step-hit-title').textContent = two ? 'Hit and stomp' : 'Lift, then hit';
+    $('step-hit').textContent = two ? `${keysOn ? 'Left' : 'Right'} side drums in the air. ${keysOn ? 'Right' : 'Left'} side lifts a foot and stomps the keys.` : 'No sticks needed. Lift your hand and bring it down like you hit a real drum.';
     const child = (x, cx, sy, u, L, R) => {
       const limb = (pts, w, c) => { x.strokeStyle = c; x.lineWidth = w; x.lineCap = x.lineJoin = 'round'; x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(cx + a * u, sy + b * u) : x.moveTo(cx + a * u, sy + b * u))); x.stroke(); };
       limb([[-0.2, 1], [-0.24, 2.1]], u * 0.3, '#2b3568');
@@ -646,16 +763,25 @@
         tablet(x, 84, 200, 84, -0.12);
         x.fillStyle = 'rgba(255,255,255,0.32)';
         x.beginPath(); x.moveTo(92, 124); x.lineTo(w, 10); x.lineTo(w, 262); x.fill();
-        child(x, 356, 128, 62, [[-0.6, 0.5], [-0.95, 0.1]], [[0.6, 0.5], [0.95, 0.1]]);
+        for (const cx of two ? [330, 430] : [356]) child(x, cx, two ? 142 : 128, two ? 48 : 62, [[-0.6, 0.5], [-0.8, 0.1]], [[0.6, 0.5], [0.8, 0.1]]);
         x.strokeStyle = A.C.ok;
         x.lineWidth = 9;
-        x.beginPath(); x.moveTo(306, 278); x.lineTo(406, 278); x.stroke();
+        x.beginPath(); x.moveTo(two ? 290 : 306, 278); x.lineTo(two ? 470 : 406, 278); x.stroke();
         x.strokeStyle = '#fff';
         x.lineWidth = 7;
         x.lineCap = 'round';
         x.setLineDash([2, 18]);
-        x.beginPath(); x.moveTo(140, 278); x.lineTo(284, 278); x.stroke();
+        x.beginPath(); x.moveTo(140, 278); x.lineTo(two ? 268 : 284, 278); x.stroke();
         x.setLineDash([]);
+      } else if (two) {
+        const [dx, kx] = keysOn ? [120, 350] : [360, 130];
+        child(x, dx, 96, 60, [[-0.62, 0.5], [-0.98, -0.12]], [[0.6, 0.55], [0.94, 0.86]]);
+        A.drum(x, dx - 68, 166, 32, 'boom', 0, 0);
+        A.drum(x, dx + 68, 160, 32, 'crack', 1, 0);
+        const w2 = 50;
+        A.keyboard(x, [0, 1, 2, 3].map((i) => ({ id: `k${i}`, x: kx + (i - 1.5) * w2, hit: i === 2 ? 1 : 0, near: 0 })), 246, w2, 46);
+        child(x, kx, 104, 60, [[-0.6, 0.5], [-0.7, 0.9]], [[0.6, 0.5], [0.7, 0.9]]);
+        A.hail(x, kx + 0.5 * w2, 34, 40, 22, 'k2');
       } else {
         child(x, 240, 112, 84, [[-0.62, 0.5], [-0.98, -0.12]], [[0.6, 0.55], [0.94, 0.86]]);
         A.drum(x, 144, 208, 46, 'boom', 0, 0);
@@ -689,7 +815,7 @@
     for (const n of [2, 4]) {
       const el = document.createElement('button');
       el.type = 'button';
-      el.textContent = `${n} drums`;
+      el.textContent = n === 2 ? 'Easy: 2 drums' : 'Hard: 4 drums';
       el.setAttribute('role', 'radio');
       el.setAttribute('aria-checked', String(save.kit === n));
       el.addEventListener('click', () => { save.kit = n; keep(); music.start(); music.drum(n === 2 ? 'crack' : 'crash', null, 0.7); drawSongs(); });
@@ -706,7 +832,7 @@
     $('soundBtn').setAttribute('aria-label', v ? 'Sound off' : 'Sound on');
   }
 
-  $('playBtn').addEventListener('click', () => { music.start(); snd.go(); show('setup'); getTracker().catch(() => {}); });
+  for (const [id, both] of [['playBtn', false], ['bandBtn', true]]) $(id).addEventListener('click', () => { two = both; music.start(); snd.go(); show('setup'); getTracker().catch(() => {}); });
   $('setupBack').addEventListener('click', () => show('home'));
   $('camBtn').addEventListener('click', turnOn);
   $('loadBack').addEventListener('click', () => { closeCamera(); show('home'); });

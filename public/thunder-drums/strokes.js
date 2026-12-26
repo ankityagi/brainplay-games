@@ -27,6 +27,9 @@
    */
   const DUE = { fast: 2, fallen: 0.13, lift: 0.13 };
   const FREE = { fast: 3, fallen: 0.42, lift: 0.3 };
+  const HAND = { due: DUE, free: FREE, sure: [0.22, 0.6] };
+  // a stomp is a smaller move than a stroke, and ankles are followed more steadily than hands
+  const FOOT = { due: { fast: 0.9, fallen: 0.07, lift: 0.09 }, free: { fast: 1.5, fallen: 0.15, lift: 0.15 }, sure: [0.13, 0.25] };
   // this much time passes before the same hand can strike again
   const REST = 0.13;
   /** From the moment a stroke is certain to the moment the hand lands, in seconds, at the usual speed. */
@@ -38,8 +41,9 @@
   /** Forgets the way here: whatever comes next starts from this place, with no lift. */
   const settle = (h, y) => { h.base = h.top = h.low = y; h.struck = false; };
 
-  function move(h, side, x, y, t, events, landings, due) {
-    const need = due ? DUE : FREE;
+  function move(h, side, x, y, t, events, landings, due, limb) {
+    const kind = limb || HAND;
+    const need = due ? kind.due : kind.free;
     const dt = t - h.t;
     if (!h.seen || dt > 0.3) {
       Object.assign(h, { seen: true, t, x, y, vx: 0, vy: 0 });
@@ -69,7 +73,7 @@
     }
 
     if (y < h.top) { h.top = h.low = y; return; }
-    if (y < h.low - 0.08) {
+    if (y < h.low - kind.due.lift * 0.62) {
       // on its way up again: a new lift, unless this is only the bounce right after a stroke
       if (h.struck && t - h.struckT < REST * 0.6) return;
       h.base = h.low;
@@ -83,14 +87,14 @@
       if (t - h.struckT > 0.2) settle(h, y);
       return;
     }
-    const soft = h.base - h.top < DUE.lift;
+    const soft = h.base - h.top < kind.due.lift;
     // no lift and nothing due: just a hand on its way somewhere
     if (soft && !due) { settle(h, y); return; }
     // a slow sink is not the start of a stroke: the highest point sinks along with a resting hand
     if (vy < 0.7) h.top += (y - h.top) * clamp(dt / 0.25, 0, 1);
     const fell = y - h.top;
     // one picture alone can be a tremble, unless the hand came down a long way in it
-    const sure = before > (due ? 0.2 : 0.5) || fell > (due ? 0.22 : 0.6);
+    const sure = before > (due ? 0.2 : 0.5) || fell > kind.sure[due ? 0 : 1];
     if (vy < need.fast || fell < need.fallen || !sure || (!soft && h.base - h.top < need.lift) || t - h.struckT < REST) return;
     h.struck = h.falling = true;
     h.struckT = t;
@@ -112,6 +116,37 @@
       move(s[side], side, (x - cx) / U, (y - cy) / U, t, s.events, s.landings, !due || due[side]);
     }
   }
+  /**
+   * The floor keyboard: `n` keys side by side, x in torsos from its middle. It stays where it was laid
+   * when the song began: a keyboard that followed the player's feet could never be stepped on.
+   */
+  const KEY_WIDE = 0.62;
+  const KEYS = 4;
+  const keyX = (i) => (i - (KEYS - 1) / 2) * KEY_WIDE;
+  /** Lays the keyboard under a player: { x, y, unit } in picture pixels. */
+  function layKeys(b) {
+    const p = b.raw;
+    return { x: b.anchor.x, y: Math.max(p[15].y, p[16].y), unit: b.unit };
+  }
+  /** The same as update, for the feet of the player on the keyboard. due: whether a beat is due. */
+  function updateFeet(s, b, board, t, due) {
+    if (!b.seen || !b.raw) { s.L.seen = s.R.seen = false; return; }
+    const p = b.raw;
+    for (const [side, i] of [['L', 15], ['R', 16]]) {
+      if (p[i].score < SURE) continue;
+      move(s[side], side, (p[i].x - board.x) / board.unit, (p[i].y - board.y) / board.unit, t, s.events, s.landings, due, FOOT);
+    }
+  }
+  /** Which key is under this foot? Near the line between two, the one with a beat due wins. Null: beside the keyboard. */
+  function keyAt(x, wanted) {
+    let best = null, least = 1e9;
+    for (let i = 0; i < KEYS; i++) {
+      const away = Math.abs(keyX(i) - x) - (wanted && wanted.includes(`k${i}`) ? 0.2 : 0);
+      if (away < least) { least = away; best = `k${i}`; }
+    }
+    return least < KEY_WIDE * 0.95 ? best : null;
+  }
+
   /** A soft stroke (no lift before it) counts only when a beat is due, and is never a mistake. */
   function takeEvents(s) { const e = s.events; s.events = []; return e; }
   /** When the hands of earlier strokes came to a stop: { hand, struckT, t }. */
@@ -131,5 +166,5 @@
     return e.y < -0.22 + lean ? high : low;
   }
 
-  root.DrumStrokes = { KIT, create, update, move, hand, takeEvents, takeLandings, drumAt, TO_LAND };
+  root.DrumStrokes = { KIT, KEYS, KEY_WIDE, keyX, layKeys, updateFeet, keyAt, create, update, move, hand, takeEvents, takeLandings, drumAt, TO_LAND };
 })(typeof window !== 'undefined' ? window : globalThis);

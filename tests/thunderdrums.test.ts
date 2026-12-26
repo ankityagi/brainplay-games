@@ -8,7 +8,7 @@ const DIR = resolve(PUB, 'thunder-drums');
 const read = (f: string) => readFileSync(resolve(DIR, f), 'utf8');
 
 interface Point { x: number; y: number; score: number }
-interface Note { id: number; t: number; lane: string; side: 'L' | 'R'; state?: string }
+interface Note { id: number; t: number; lane: string; side: 'L' | 'R' | 'K'; state?: string; run?: { at: number }[] }
 interface Chart { beat: number; length: number; notes: Note[] }
 interface State { chart: Chart; notes: Note[]; lag: number; hits: number; misses: number; extras: number; score: number; streak: number; over: boolean; perfect: number }
 interface Stroke { hand: string; t: number; seenT: number; x: number; y: number; speed: number; soft: boolean }
@@ -19,10 +19,13 @@ interface Drums {
     KIT: { id: string; side: 'L' | 'R'; high: boolean; x: number; y: number }[];
     create(): object; update(s: object, b: object, t: number, due?: { L: boolean; R: boolean }): void;
     takeEvents(s: object): Stroke[]; takeLandings(s: object): { t: number; struckT: number }[]; drumAt(e: { x: number; y: number }, wanted: string[], low: boolean): string;
+    KEYS: number; keyX(i: number): number; keyAt(x: number, wanted?: string[]): string | null;
+    updateFeet(s: object, b: object, board: { x: number; y: number; unit: number }, t: number, due: boolean): void;
   };
   DrumSongs: { SONGS: Song[]; write(s: Song, kit: number): { tune: { at: number; len: number; note: number }[]; drums: { at: number; lane: string }[]; beats: number } };
   DrumEngine: {
-    makeChart(id: string, kit: number): Chart; warmChart(kit: number): Chart; createState(c: Chart, o?: { lag: number }): State;
+    makeChart(id: string, kit: number): Chart; warmChart(kit: number): Chart; makeKeys(id: string, kit: number): Chart; warmKeys(): Chart;
+    createBand(): { score: number; bonus: number; pairs: Set<number> }; together(band: object, s: State[]): number; bandStars(s: State[]): number; createState(c: Chart, o?: { lag: number }): State;
     due(s: State, side: string, t: number): boolean; wanted(s: State, t: number): string[];
     strike(s: State, lane: string, t: number, o?: { soft: boolean }): Note | null; tick(s: State, t: number, behind?: number): void;
     mistakes(s: State): number; stars(s: State): number; learnedLag(s: State): number | null; soundAt(n: Note | null, now: number): number;
@@ -177,5 +180,66 @@ describe('Thunder Drums', () => {
     expect(K.drumAt({ x: 0.9, y: -0.6 }, [], false)).toBe('crash');
     expect(K.drumAt({ x: 0.7, y: -0.5 }, ['crack'], false)).toBe('crack');
     expect(K.drumAt({ x: -0.7, y: -0.6 }, [], true)).toBe('boom');
+  });
+
+  it('gives the keyboard player the whole tune, at a pace feet can manage', () => {
+    for (const song of DrumSongs.SONGS) for (const kit of [2, 4]) {
+      const c = E.makeKeys(song.id, kit), at = `${song.id} ${kit}`;
+      expect(c.length, at).toBe(E.makeChart(song.id, kit).length);
+      expect(c.notes.reduce((n, q) => n + q.run!.length, 0), at).toBe(DrumSongs.write(song, kit).tune.length);
+      for (let i = 1; i < c.notes.length; i++) {
+        expect(c.notes[i].t - c.notes[i - 1].t, at).toBeGreaterThan(kit === 2 ? 0.89 : 0.54);
+        expect(Math.abs(Number(c.notes[i].lane[1]) - Number(c.notes[i - 1].lane[1])), at).toBeLessThan(kit === 2 ? 2 : 3);
+      }
+    }
+  });
+
+  /** A pretend keyboard player: the nearer foot lifts, moves over the key and comes down on the beat. */
+  function stomp(song: string, kit: number, o: { fps?: number; still?: boolean } = {}) {
+    const s = E.createState(E.makeKeys(song, kit), { lag: 0 });
+    const st = K.create(), board = { x: 320, y: 440, unit: 80 };
+    const at = { L: -0.31, R: 0.31 }, plan: { t: number; foot: 'L' | 'R'; from: number; to: number }[] = [];
+    if (!o.still) for (const n of s.chart.notes) {
+      const to = K.keyX(Number(n.lane[1])), foot = Math.abs(at.L - to) <= Math.abs(at.R - to) ? 'L' : 'R';
+      plan.push({ t: n.t + 0.03, foot, from: at[foot], to });
+      at[foot] = to;
+    }
+    for (let t = 0; !s.over && t < 200; t += 1 / (o.fps ?? 25)) {
+      const raw = Array.from({ length: 17 }, () => ({ x: 320, y: 200, score: 0.9 }));
+      for (const [foot, i] of [['L', 15], ['R', 16]] as const) {
+        const mine = plan.filter((q) => q.foot === foot), next = mine.find((q) => q.t > t);
+        let x = next ? next.from : mine.length ? mine[mine.length - 1].to : foot === 'L' ? -0.31 : 0.31, y = 0;
+        if (next && t > next.t - 0.4) { const k = (t - next.t + 0.4) / 0.4; x += (next.to - next.from) * Math.min(1, k * 2); y = -0.3 * Math.sin(Math.PI * Math.min(1, k)); }
+        raw[i] = { x: 320 + x * 80, y: 440 + y * 80, score: 0.9 };
+      }
+      K.updateFeet(st, { seen: true, raw }, board, t, E.due(s, 'K', t));
+      for (const e of K.takeEvents(st)) { const key = K.keyAt(e.x, E.wanted(s, e.t)); if (key) E.strike(s, key, e.t, e); }
+      E.tick(s, t + 0.1, 0.1);
+    }
+    return s;
+  }
+  it('counts the stomps of a player who plays every key, and none for one who stands still', () => {
+    for (const song of ['puddle', 'roof', 'storm']) for (const kit of [2, 4]) {
+      const s = stomp(song, kit);
+      expect(s.hits / s.notes.length, `${song} ${kit}`).toBeGreaterThan(0.95);
+      expect(s.extras).toBe(0);
+    }
+    expect(stomp('puddle', 2, { still: true }).hits).toBe(0);
+    expect(stomp('boots', 2, { fps: 13 }).hits).toBeGreaterThan(44);
+  });
+
+  it('scores a band of two together, with more for beats that both of them hit', () => {
+    const drums = play('puddle', 2).s, keys = stomp('puddle', 2), band = E.createBand();
+    const both = E.together(band, [drums, keys]);
+    expect(both).toBeGreaterThan(20);
+    expect(band.score).toBe(drums.score + keys.score + both * 50);
+    expect(E.together(band, [drums, keys])).toBe(0);
+    expect(E.bandStars([drums, keys])).toBe(3);
+  });
+
+  it('knows which key a foot is on, and when it is beside the keyboard', () => {
+    for (let i = 0; i < K.KEYS; i++) expect(K.keyAt(K.keyX(i) + 0.2)).toBe(`k${i}`);
+    expect(K.keyAt(K.keyX(1) + 0.36, ['k1'])).toBe('k1');
+    expect(K.keyAt(2.2)).toBeNull();
   });
 });

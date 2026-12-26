@@ -1,6 +1,6 @@
 # BrainPlay Games
 
-18 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
+19 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
 Progress and play-time state are saved per-browser in `localStorage`, and the whole site works offline once visited online.
 
 ## Games
@@ -33,6 +33,7 @@ Progress and play-time state are saved per-browser in `localStorage`, and the wh
 | 🏀 Court Kings (`basketball`) | 6 levels + drills (embedded) | 3D Three.js 3v3 basketball with shot timing, catch-and-shoot passing, ankle-breaker crossovers, and 3 skill drills |
 | 🛻 Dino Convoy (`dinoconvoy`) | 6 missions (embedded) | 3D Three.js chase: ride in the back of a pickup, turning to fight off realistic dinosaurs that climb aboard from behind and from the sides, in forest, canyon and lava fields, alone or with a second player driving; keyboard, touch or mouse. For grown-ups: opens only with the parent code |
 | 🌱 Leaf Leap (`leafleap`) | 10 stages (embedded) | Side-scrolling platformer: Pip runs, jumps and glides through 4 worlds (meadow, caves, clouds, ember hills) that get harder, with 3 hidden glow gems per stage, stomp combos, a Sun Bloom power-up, springs, lifts, crumbly blocks, lava and a Grumble King boss on stages 5 and 10 |
+| 🎾 Hand Slam (`handslam`) | 5 matches + endless rally (embedded) | Tennis with a bare hand for a racquet. The camera follows the child's hand; a swing that meets the closing ring sends the ball back, early swings pull it across the court, late ones push it wide and perfect ones are super shots. Forehands, backhands, smashes and serves against five opponents with their own courts, scored 15, 30, 40. Either hand, any height. The match stops until a child who comes too close has stepped back. The camera picture is handled on the device only, never saved or sent |
 
 ## Coin gate and play time
 

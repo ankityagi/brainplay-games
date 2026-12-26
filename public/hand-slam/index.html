@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hand Slam</title>
+<style>
+/* Hand Slam: tennis against the screen, with a bare hand for a racquet. One canvas draws the court; the
+   camera picture is a plain mirrored <video>, large while the child finds their place and small in play. */
+@font-face { font-family: "Lilita One"; src: url("/hand-slam/lilita-one.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Nunito"; src: url("/hand-slam/nunito.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+:root {
+  --ink: #12262f; --lime: #d9f22e; --coral: #ff5c4d; --cream: #fffbe9; --sea: #7de3ff;
+  --display: "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ink); color: var(--cream); font: 800 17px/1.4 var(--body); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#cam { position: fixed; left: 0; top: 0; max-width: none; transform-origin: 0 0; opacity: 0; }
+#cam.on { opacity: 1; }
+#cam.mini { z-index: 2; border-radius: 16px; outline: 4px solid var(--cream); }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; touch-action: manipulation; }
+button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+h1, h2, p, ol { margin: 0; }
+h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1; }
+
+.btn { font-family: var(--display); font-size: 24px; line-height: 1; padding: 16px 28px 19px; border-radius: 18px; background: var(--cream); color: var(--ink); box-shadow: 0 6px 0 #b9b08a; transition: transform 0.08s, box-shadow 0.08s; }
+.btn:active { transform: translateY(5px); box-shadow: 0 1px 0 #b9b08a; }
+.btn.go { background: var(--lime); box-shadow: 0 6px 0 #8aa000; }
+.btn.go:active { box-shadow: 0 1px 0 #8aa000; }
+.btn.quiet { background: rgba(255, 255, 255, 0.16); color: var(--cream); box-shadow: 0 6px 0 rgba(0, 0, 0, 0.28); }
+
+.screen { position: fixed; inset: 0; z-index: 3; overflow-y: auto; display: flex; padding: max(18px, env(safe-area-inset-top, 0px)) max(22px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(22px, env(safe-area-inset-left, 0px)); }
+.screen > * { margin: auto; }
+
+#home > div { width: 100%; max-width: 1120px; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
+#home h1 { font-size: clamp(56px, 10vw, 118px); color: var(--lime); text-shadow: 0 5px 0 var(--ink), 0 9px 0 rgba(18, 38, 47, 0.35); -webkit-text-stroke: 0.1em var(--ink); paint-order: stroke fill; }
+#home .say { font-size: clamp(17px, 2.1vw, 23px); line-height: 1.3; max-width: 25em; margin-top: 12px; background: rgba(18, 38, 47, 0.82); border-radius: 14px; padding: 9px 14px; width: fit-content; text-wrap: balance; }
+#home .low { display: grid; gap: 14px; }
+.foes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.foe { position: relative; border-radius: 18px; overflow: hidden; background: var(--ink); border: 5px solid var(--ink); display: grid; text-align: center; }
+.foe canvas { display: block; width: 100%; aspect-ratio: 1; }
+.foe b { font-family: var(--display); font-weight: 400; font-size: clamp(17px, 2.2vw, 24px); line-height: 1.1; padding: 6px 4px 0; }
+.foe small { font-size: 14px; line-height: 1.2; padding: 0 4px 7px; color: #d5e2df; min-height: 24px; }
+.foe[aria-checked="true"] { border-color: var(--lime); }
+.foe[aria-checked="true"] b { color: var(--lime); }
+.foe[disabled] { cursor: default; }
+.foe[disabled] canvas { filter: brightness(0.32) saturate(0.5); }
+.mini-stars { letter-spacing: 1px; color: #ffd23f; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.row.mid { justify-content: center; }
+.kits { display: flex; gap: 8px; align-items: center; background: rgba(18, 38, 47, 0.82); border-radius: 18px; padding: 8px 12px; }
+.kit { width: 44px; height: 44px; border-radius: 50%; border: 4px solid transparent; background: var(--c); }
+.kit[aria-checked="true"] { border-color: #fff; }
+#home .note { font-size: 15px; font-weight: 700; background: rgba(18, 38, 47, 0.82); border-radius: 12px; padding: 7px 12px; }
+
+.card { width: min(940px, 100%); background: rgba(18, 38, 47, 0.95); border-radius: 28px; padding: 26px 28px 30px; display: grid; gap: 20px; }
+.card h2 { font-size: clamp(32px, 4.8vw, 54px); color: #fff; text-align: center; text-wrap: balance; }
+.steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.steps li { border-radius: 20px; overflow: hidden; background: var(--cream); color: var(--ink); }
+.steps canvas { display: block; width: 100%; aspect-ratio: 8 / 5; }
+.steps div { padding: 12px 16px 16px; font-weight: 700; font-size: 16px; line-height: 1.35; }
+.steps b { display: block; font-family: var(--display); font-weight: 400; font-size: 23px; line-height: 1.1; margin-bottom: 4px; }
+.fine { text-align: center; font-size: 16px; font-weight: 700; color: #d5e2df; text-wrap: balance; }
+.bar { height: 26px; border-radius: 13px; background: #0a161c; overflow: hidden; border: 4px solid var(--cream); }
+.bar i { display: block; height: 100%; width: 4%; border-radius: 9px; background: var(--lime); transition: width 0.4s; }
+
+#check { pointer-events: none; }
+#check button { pointer-events: auto; }
+#check > div { margin: auto 0 0; width: 100%; display: grid; gap: 12px; justify-items: center; }
+#checkSay { font-family: var(--display); font-size: clamp(38px, 7.4vw, 86px); line-height: 1.02; text-align: center; color: #fff; -webkit-text-stroke: 0.2em var(--ink); paint-order: stroke fill; text-wrap: balance; }
+#speedNote { background: rgba(18, 38, 47, 0.88); border-radius: 12px; padding: 7px 13px; font-size: 15px; font-weight: 700; }
+
+#done .card, #oops .card { width: min(820px, 100%); text-align: center; }
+.stars { display: flex; justify-content: center; gap: 12px; }
+.stars svg { width: clamp(58px, 9vw, 96px); fill: rgba(255, 255, 255, 0.16); }
+.stars svg.on { fill: #ffd23f; }
+.tally { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tally div { border-radius: 18px; padding: 12px 6px; background: rgba(255, 255, 255, 0.1); font-size: 16px; line-height: 1.2; }
+.tally b { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(32px, 5vw, 50px); line-height: 1.05; color: #fff; }
+#doneSay { font-family: var(--display); font-size: clamp(24px, 3.6vw, 38px); line-height: 1.12; color: var(--lime); text-wrap: balance; }
+
+#corner { position: fixed; z-index: 5; top: max(12px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 10px; }
+#corner button { width: 52px; height: 52px; border-radius: 50%; background: rgba(18, 38, 47, 0.88); display: grid; place-items: center; }
+#corner svg { width: 26px; height: 26px; fill: none; stroke: var(--cream); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (max-width: 760px) {
+  .foes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .foe canvas { aspect-ratio: 5 / 4; }
+  .steps { grid-template-columns: 1fr; }
+  .steps li { display: grid; grid-template-columns: 38% 1fr; align-items: center; }
+  .tally { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { padding: 20px 16px 24px; border-radius: 24px; }
+}
+@media (max-height: 640px) and (orientation: landscape) {
+  #home h1 { font-size: 58px; }
+  #home .say { font-size: 16px; margin-top: 6px; padding: 5px 11px; }
+  #home .low, .card { gap: 11px; }
+  .foe canvas { aspect-ratio: 8 / 5; }
+  .card { padding: 16px 22px 22px; }
+  .steps canvas { aspect-ratio: 2 / 1; }
+  .btn { font-size: 21px; padding: 12px 24px 15px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card { animation: up 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+  @keyframes up { from { translate: 0 26px; opacity: 0; } }
+}
+</style>
+<body>
+<canvas id="view"></canvas>
+<video id="cam" playsinline muted autoplay aria-hidden="true"></video>
+
+<section id="home" class="screen">
+  <div>
+    <div>
+      <h1>Hand Slam</h1>
+      <p class="say">Your hand is the racquet! Stand back, swing at the ball and beat all five champions.</p>
+    </div>
+    <div class="low">
+      <div class="foes" id="foes" role="radiogroup" aria-label="Who to play"></div>
+      <div class="row">
+        <button type="button" class="btn go" id="playBtn">Play</button>
+        <div class="kits" id="kits" role="radiogroup" aria-label="Your shirt"></div>
+        <p class="note">The camera picture stays on this device. It is never saved or sent.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="setup" class="screen" hidden>
+  <div class="card">
+    <h2>Set up your court</h2>
+    <ol class="steps">
+      <li><canvas data-pic="space"></canvas><div><b>Clear the floor</b>Hold both arms out and turn around. Nothing and nobody should be close enough to touch.</div></li>
+      <li><canvas data-pic="back"></canvas><div><b>Stand well back</b>Three big steps from the camera, about 6 feet, and never near the TV. The game stops if you come too close.</div></li>
+      <li><canvas data-pic="swing"></canvas><div><b>Empty hand, big swing</b>Start with your hand out to the side and swing across when the ring closes on the ball.</div></li>
+    </ol>
+    <div class="row mid"><button type="button" class="btn quiet" id="setupBack">Back</button><button type="button" class="btn go" id="camBtn">Turn on the camera</button></div>
+    <p class="fine">Your browser will ask to use the camera. Choose Allow. The picture is only looked at here on this device: nothing is saved or sent.</p>
+  </div>
+</section>
+
+<section id="load" class="screen" hidden>
+  <div class="card">
+    <h2>Rolling out the court</h2>
+    <div class="bar"><i id="loadBar"></i></div>
+    <p class="fine" id="loadNote">If the browser asks to use the camera, choose Allow.</p>
+    <div class="row mid"><button type="button" class="btn quiet" id="loadBack">Back</button></div>
+  </div>
+</section>
+
+<section id="check" class="screen" hidden>
+  <div>
+    <p id="checkSay" role="status"></p>
+    <p id="speedNote"></p>
+    <button type="button" class="btn" id="checkBack">Back</button>
+  </div>
+</section>
+
+<section id="done" class="screen" hidden>
+  <div class="card">
+    <h2 id="doneTitle"></h2>
+    <div class="stars" id="doneStars"></div>
+    <div class="tally" id="doneTally"></div>
+    <p id="doneSay" role="status"></p>
+    <div class="row mid"><button type="button" class="btn quiet" id="doneHome">Choose a player</button><button type="button" class="btn go" id="doneGo"></button></div>
+  </div>
+</section>
+
+<section id="oops" class="screen" hidden>
+  <div class="card">
+    <h2 id="oopsTitle"></h2>
+    <p class="fine" id="oopsSay" style="font-size:19px"></p>
+    <div class="row mid"><button type="button" class="btn quiet" id="oopsBack">Back</button><button type="button" class="btn go" id="oopsAgain">Try again</button></div>
+  </div>
+</section>
+
+<section id="pause" class="screen" hidden>
+  <div class="card" style="width:min(560px,100%)">
+    <h2 id="pauseTitle">Paused</h2>
+    <p class="fine" id="pauseSay" style="font-size:20px"></p>
+    <div class="row mid"><button type="button" class="btn quiet" id="pauseStop">Stop playing</button><button type="button" class="btn go" id="pauseGo">Keep going</button></div>
+  </div>
+</section>
+
+<div id="corner">
+  <button type="button" id="pauseBtn" aria-label="Pause" hidden><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <button type="button" id="soundBtn" aria-label="Sound on"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path id="soundWaves" d="M15.500 9a4.200 4.200 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11"/></svg></button>
+</div>
+
+<script src="/hand-slam/tracker.js"></script>
+<script src="/hand-slam/moves.js"></script>
+<script src="/hand-slam/engine.js"></script>
+<script src="/hand-slam/court.js"></script>
+<script src="/hand-slam/players.js"></script>
+<script src="/hand-slam/scene.js"></script>
+<script src="/hand-slam/sound.js"></script>
+<script src="/hand-slam/game.js"></script>
+</body>
+</html>

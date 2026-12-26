@@ -4,6 +4,19 @@ import { GameMeta } from './types';
 export const GAMES: GameMeta[] = [
   // Big games: the newest and fullest first. The first card is the large one.
   {
+    id: 'handslam',
+    title: 'Hand Slam',
+    tagline: 'Tennis with your hand as the racquet, played in front of the camera',
+    emoji: '🎾',
+    category: 'play',
+    shelf: 'big',
+    tint: '#cfe84a',
+    pictures: 'live',
+    sticker: 'New',
+    embedSrc: '/hand-slam/index.html',
+    levelsLabel: '5 matches + rally',
+  },
+  {
     id: 'leafleap',
     title: 'Leaf Leap',
     tagline: 'Run, jump and bounce through stages that get harder',
@@ -12,7 +25,6 @@ export const GAMES: GameMeta[] = [
     shelf: 'big',
     tint: '#8fe066',
     pictures: 'live',
-    sticker: 'New',
     embedSrc: '/leaf-leap/index.html',
     levelsLabel: '10 stages',
   },

@@ -17,6 +17,7 @@ export type GameId =
   | 'jellyjam'
   | 'basketball'
   | 'leafleap'
+  | 'handslam'
   | 'dinoconvoy';
 
 /** Games that ship as their own static page (GameMeta.embedSrc) instead of a stage component. */
@@ -28,6 +29,7 @@ export type EmbeddedGameId =
   | 'jellyjam'
   | 'basketball'
   | 'leafleap'
+  | 'handslam'
   | 'dinoconvoy';
 
 export type GameCategory = 'learn' | 'play';

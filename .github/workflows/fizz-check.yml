@@ -1,0 +1,37 @@
+name: Fizzquake check
+on:
+  push:
+    branches: [claude/github-runs-check]
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    # test branch: a miss shows as a red job and in the run's summary, but the run ends green, so no failure e-mail goes out
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['webkit ipad 1', 'webkit ipad 2 near', 'webkit laptop 2 tall', 'chrome ipad 2 tall', 'selftest']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright@latest
+      - if: contains(matrix.run, 'webkit')
+        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD= npx playwright install --with-deps webkit > /dev/null
+      - shell: bash
+        env: { RUN: '${{ matrix.run }}' }
+        run: |
+          {
+            python3 -m http.server 4173 -d dist > /dev/null 2>&1 &
+            sleep 1
+            if [ "$RUN" = selftest ]; then echo 'FAIL on purpose, to see that a miss stays visible'; exit 1; fi
+            set -- $RUN; export ENG=$1; shift
+            node tests/browser/chrome.mjs "$@"
+          } 2>&1 | tee /tmp/check.log
+      - if: always()
+        run: bash tests/browser/report.sh '${{ matrix.run }}' '${{ job.status }}'

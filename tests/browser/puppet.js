@@ -21,7 +21,7 @@
       // the second child listens, as a child would: told to step back, they walk back until the game is content (the 'tall' check has its own rules)
       if (i === 1 && !pup.tall) {
         const b = bodies[bodies.length - 1], told = shown('check') && /Blueberry: (step back until|take a big step back|tip the screen back)/.test(document.getElementById('checkSay').textContent);
-        const asked = (shown('back') || shown('pause')) && b && b.seen && b.size >= window.FizzMoves.NEAR.start * VH * 0.8;
+        const asked = pup.states[i] && !pup.states[i].over && document.getElementById('pauseBtn').hidden && !shown('check') && !shown('rest') && b && b.seen && b.size >= window.FizzMoves.NEAR.start * VH * 0.8;
         if (told || asked) pup.u[1] = Math.max(52, pup.u[1] - 0.15);
       }
       const up = shown('check') || (shown('rest') && document.getElementById('restSay').textContent.startsWith('Both'));

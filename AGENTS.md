@@ -24,15 +24,16 @@ npm run dev       # local dev server (SW does not register in dev)
 ## Routing & Core Shell
 
 Routes (`src/App.tsx`, using `HashRouter`):
-- `#/` → `HomePage` (scene on top, play-time bar, then the shelves going down: Big games, Learn, Classics, and the locked Dino Convoy sign with the Parent link at the bottom)
+- `#/` → `HomePage` (scene on top, then the shelves going down: Camera games, the play-time bar with Big games, Learn, Classics, and the locked Dino Convoy sign with the Parent link at the bottom)
 - `#/parent` → `ParentPage` (PIN-gated settings for coin gate, timed free unlock, play-time bank, parent code display, used-code log)
 - `#/:gameId` → `GameIntroPage` (stage select for React games; directly renders `PlayGate` → `EmbeddedGame` iframe for embedded games)
 - `#/:gameId/stage/:stage` → `StagePlayPage` (lazy-loads React game component inside `GameShell`; wraps in `PlayGate` when `usesPlayTime(game)`)
 
 ## Look and Home Page
 
-- **The idea:** the home page is a trip down. `src/home/Scene.tsx` is a dino valley (Zippy the dinosaur, `src/home/Rex.tsx`, driving a kart), then soil (**Big games**), a crystal cave (**Learn**), a fossil dig (**Classics**) and rock. `src/home/Layers.tsx` holds the art between shelves, `src/home/home.css` all home-page styles and movement, `src/index.css` the shared pieces (`bp-panel`, `bp-btn`, `bp-field`, `bp-chip`), the egg trail on stage pages, quiz answers and results.
-- **Order:** the order of `GAMES` in `src/lib/games.ts` is the order on the page. `shelf` picks the part of the page (`big`, `learn`, `classic`, `grownups`); the first big game gets the large card and the last ones are wide where that fills the row (`cardSize` in `HomePage.tsx`). `tint` is the game's own color (keep it light: the text on it is dark). `tests/home.test.tsx` pins the order.
+- **The idea:** the home page is a trip down. `src/home/Scene.tsx` is a dino valley (Zippy the dinosaur, `src/home/Rex.tsx`, driving a kart), a lawn (**Camera games**), then soil (**Big games**), a crystal cave (**Learn**), a fossil dig (**Classics**) and rock. `src/home/Layers.tsx` holds the art between shelves, `src/home/home.css` all home-page styles and movement, `src/index.css` the shared pieces (`bp-panel`, `bp-btn`, `bp-field`, `bp-chip`), the egg trail on stage pages, quiz answers and results.
+- **Order:** the order of `GAMES` in `src/lib/games.ts` is the order on the page. `shelf` picks the part of the page (`camera`, `big`, `learn`, `classic`, `grownups`); the first big game gets the large card and the last ones are wide where that fills the row (`cardSize` in `HomePage.tsx`). `tint` is the game's own color (keep it light: the text on it is dark). `tests/home.test.tsx` pins the order.
+- **Camera games:** games played by moving in front of the camera live on the `camera` shelf, on the lawn at the top. To add one: put it in `public/<slug>/`, add its id to `GameId` and `EmbeddedGameId`, and add an entry to `GAMES` beside Fizzquake with `category: 'play'`, `shelf: 'camera'`, `embedSrc` and `pictures`. The shelf alone makes it free (`usesPlayTime`), the grid lays out one to eight cards by itself, and `src/home/CameraNeeds.tsx` already says what every camera game needs (a camera, room, and that the picture stays on the device), so all of that must be true of the new game too. To make camera games use coins later, change `usesPlayTime` and the words that call them free
 - **Pictures:** real play in `public/cards/<id>.webp` (800×500) and `<id>-live.webp` (a short animated clip, 480×300 at 12 frames a second, under 500 KB). `pictures: 'live'` plays the clip while a mouse points at the card or it has focus, and on touch screens while it's mid-screen (`useClip` in `src/lib/motion.ts`). Learn games have drawn pictures in `src/home/LearnArt.tsx`. Dino Convoy has none on purpose.
 - **Colors:** Tailwind's `slate` is remapped to a night-jungle teal and `brand` to orange in `tailwind.config.js`, so stage games match the shell without edits.
 - **Movement:** animate only `transform` and `opacity`, and make sure everything still reads with `prefers-reduced-motion` (nothing loops, clips don't play, no confetti). Scene animations pause off screen.
@@ -50,7 +51,7 @@ Live under `src/games/<id>/` and registered via `React.lazy` in `src/lib/registr
   - `geography` (`GeographyGame.tsx`) — `QuizGame` + `createRotationPicker` (`geography-capitals`)
   - `map` (`MapGame.tsx`) — Interactive SVG map (`d3-geo`/`world-atlas`) + distance warmth feedback + `createRotationPicker` (`map-countries`)
   - `logic` (`LogicGame.tsx`) — `QuizGame` + sequence generators
-  - `coding` (`CodingGame.tsx`) — `QuizGame` + code-output templates
+  - `coding` (`CodingGame.tsx`) — ten block-coding lessons, plus a game maker on its own pages (see **Code Quest** below)
   - `sudoku` (`SudokuGame.tsx`) — Custom responsive 4×4 / 6×6 / 9×9 board, mistake-based stars
 - **Play (5):**
   - `chess` (`ChessGame.tsx`) — `QuizGame` + `MiniBoard` mate-in-1 puzzles (validated with `chess.js` in `tests/chess-puzzles.test.ts`)
@@ -64,6 +65,15 @@ Shared utilities in `src/lib/`:
 - `scoring.ts` — `PASS_THRESHOLD = 0.6`, `starsForFraction` (60%=1★, 80%=2★, 100%=3★), `difficulty`, `lerp`
 - `rotation.ts` — `createRotationPicker` persisted under `brainplay:rotation:<key>` so pools avoid repeats across stages/reloads
 - `mathProblem.ts` — shared arithmetic problem & distractor generator
+
+#### Code Quest (`src/games/coding/`)
+Children build games by connecting blocks. Three kinds of page: `#/coding` (`GameIntroPage` with `CodeHome.tsx` around the egg trail), `#/coding/stage/N` (a lesson), and `#/coding/make/:id` and `#/coding/play/:id` (`StudioPage.tsx`, routes in `App.tsx`).
+- `model.ts` is the list of every block (`OPS`): words with `{values}` and `{slots}`, help read aloud, whether it's shown before "All blocks". To add a block: add it here, give it an icon in `icons.tsx`, and teach `world.ts` (`one()` for steps, `ask()` for questions). A test runs every block.
+- `world.ts` runs a game in fixed 1/60 s steps with no DOM, so `tests/coding.test.ts` plays every lesson and ready-made game to a win. Each running stack is a generator. One step is 50 px on an 800×500 stage.
+- `program.ts` takes blocks apart and joins them, always returning new stacks (undo depends on it). `Studio.tsx` does the dragging: the root element takes pointer capture (the dragged block leaves the DOM), `touchmove` is cancelled while a block is held, and taps are answered on `click`, never on `pointerup` (a window opened earlier would catch that click).
+- `lessons.ts`: each lesson is a small game with a part missing, a `solution` for the hints and the tests, and `nudge` for wins that skip the new idea. Stars: 3 with up to two hints, 2 with up to six, else 1. `starters.ts`: the ready-made games. Both are written with the helpers in `kit.ts`.
+- Saved games: `localStorage` `brainplay:coding:game:<id>`, one entry each, checked by `clean()` in `store.ts` when read. Keep old block names and character ids working, or children's games lose parts.
+- `art.ts` / `places.ts`: characters and backgrounds as SVG text (valid XML: no repeated attributes). Everything is our own drawing. Don't copy other block-coding products' characters, block shapes, icons or names, and don't name them on the site.
 
 ### 2. Standalone Embedded Static Games (10 games, all `play`)
 Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGame.tsx` (full-height `<iframe>`, auto-focused on load for keyboard controls). They manage their own levels/menus/canvas/WebGL instead of the 10-stage React shell, declare `embedSrc` and `levelsLabel` in `src/lib/games.ts`, and are listed in `EmbeddedGameId` in `src/lib/types.ts` (excluded from `GAME_COMPONENTS`).
@@ -81,7 +91,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 
 ## Coin Gate, Play Codes & Offline Support
 
-- **Rule:** `category === 'learn'` games are always free. `category === 'play'` games are wrapped in `PlayGate` unless they are `alwaysFree` (Fizzquake, Thunder Drums) or `parentOnly`; `usesPlayTime()` in `games.ts` decides. The gate shows `GateScreen` (with `CodeEntry` and links to Viraj's Math Quest and Vihaan's Quest `#coins` pages) when locked, or ticks `spendSeconds(1)` every second while `document.visibilityState === 'visible'`.
+- **Rule:** `category === 'learn'` games are always free. `category === 'play'` games are wrapped in `PlayGate` unless they are on the `camera` shelf or `parentOnly`; `usesPlayTime()` in `games.ts` decides. The gate shows `GateScreen` (with `CodeEntry` and links to Viraj's Math Quest and Vihaan's Quest `#coins` pages) when locked, or ticks `spendSeconds(1)` every second while `document.visibilityState === 'visible'`.
 - **Play codes (`src/lib/playcode.ts`):** Pure-JS SHA-256 + HMAC-SHA256 (works without WebCrypto / secure context). Validates 6-char Crockford base32 codes (`K7Q-2MX`) signed with local calendar date `YYYY-MM-DD`. **Keep in sync with the learning sites' `js/playcode.js` — do not change the key or bit format unilaterally.**
 - **Gate state (`src/lib/playgate.ts` + `src/lib/useGate.ts`):** Persisted in `localStorage` under `brainplay:gate`, broadcasts `brainplay:gate` custom event + listens to `storage` event for multi-tab sync. `PARENT_CODE` (`2451Q1`) grants `PARENT_FREE_MINUTES` (60 min) of free play offline in any code box.
 - **Grown-ups' game (`parentOnly` in `src/lib/games.ts`):** Dino Convoy is locked for kids. `public/dino-convoy/lock.js` is the only script in its page and loads the game after the parent code, so the direct address is locked too. It ignores the coin gate (play time, free play, gate off), stores nothing, and locks again after a minute in the background or five idle minutes. It holds a hash of `PARENT_CODE`; if that changes, a test fails until the hash is updated. No page may show the code (anyone can set the PIN on a new device). Never load the game's scripts from `index.html` directly.
@@ -93,6 +103,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 2. **Testable embedded logic:** Follow Jelly Jam's pattern (`engine.js` separated from `index.html`) when adding complex standalone games so core rules can be unit-tested in Vitest.
 3. **Route reuse in `StagePlayPage`:** React Router reuses `StagePlayPage` across `:gameId`/`:stage` changes; the game component uses `key={`${gameId}-${stage}-${playKey}`}` and `result` resets in `useEffect([gameId, stage])`. (Note: `GameIntroPage` currently initializes `progress` with `useState(() => ...)` — keep that in mind if adding an embedded `learn` game or direct cross-game links.)
 4. **Tests to maintain (`tests/`):**
+   - `coding.test.ts`, `coding-ui.test.tsx` — Code Quest: joining blocks, running every block, winning every lesson and ready-made game, its pages and saving
    - `home.test.tsx` — order of the shelves, a picture for every card and its size, Dino Convoy only as a locked sign, stage eggs
    - `games-registry.test.ts` — verifies every React game has a component, every `embedSrc` exists in `public/`, no external scripts, plus smoke/engine tests for embedded games
    - `playgate.test.ts`, `playgate-ui.test.tsx` — code verification, parent code, timer/gate UI

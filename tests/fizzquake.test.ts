@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GAMES } from '../src/lib/games';
+import { GAMES, usesPlayTime } from '../src/lib/games';
 
 const DIR = resolve(__dirname, '../public/fizzquake');
 const read = (f: string) => readFileSync(resolve(DIR, f), 'utf8');
@@ -71,11 +71,11 @@ function play(speed: string, round: number, o: { fps?: number; size?: number; st
 }
 
 describe('Fizzquake', () => {
-  it('is listed as a Play game, and its frame may use the camera', () => {
+  it('is a free camera game, and its frame may use the camera', () => {
     const game = GAMES.find((g) => g.id === 'fizzquake');
     expect(game?.embedSrc).toBe('/fizzquake/index.html');
-    expect(game?.category).toBe('play');
-    expect(game?.alwaysFree).toBe(true);
+    expect(game?.shelf).toBe('camera');
+    expect(usesPlayTime(game!)).toBe(false);
     expect(readFileSync(resolve(__dirname, '../src/components/EmbeddedGame.tsx'), 'utf8')).toMatch(/allow="[^"]*camera/);
   });
 

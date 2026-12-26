@@ -13,8 +13,17 @@ Progress and play-time state are saved per-browser in `localStorage`, and the wh
 | 🌍 Geo Explorer (`geography`) | 10 stages | World capitals quiz with flags and LRU country rotation |
 | 🗺️ World Map (`map`) | 10 stages | Click the target country on an interactive SVG world map with distance warmth feedback |
 | 🧩 Pattern Master (`logic`) | 10 stages | Number and shape sequence logic puzzles |
-| 💻 Code Quest (`coding`) | 10 stages | "What does this code print?" programming puzzles |
+| 💻 Code Quest (`coding`) | 10 lessons + game maker | Connect picture blocks (events, movement, if/else, questions, loops) to build, save and play your own games |
 | #️⃣ Sudoku (`sudoku`) | 10 stages | Mini 4×4 and 6×6 puzzles scaling up to classic 9×9 grids |
+
+### Camera games (always free)
+
+Played by moving in front of the camera, in their own area at the top of the home page.
+
+| Game | Levels / Stages | Description |
+| --- | --- | --- |
+| 🌋 Fizzquake (`fizzquake`) | 3 speeds, endless rounds (embedded) | Get moving! The camera follows the child, who swats, jumps, ducks and claps to pop soda bubbles in time with the music, with a Big Fizz to burst at the end of each round and rests in between. One player, or two side by side with a score each. Bombs cost points and knives take a glove for a few seconds, so hands stay off those. Two players of different heights are asked to stand so they look the same size. The game stops until a child who comes too close has stepped back. The camera picture is handled on the device only, never saved or sent |
+| 🥁 Thunder Drums (`thunderdrums`) | 5 songs, 2 or 4 drums, 1 or 2 players (embedded) | Drum in the air: the camera follows the player's hands, raindrops fall onto drums drawn around them, and each hit plays its drum in the song. Missed beats and wild hits are mistakes; the fewest mistakes on each song is kept, so players can take turns to beat it. Two players are a band: one drums with their hands, the other stomps a keyboard on the floor to make the melody, they share one score, and they can swap parts. The songs were written for this game. The camera picture is handled on the device only, never saved or sent |
 
 ### Play (uses play time when coin gate is on)
 
@@ -33,12 +42,10 @@ Progress and play-time state are saved per-browser in `localStorage`, and the wh
 | 🏀 Court Kings (`basketball`) | 6 levels + drills (embedded) | 3D Three.js 3v3 basketball with shot timing, catch-and-shoot passing, ankle-breaker crossovers, and 3 skill drills |
 | 🛻 Dino Convoy (`dinoconvoy`) | 6 missions (embedded) | 3D Three.js chase: ride in the back of a pickup, turning to fight off realistic dinosaurs that climb aboard from behind and from the sides, in forest, canyon and lava fields, alone or with a second player driving; keyboard, touch or mouse. For grown-ups: opens only with the parent code |
 | 🌱 Leaf Leap (`leafleap`) | 10 stages (embedded) | Side-scrolling platformer: Pip runs, jumps and glides through 4 worlds (meadow, caves, clouds, ember hills) that get harder, with 3 hidden glow gems per stage, stomp combos, a Sun Bloom power-up, springs, lifts, crumbly blocks, lava and a Grumble King boss on stages 5 and 10 |
-| 🌋 Fizzquake (`fizzquake`) | 3 speeds, endless rounds (embedded) | Always free, no play time used. Get moving! The camera follows the child, who swats, jumps, ducks and claps to pop soda bubbles in time with the music, with a Big Fizz to burst at the end of each round and rests in between. One player, or two side by side with a score each. Bombs cost points and knives take a glove for a few seconds, so hands stay off those. Two players of different heights are asked to stand so they look the same size. The game stops until a child who comes too close has stepped back. The camera picture is handled on the device only, never saved or sent |
-| 🥁 Thunder Drums (`thunderdrums`) | 5 songs, 2 or 4 drums, 1 or 2 players (embedded) | Always free, no play time used. Drum in the air: the camera follows the player's hands, raindrops fall onto drums drawn around them, and each hit plays its drum in the song. Missed beats and wild hits are mistakes; the fewest mistakes on each song is kept, so players can take turns to beat it. Two players are a band: one drums with their hands, the other stomps a keyboard on the floor to make the melody, they share one score, and they can swap parts. The songs were written for this game. The camera picture is handled on the device only, never saved or sent |
 
 ## Coin gate and play time
 
-Play games need play time; Learn games, Fizzquake and Thunder Drums are always free. Kids earn coins from stars on their
+Play games need play time; Learn games and camera games are always free. Kids earn coins from stars on their
 learning sites (Viraj's Math Quest, Vihaan's Quest) and trade them there for a 6-character
 code, which they type into BrainPlay (home page, or the screen a Play game shows when time runs
 out). A good code adds its minutes to this device's play time, which counts down only while a

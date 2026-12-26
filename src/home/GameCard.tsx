@@ -7,7 +7,7 @@ import { LEARN_ART } from './LearnArt';
 
 interface GameCardProps {
   game: GameMeta;
-  /** Place in its shelf: sets when it pops in, and the first big game is drawn large. */
+  /** Place in its shelf: sets when it pops in, and with `size` how big it is drawn. */
   index: number;
   size?: 'large' | 'wide' | 'normal';
 }
@@ -26,7 +26,7 @@ export default function GameCard({ game, index, size = 'normal' }: GameCardProps
       {...clip.handlers}
     >
       <div className="bp-pic">
-        {game.pictures && <img src={`/cards/${game.id}.webp`} alt="" width={800} height={500} loading={index < 5 && game.shelf === 'big' ? 'eager' : 'lazy'} decoding="async" />}
+        {game.pictures && <img src={`/cards/${game.id}.webp`} alt="" width={800} height={500} loading={index < 5 && (game.shelf === 'camera' || game.shelf === 'big') ? 'eager' : 'lazy'} decoding="async" />}
         {clip.playing && (
           <img src={`/cards/${game.id}-live.webp`} alt="" className="bp-live" data-ready={ready} onLoad={() => setReady(true)} decoding="async" />
         )}

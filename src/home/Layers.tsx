@@ -1,7 +1,55 @@
 import { CSSProperties } from 'react';
 
-/* Decoration for the layers under the ground on the home page. */
+/* Decoration for the layers of the home page. */
 const INK = '#2b1636';
+
+/** Zippy jumping along with a camera game, on a tablet propped on a stump. */
+export function MoveAlong() {
+  return (
+    <svg viewBox="0 0 242 160" className="bp-along" aria-hidden="true" strokeLinejoin="round" strokeLinecap="round">
+      <ellipse cx="68" cy="146" rx="62" ry="10" fill="#0f4a28" opacity=".5" />
+      <ellipse cx="187" cy="146" rx="42" ry="9" fill="#0f4a28" opacity=".5" />
+      <path d="M22 146C30 138 32 122 31 112H105C104 122 106 138 114 146C96 152 40 152 22 146Z" fill="#a8643a" stroke={INK} strokeWidth="5" />
+      <ellipse cx="68" cy="112" rx="37" ry="9" fill="#ffd9a0" stroke={INK} strokeWidth="5" />
+      <g transform="rotate(-5 68 60)">
+        <rect x="10" y="22" width="116" height="84" rx="12" fill={INK} />
+        <rect x="19" y="31" width="98" height="66" rx="5" fill="#27a7cb" />
+        <circle cx="68" cy="26.5" r="2.2" fill="#8ed45a" />
+        {[[36, 50, 9, '#ff9ecb'], [99, 46, 11, '#ffd23f'], [94, 80, 7, '#a5e36b']].map(([x, y, r, c], i) => (
+          <circle key={i} className="bp-fizz" style={{ '--i': i } as CSSProperties} cx={x} cy={y} r={r} fill={c as string} stroke="#fff" strokeWidth="3" />
+        ))}
+        <circle cx="66" cy="58" r="9" fill="#fff4d8" />
+        <path d="M66 68V82M66 72L50 60M66 72L82 60M66 82L57 94M66 82L75 94" stroke="#fff4d8" strokeWidth="6" fill="none" />
+      </g>
+      <g transform="translate(11 0)">
+        <g className="bp-jack">
+          {[1, -1].map((s) => (
+            <g key={s} transform={`translate(176 0) scale(${s} 1)`}>
+              <path d="M11 116L18 141H30" fill="none" stroke={INK} strokeWidth="17" />
+              <path d="M11 116L18 141H30" fill="none" stroke="#19a99c" strokeWidth="8" />
+              <g className="bp-jack-arm">
+                <path d="M20 92L42 70" stroke={INK} strokeWidth="17" />
+                <path d="M20 92L42 70" stroke="#19a99c" strokeWidth="8" />
+              </g>
+            </g>
+          ))}
+          <path d="M148 104C148 80 158 74 176 74C194 74 204 80 204 104C204 122 194 130 176 130C158 130 148 122 148 104Z" fill="#19a99c" stroke={INK} strokeWidth="5" />
+          <ellipse cx="176" cy="108" rx="16" ry="17" fill="#ffe9b0" />
+          <path d="M165 27L176 10L187 27Z" fill="#ffd23f" stroke={INK} strokeWidth="5" />
+          <path d="M142 54C142 34 156 24 176 24C196 24 210 34 210 54C210 76 196 84 176 84C156 84 142 76 142 54Z" fill="#19a99c" stroke={INK} strokeWidth="5" />
+          <path d="M150 62C160 54 192 54 202 62C200 76 190 81 176 81C162 81 152 76 150 62Z" fill="#ffe9b0" />
+          <path d="M160 66Q176 80 192 66" fill="none" stroke={INK} strokeWidth="4.5" />
+          {[163, 189].map((x) => (
+            <g key={x}>
+              <circle cx={x} cy="46" r="9" fill="#fff" stroke={INK} strokeWidth="4" />
+              <circle cx={x - 2} cy="47" r="4" fill={INK} />
+            </g>
+          ))}
+        </g>
+      </g>
+    </svg>
+  );
+}
 
 /** A worm looking out of the soil. */
 export function Worm() {

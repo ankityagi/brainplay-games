@@ -29,7 +29,9 @@
       person(x, p, u, i ? { shirt: '#c9563c', skin: '#a87350', pants: '#2f5a4a' } : {});
     });
   }
-  const draw2 = () => { draw(); if (pup.states[0]) stamp(Math.max(0, Math.round((pup.states[0].t) * 1000))); };
+  const draw2 = () => { draw(); pup.draws = (pup.draws || 0) + 1; if (pup.states[0]) stamp(Math.max(0, Math.round((pup.states[0].t) * 1000))); else stamp(Math.round(performance.now() - born)); };
+  // before a round: how old is the picture the video shows, in seconds (the pretend camera's own delay, not the game's)
+  pup.behind = () => { const v = document.getElementById('cam'); if (!v.videoWidth) return null; rx.drawImage(v, 0, 0, VW, 8, 0, 0, VW, 8); const d = rx.getImageData(0, 4, VW, 1).data; let ms = 0; for (let i = 0; i < BITS; i++) if (d[(VW / 2 - BITS * 4 + i * 8 + 4) * 4] > 127) ms |= 1 << i; return { shown: +(ms / 1000).toFixed(1), now: +((performance.now() - born) / 1000).toFixed(1), draws: pup.draws, up: shown('check') }; };
   setInterval(draw2, 33); draw2();
   const md = navigator.mediaDevices; const fake = async (c) => { pup.asked = JSON.stringify(c); if (pup.deny) throw new DOMException('no', pup.deny); pup.stream = cv.captureStream(30); return pup.stream; }; for (const o of [window.MediaDevices && MediaDevices.prototype, md]) if (o) try { Object.defineProperty(o, 'getUserMedia', { value: fake, configurable: true, writable: true }); } catch (e) { console.log(e.message); }
 })();

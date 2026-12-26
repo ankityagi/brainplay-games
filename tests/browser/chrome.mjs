@@ -12,6 +12,7 @@ if (extra === 'near') await p.evaluate(() => { __pup.near = 0; __pup.grow[0] = 2
 if (extra) await p.evaluate((e) => { if (e === 'tall') { __pup.u = [58, 74]; __pup.tall = true; } if (e === 'tall' || e === 'greedy') { __pup.round = 2; __pup.greedy = 0; } }, extra);
 await p.click('#camBtn'); await p.waitForSelector('#check:not([hidden])', { timeout: 60000 }); await p.waitForTimeout(2500); await shot('3check'); console.log('says', await p.textContent('#checkSay'));
 if (extra === 'near') { await p.evaluate(() => { __pup.near = -1; }); }
+for (let i = 0; i < 4; i++) { console.log('camera picture', JSON.stringify(await p.evaluate(() => __pup.behind()))); await p.waitForTimeout(1500); }
 const playing = () => p.waitForSelector('#pauseBtn:not([hidden])', { timeout: 30000 }).catch(async () => { console.log('never started', await p.textContent('#checkSay')); await shot('3stuck'); });
 if (extra === 'tall') { await p.waitForFunction(() => __pup.asked2, null, { timeout: 20000, polling: 50 }); console.log('says heights:', await p.evaluate(() => __pup.asked2)); await p.waitForTimeout(700); await shot('4match'); await p.evaluate(() => { __pup.obey = true; }); }
 await playing(); console.log('started'); if (extra === 'tall') console.log('says sizes at start', await p.evaluate(() => __pup.u.map((v) => +v.toFixed(1)))); const info = () => p.evaluate(() => __pup.states.map((s) => ({ round: s.round, t: +s.t.toFixed(1), n: s.notes.length, hits: s.hits, moves: s.moves, boss: s.boss.state, score: s.score, good: s.good, bombs: s.bombs, cuts: s.cuts })));

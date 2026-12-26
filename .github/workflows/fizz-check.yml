@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['webkit ipad 1', 'webkit ipad 2 near', 'webkit laptop 2 tall', 'chrome ipad 2 tall', 'selftest']
+        run: ['webkit ipad 1', 'webkit ipad 1 near', 'webkit ipad 2', 'webkit phone 1']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -1,0 +1,33 @@
+name: Thunder Drums check
+on:
+  push:
+    branches: [claude/thunder-drums-check]
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['run.mjs phone chrome 2 0', 'run.mjs ipad webkit 2 0', 'run.mjs laptop chrome 4 3', 'site']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright@latest
+      - if: contains(matrix.run, 'webkit')
+        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD= npx playwright install --with-deps webkit > /dev/null
+      - if: matrix.run == 'site'
+        run: |
+          sudo apt-get install -y -q ffmpeg > /dev/null
+          curl -sSL -A 'drum-check/1.0' "https://commons.wikimedia.org/wiki/Special:FilePath/Jumping_jack_movimiento.ogg" -o /tmp/jack
+          ffmpeg -v error -y -stream_loop 3 -i /tmp/jack -t 20 -an -vf "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:-1:-1,fps=30" -pix_fmt yuv420p /tmp/cam.y4m || true
+      - run: |
+          python3 -m http.server 4173 -d dist > /dev/null 2>&1 &
+          sleep 1
+          case "${{ matrix.run }}" in site) node tests/browser/site.mjs ;; *) node tests/browser/$RUN ;; esac
+        env: { RUN: '${{ matrix.run }}' }

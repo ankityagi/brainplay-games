@@ -17,7 +17,7 @@
     pup.u.forEach((u0, i) => {
       const s = pup.states[i]; let pose;
       pup.grow[i] += ((pup.near === i ? 2.3 : 1) - pup.grow[i]) * 0.045; const u = u0 * pup.grow[i];
-      if (pup.tall && shown('check') && /Blueberry: step back until/.test(document.getElementById('checkSay').textContent) && i === 1) { pup.asked2 = document.getElementById('checkSay').textContent; if (pup.obey) pup.u[1] = Math.max(56, pup.u[1] - 0.16); }
+      if (pup.tall && shown('check') && /Blueberry: (step back until|take a big step back)/.test(document.getElementById('checkSay').textContent) && i === 1) { const q = document.getElementById('checkSay').textContent; if (q.includes('until')) pup.asked2 = q; if (pup.obey || !q.includes('until')) pup.u[1] = Math.max(56, pup.u[1] - 0.16); }
       const up = shown('check') || (shown('rest') && document.getElementById('restSay').textContent.startsWith('Both'));
       if (up) pose = D.pose(clock, [], { handsUp: true });
       else if (s && !s.over && !shown('rest') && pup.still !== i) {

@@ -68,6 +68,7 @@
     $('pauseBtn').hidden = name !== 'play';
     video.classList.toggle('on', !!stream && ['check', 'back', 'play', 'pause'].includes(name));
     video.classList.toggle('mini', name === 'play' || name === 'pause');
+    if (stream && cam.w) { fit(); placeVideo(); }
     if (name === 'home') { drawFoes(); demo = null; }
     if (name === 'setup') drawSteps();
     sound.soft(name !== 'home');

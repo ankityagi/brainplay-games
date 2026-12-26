@@ -143,7 +143,7 @@
   }
 
   function board(x, s, w, h) {
-    const size = Math.min(h * 0.07, w * 0.052), pw = size * 7.4, ph = size * 2.75, px = w / 2 - pw / 2, py = h * 0.016;
+    const size = Math.min(h * 0.064, w * 0.052), pw = size * 7.4, ph = size * 2.75, px = w / 2 - pw / 2, py = h * 0.016;
     box(x, px, py, pw, ph, size * 0.4, 'rgba(18,38,47,.9)');
     const row = (i, name, pts, games, serving, color) => {
       const y = py + size * (0.78 + i * 1.2);

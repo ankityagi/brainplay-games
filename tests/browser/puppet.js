@@ -32,6 +32,10 @@
   const draw2 = () => { draw(); pup.draws = (pup.draws || 0) + 1; if (pup.states[0]) stamp(Math.max(0, Math.round((pup.states[0].t) * 1000))); else stamp(Math.round(performance.now() - born)); };
   // before a round: how old is the picture the video shows, in seconds (the pretend camera's own delay, not the game's)
   const code = (v) => { if (!v || !v.videoWidth) return null; rx.drawImage(v, 0, 0, VW, 8, 0, 0, VW, 8); const d = rx.getImageData(0, 4, VW, 1).data; let ms = 0; for (let i = 0; i < BITS; i++) if (d[(VW / 2 - BITS * 4 + i * 8 + 4) * 4] > 127) ms |= 1 << i; return +(ms / 1000).toFixed(1); };
+  // On GitHub's machines a pretend camera's video sometimes stops for good while it is still being drawn. Say so, so the check starts over.
+  let pics = 0, seenPics = -1, still = 0, drawn = 0; const each = HTMLVideoElement.prototype.requestVideoFrameCallback;
+  const cam = document.getElementById('cam'); if (each) { const f = () => { pics++; each.call(cam, f); }; each.call(cam, f); }
+  setInterval(() => { if (!each || !cam.srcObject || cam.paused || !cam.videoWidth) { still = 0; return; } if (pics !== seenPics || pup.draws - drawn < 5) { if (pics !== seenPics) still = 0; } else if (++still === 8) console.log('CAMERA FROZE after', pics, 'pictures'); seenPics = pics; drawn = pup.draws; }, 1000);
   pup.behind = () => { const v = document.getElementById('cam'); return { game: code(v), witness: code(pup.witness), now: +((performance.now() - born) / 1000).toFixed(1), draws: pup.draws, up: shown('check'), paused: v.paused }; };
   setInterval(draw2, 33); draw2();
   const md = navigator.mediaDevices; const fake = async (c) => { pup.asked = JSON.stringify(c); if (pup.deny) throw new DOMException('no', pup.deny); pup.stream = cv.captureStream(30);

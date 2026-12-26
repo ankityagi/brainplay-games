@@ -2,7 +2,7 @@ import { chromium, webkit } from 'playwright'; import { readFileSync } from 'nod
 const [size = 'ipad', who = '1', extra = ''] = process.argv.slice(2); const two = who === '2'; const V = { ipad: [1080, 752], tall: [810, 1000], laptop: [1440, 800], tv: [1600, 860], phone: [390, 760] }[size]; const eng = process.env.ENG || 'chrome'; const tag = `${eng}-${size}${who}${extra}`;
 const b = eng === 'webkit' ? await webkit.launch() : await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const c = await b.newContext({ viewport: { width: V[0], height: V[1] }, deviceScaleFactor: 1, hasTouch: true }); const p = await c.newPage();
-p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/404/.test(m.text())) console.log('CONSOLE', m.type(), m.text().slice(0, 300)); }); p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
+p.on('console', (m) => { if (m.text().startsWith('CAMERA FROZE')) { console.log(m.text()); process.exit(75); } if (['error', 'warning'].includes(m.type()) && !/404/.test(m.text())) console.log('CONSOLE', m.type(), m.text().slice(0, 300)); }); p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
 const shot = async (n) => { const buf = await p.screenshot({ type: 'jpeg', quality: 58 }); console.log(`\nIMG ${tag}-${n} ${buf.toString('base64')}\n`); };
 await p.goto('http://localhost:4173/fizzquake/index.html'); await p.waitForTimeout(1500); await shot('1home');
 await p.evaluate((t) => { window.__two = t; }, two);

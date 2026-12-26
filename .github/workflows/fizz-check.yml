@@ -9,13 +9,13 @@ env:
 jobs:
   look:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 14
     # test branch: a miss shows as a red job and in the run's summary, but the run ends green, so no failure e-mail goes out
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        run: ['webkit ipad 1 a', 'webkit ipad 1 b', 'webkit ipad 1 c', 'webkit ipad 2 near']
+        run: ['webkit ipad 1 a', 'webkit ipad 1 b', 'webkit ipad 1 near', 'webkit ipad 2 near', 'webkit ipad 2 tall', 'webkit tv 2', 'chrome ipad 2 near']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,7 +31,8 @@ jobs:
             sleep 1
             if [ "$RUN" = selftest ]; then echo 'FAIL on purpose, to see that a miss stays visible'; exit 1; fi
             set -- $RUN; export ENG=$1; shift
-            node tests/browser/chrome.mjs "$@"
+            # 75 = the pretend camera froze, which is the test's own fault: start over, three times at most
+            for try in 1 2 3; do code=0; node tests/browser/chrome.mjs "$@" || code=$?; [ $code = 75 ] || exit $code; echo "try $try: the pretend camera froze"; done; exit 1
           } 2>&1 | tee /tmp/check.log
       - if: always()
         run: bash tests/browser/report.sh '${{ matrix.run }}' '${{ job.status }}'

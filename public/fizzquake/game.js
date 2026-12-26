@@ -243,7 +243,9 @@
   }
   /** The part of the camera picture that belongs to a child, with no zoom. */
   function viewOf(kid) {
-    const v = S.fit(cam.w, cam.h, W, H).view;
+    const v = Object.assign({}, S.fit(cam.w, cam.h, W, H).view);
+    // on a wide screen the picture moves up and down with the children
+    if (map && map.vh === cam.h && (screen === 'check' || screen === 'back')) { v.y0 = map.view.y0; v.y1 = map.view.y1; }
     if (!two) return v;
     return kid.index ? { x0: cam.w / 2, y0: v.y0, x1: v.x1, y1: v.y1 } : { x0: v.x0, y0: v.y0, x1: cam.w / 2, y1: v.y1 };
   }
@@ -320,7 +322,9 @@
     } else {
       let ready = 0;
       for (const kid of kids) kid.spot = spotOf(kid);
-      if (!two || kids.some((kid) => kid.spot !== 'good')) apart = null;
+      // stepping back also gets a taller child's head into the picture, so sizes come before tipping the screen
+      const placed = (kid) => kid.spot === 'good' || kid.spot === 'higher' || kid.spot === 'lower';
+      if (!two || !kids.every(placed)) apart = null;
       else if (!sameSize(dt)) kids[apart.who].spot = `match ${apart.way}`;
       for (const kid of kids) {
         const good = kid.spot === 'good';
@@ -761,7 +765,7 @@
     if (stream && cam.w && kids.length) {
       // no zoom while children find their place, so walking back makes them look smaller
       const plain = screen === 'check' || screen === 'back';
-      map = S.follow(map, plain ? [] : kids.map((kid) => kid.body), cam.w, cam.h, W, H, dt);
+      map = S.follow(map, kids.map((kid) => kid.body), cam.w, cam.h, W, H, dt, plain);
       placeVideo();
     }
     if (screen === 'home' || screen === 'setup' || screen === 'load' || screen === 'done' || screen === 'oops') drawHome(clock, dt);

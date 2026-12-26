@@ -165,9 +165,9 @@
       const off = t - n.t;
       if (off > late) continue;
       if (n.kind === 'jump') {
-        if (jumped || body.inAir) pop(s, n, off);
+        if (jumped || body.inAir || (body.seen && body.hop)) pop(s, n, off);
       } else if (n.kind === 'duck') {
-        if (body.seen && body.ducking) pop(s, n, off);
+        if (body.seen && (body.ducking || body.drop > 0.27)) pop(s, n, off);
       } else {
         for (const [k, h] of hands) {
           const since = s.inPad[k + n.lane];

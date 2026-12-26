@@ -128,25 +128,6 @@
   }
 
   // ---- things to keep away from ----------------------------------------------------------------
-  /** A spiky warning burst behind a bomb or a knife, so nothing about it looks like a bubble. */
-  function burst(x, r, t, a, b) {
-    x.beginPath();
-    for (let i = 0; i < 24; i++) {
-      const q = (i / 24) * TAU + t * 0.8, d = r * (i % 2 ? 1.12 : 1.52 + 0.06 * Math.sin(t * 9 + i));
-      x.lineTo(Math.cos(q) * d, Math.sin(q) * d);
-    }
-    x.closePath();
-    x.lineJoin = 'round';
-    x.lineWidth = r * 0.16;
-    x.strokeStyle = C.ink;
-    x.stroke();
-    x.fillStyle = a;
-    x.fill();
-    x.fillStyle = b;
-    x.beginPath();
-    x.arc(0, 0, r * 1.08, 0, TAU);
-    x.fill();
-  }
   function scowl(x, r) {
     for (const s of [-1, 1]) {
       x.fillStyle = '#fff';
@@ -170,8 +151,7 @@
     if (r < 1) return;
     x.save();
     x.translate(px, py);
-    burst(x, r, t, '#ffd21f', '#ff3b1f');
-    x.rotate(Math.sin(t * 9) * 0.09);
+    x.rotate(Math.sin(t * 3) * 0.12);
     // fuse with a spark
     x.lineCap = 'round';
     x.strokeStyle = C.cream;
@@ -186,10 +166,14 @@
       for (let i = 0; i < 10; i++) { const q = (i / 10) * TAU + t * 5, d = r * k * (i % 2 ? 0.5 : 1 + 0.25 * Math.sin(t * 31 + i)); x.lineTo(r * 1.02 + Math.cos(q) * d, -r * 1.12 + Math.sin(q) * d); }
       x.fill();
     }
-    x.fillStyle = '#14091f';
+    x.fillStyle = '#1b0d2b';
     x.beginPath();
     x.arc(0, 0, r * 0.92, 0, TAU);
     x.fill();
+    // the same thin light edge as a bubble, so it can still be made out on a dark wall
+    x.lineWidth = r * 0.06;
+    x.strokeStyle = 'rgba(255,255,255,0.7)';
+    x.stroke();
     x.save();
     x.rotate(0.46);
     x.fillStyle = '#4b3a63';
@@ -214,8 +198,7 @@
     if (r < 1) return;
     x.save();
     x.translate(px, py);
-    burst(x, r, -t, '#ff3b1f', '#ffd21f');
-    x.rotate(-0.78 + Math.sin(t * 5) * 0.5);
+    x.rotate(-0.78 + Math.sin(t * 3) * 0.35);
     x.lineJoin = 'round';
     x.lineWidth = r * 0.13;
     x.strokeStyle = C.ink;
@@ -244,23 +227,6 @@
     for (const y of [0.55, 0.95]) { x.beginPath(); x.arc(0, r * y, r * 0.09, 0, TAU); x.fill(); }
     x.translate(-r * 0.02, -r * 0.2);
     scowl(x, r * 0.52);
-    x.restore();
-  }
-  /** The spot where a trap will be: a red "keep off" sign in place of a target. */
-  function noEntry(x, px, py, r, t) {
-    x.save();
-    x.translate(px, py);
-    const q = r * (1 + 0.07 * Math.sin(t * 10));
-    x.lineCap = 'round';
-    for (const [w, c] of [[0.36, C.ink], [0.22, '#ff3b1f']]) {
-      x.lineWidth = r * w;
-      x.strokeStyle = c;
-      x.beginPath();
-      x.arc(0, 0, q, 0, TAU);
-      x.moveTo(-q * 0.68, -q * 0.68);
-      x.lineTo(q * 0.68, q * 0.68);
-      x.stroke();
-    }
     x.restore();
   }
   /** A hand without its glove: a grey outline with a ring that fills up until the glove is back. */
@@ -996,5 +962,5 @@
     x.restore();
   }
 
-  root.FizzArt = { C, KIND, FONT, bubble, bomb, knife, noEntry, lostGlove, straw, pad, timer, chevrons, words, raft, beam, glove, bigFizz, createFx, foam, shade, volcano, gauge, dancer, pole, stepBack, fitShape };
+  root.FizzArt = { C, KIND, FONT, bubble, bomb, knife, lostGlove, straw, pad, timer, chevrons, words, raft, beam, glove, bigFizz, createFx, foam, shade, volcano, gauge, dancer, pole, stepBack, fitShape };
 })(typeof window !== 'undefined' ? window : globalThis);

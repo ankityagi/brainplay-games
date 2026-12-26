@@ -431,10 +431,9 @@
     if (kids.every((kid) => kid.state.over)) { endRound(); return; }
     for (const kid of kids) {
       for (const n of kid.state.notes) {
-        if (n.kind === 'hand' || n.state !== 'wait' || kids[0].cued.has(n.id) || n.t - t > game.chart.beat) continue;
+        if (n.kind === 'hand' || E.isTrap(n) || n.state !== 'wait' || kids[0].cued.has(n.id) || n.t - t > game.chart.beat) continue;
         kids[0].cued.add(n.id);
-        if (E.isTrap(n)) snd.trapCue();
-        else if (n.kind === 'jump') snd.jumpCue();
+        if (n.kind === 'jump') snd.jumpCue();
         else snd.duckCue();
       }
     }

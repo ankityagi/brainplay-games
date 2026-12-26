@@ -7,6 +7,11 @@
   const make = E.createState; E.createState = (...a) => { const s = make(...a); if (!pup.states.length || pup.states[0].round !== s.round) pup.states = []; pup.states.push(s); pup.state = pup.states[0]; return s; };
   const clapAt = [undefined, undefined]; const born = performance.now();
   const shown = (id) => !document.getElementById(id).hidden;
+  // a time code in the corner of the picture says exactly when it was drawn; how old does the game think it is?
+  const ages = pup.ages = [[], []]; pup.real = []; const BITS = 18; const read = document.createElement('canvas'); read.width = VW; read.height = 8; const rx = read.getContext('2d', { willReadFrequently: true });
+  const stamp = (ms) => { for (let i = 0; i < BITS; i++) { x.fillStyle = (ms >> i) & 1 ? '#fff' : '#000'; x.fillRect(VW / 2 - BITS * 4 + i * 8, 0, 8, 8); } };
+  const mk = window.FizzTracker.create; window.FizzTracker.create = async (o) => { const api = await mk(o); pup.info = JSON.stringify(api, (k, v) => typeof v === 'function' ? undefined : v); const eye = api.eye; let k = 0; return { ...api, eye: () => { const e = eye(); const me = k++ % (two ? 2 : 1); return { ...e, find: (v, ...a) => { rx.drawImage(v, 0, 0, VW, 8, 0, 0, VW, 8); const d = rx.getImageData(0, 4, VW, 1).data; let ms = 0; for (let i = 0; i < BITS; i++) if (d[(VW / 2 - BITS * 4 + i * 8 + 4) * 4] > 127) ms |= 1 << i; pup.real[me] = ms / 1000; pup.finds = (pup.finds || 0) + 1; return e.find(v, ...a); } }; } }; };
+  const sense = E.sense; E.sense = (s, b, m, t) => { const i = pup.states.indexOf(s); if (i >= 0 && pup.real[i]) ages[i].push([+t.toFixed(3), +(t - pup.real[i]).toFixed(3)]); return sense(s, b, m, t); };
   function draw() {
     const clock = (performance.now() - born) / 1000; room(x, VW, VH);
     pup.u.forEach((u0, i) => {
@@ -23,6 +28,7 @@
       person(x, p, u, i ? { shirt: '#c9563c', skin: '#a87350', pants: '#2f5a4a' } : {});
     });
   }
-  setInterval(draw, 33); draw();
+  const draw2 = () => { draw(); if (pup.states[0]) stamp(Math.max(0, Math.round((pup.states[0].t) * 1000))); };
+  setInterval(draw2, 33); draw2();
   navigator.mediaDevices.getUserMedia = async (c) => { pup.asked = JSON.stringify(c); if (pup.deny) throw new DOMException('no', pup.deny); pup.stream = cv.captureStream(30); return pup.stream; };
 })();

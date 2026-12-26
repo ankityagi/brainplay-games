@@ -1,5 +1,6 @@
 import { RexHead } from '../home/Rex';
 import Confetti from './Confetti';
+import { StageResult } from '../lib/types';
 import Stars from './Stars';
 
 interface ResultModalProps {
@@ -7,6 +8,8 @@ interface ResultModalProps {
   stars: 0 | 1 | 2 | 3;
   score: number;
   scoreLabel?: string;
+  note?: StageResult['note'];
+  extra?: StageResult['extra'];
   isLastStage: boolean;
   onRetry: () => void;
   onNextStage: () => void;
@@ -18,6 +21,8 @@ export default function ResultModal({
   stars,
   score,
   scoreLabel = 'Score',
+  note,
+  extra,
   isLastStage,
   onRetry,
   onNextStage,
@@ -34,7 +39,11 @@ export default function ResultModal({
           {passed ? (isLastStage ? 'All stages complete!' : 'Stage complete!') : 'Not quite'}
         </h2>
         <p className="mb-3 text-lg text-ink/85">
-          {scoreLabel}: <span className="font-extrabold text-ink">{score}</span>
+          {note ?? (
+            <>
+              {scoreLabel}: <span className="font-extrabold text-ink">{score}</span>
+            </>
+          )}
         </p>
         {passed && (
           <div className="mb-4">
@@ -56,6 +65,11 @@ export default function ResultModal({
               className="bp-btn bp-btn-go"
             >
               Try again
+            </button>
+          )}
+          {extra && (
+            <button onClick={extra.onClick} className="bp-btn">
+              {extra.label}
             </button>
           )}
           <button

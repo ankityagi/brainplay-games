@@ -1,7 +1,7 @@
 // test only: one or two drawn children in front of a pretend camera, playing the round that is on
 (() => {
   const D = window.FizzDancer, E = window.FizzEngine;
-  const cv = document.createElement('canvas'); const TALL = innerHeight > innerWidth && !window.__two; const VW = cv.width = TALL ? 480 : 640, VH = cv.height = TALL ? 640 : 480; const x = cv.getContext('2d');
+  const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none'; document.body.append(cv); const TALL = innerHeight > innerWidth && !window.__two; const VW = cv.width = TALL ? 480 : 640, VH = cv.height = TALL ? 640 : 480; const x = cv.getContext('2d');
   const two = !!window.__two;
   const pup = window.__pup = { states: [], stream: null, gone: -1, near: -1, still: -1, u: two ? [60, window.__twoBig || 74] : [TALL ? (innerWidth < 500 ? 62 : 84) : 72], grow: [1, 1] };
   const make = E.createState; E.createState = (...a) => { if (pup.round) a[1] = pup.round; const s = make(...a); if (!pup.states.length || pup.states[0].round !== s.round) pup.states = []; pup.states.push(s); pup.state = pup.states[0]; return s; };
@@ -31,7 +31,11 @@
   }
   const draw2 = () => { draw(); pup.draws = (pup.draws || 0) + 1; if (pup.states[0]) stamp(Math.max(0, Math.round((pup.states[0].t) * 1000))); else stamp(Math.round(performance.now() - born)); };
   // before a round: how old is the picture the video shows, in seconds (the pretend camera's own delay, not the game's)
-  pup.behind = () => { const v = document.getElementById('cam'); if (!v.videoWidth) return null; rx.drawImage(v, 0, 0, VW, 8, 0, 0, VW, 8); const d = rx.getImageData(0, 4, VW, 1).data; let ms = 0; for (let i = 0; i < BITS; i++) if (d[(VW / 2 - BITS * 4 + i * 8 + 4) * 4] > 127) ms |= 1 << i; return { shown: +(ms / 1000).toFixed(1), now: +((performance.now() - born) / 1000).toFixed(1), draws: pup.draws, up: shown('check') }; };
+  const code = (v) => { if (!v || !v.videoWidth) return null; rx.drawImage(v, 0, 0, VW, 8, 0, 0, VW, 8); const d = rx.getImageData(0, 4, VW, 1).data; let ms = 0; for (let i = 0; i < BITS; i++) if (d[(VW / 2 - BITS * 4 + i * 8 + 4) * 4] > 127) ms |= 1 << i; return +(ms / 1000).toFixed(1); };
+  pup.behind = () => { const v = document.getElementById('cam'); return { game: code(v), witness: code(pup.witness), now: +((performance.now() - born) / 1000).toFixed(1), draws: pup.draws, up: shown('check'), paused: v.paused }; };
   setInterval(draw2, 33); draw2();
-  const md = navigator.mediaDevices; const fake = async (c) => { pup.asked = JSON.stringify(c); if (pup.deny) throw new DOMException('no', pup.deny); pup.stream = cv.captureStream(30); return pup.stream; }; for (const o of [window.MediaDevices && MediaDevices.prototype, md]) if (o) try { Object.defineProperty(o, 'getUserMedia', { value: fake, configurable: true, writable: true }); } catch (e) { console.log(e.message); }
+  const md = navigator.mediaDevices; const fake = async (c) => { pup.asked = JSON.stringify(c); if (pup.deny) throw new DOMException('no', pup.deny); pup.stream = cv.captureStream(30);
+    // a second player of the same camera that the game never touches: if it stands still too, the pretend camera froze, not the game
+    const w = pup.witness = document.createElement('video'); w.muted = true; w.playsInline = true; w.srcObject = pup.stream; w.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01'; document.body.append(w); w.play().catch(() => {});
+    return pup.stream; }; for (const o of [window.MediaDevices && MediaDevices.prototype, md]) if (o) try { Object.defineProperty(o, 'getUserMedia', { value: fake, configurable: true, writable: true }); } catch (e) { console.log(e.message); }
 })();

@@ -3,7 +3,7 @@
   const D = window.FizzDancer, E = window.FizzEngine;
   const cv = document.createElement('canvas'); const TALL = innerHeight > innerWidth && !window.__two; const VW = cv.width = TALL ? 480 : 640, VH = cv.height = TALL ? 640 : 480; const x = cv.getContext('2d');
   const two = !!window.__two;
-  const pup = window.__pup = { states: [], stream: null, gone: -1, near: -1, still: -1, u: two ? [60, 70] : [TALL ? (innerWidth < 500 ? 62 : 84) : 72], grow: [1, 1] };
+  const pup = window.__pup = { states: [], stream: null, gone: -1, near: -1, still: -1, u: two ? [60, window.__twoBig || 74] : [TALL ? (innerWidth < 500 ? 62 : 84) : 72], grow: [1, 1] };
   const make = E.createState; E.createState = (...a) => { if (pup.round) a[1] = pup.round; const s = make(...a); if (!pup.states.length || pup.states[0].round !== s.round) pup.states = []; pup.states.push(s); pup.state = pup.states[0]; return s; };
   const clapAt = [undefined, undefined]; const born = performance.now();
   const shown = (id) => !document.getElementById(id).hidden;

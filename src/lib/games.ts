@@ -14,7 +14,7 @@ export const GAMES: GameMeta[] = [
     pictures: 'live',
     sticker: 'New',
     embedSrc: '/fizzquake/index.html',
-    levelsLabel: '3 speeds, endless rounds',
+    levelsLabel: '1 or 2 players',
   },
   {
     id: 'leafleap',

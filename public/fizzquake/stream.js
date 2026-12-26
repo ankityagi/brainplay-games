@@ -27,6 +27,8 @@
     if (on.length) {
       const want = two ? Math.min(h * 0.19, (w / 2) / 3.9) : Math.min(h * 0.205, w / 4.1);
       zoom = clamp(want / (Math.max(...on.map((b) => b.unit)) * base), 1, 1.9);
+      // two children: never so close that the outer arms leave the screen
+      if (two) for (const b of on) zoom = Math.max(1, Math.min(zoom, w / 2 / base / (Math.abs(b.anchor.x - vw / 2) + 1.9 * b.unit)));
       const y = on.reduce((s, b) => s + b.anchor.y, 0) / on.length;
       at = { x: two ? vw / 2 : on[0].anchor.x, y, sy: 0.43 };
     }

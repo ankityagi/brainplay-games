@@ -243,7 +243,9 @@
     if (!two) return v;
     return kid.index ? { x0: cam.w / 2, y0: v.y0, x1: v.x1, y1: v.y1 } : { x0: v.x0, y0: v.y0, x1: cam.w / 2, y1: v.y1 };
   }
-  const spotOf = (kid) => M.spot(kid.body, viewOf(kid), cam.h);
+  /** The height that nearness is measured against: two children have half the width each, so they stand further back. */
+  const tall = () => cam.h * (two ? 0.8 : 1);
+  const spotOf = (kid) => M.spot(kid.body, viewOf(kid), tall());
 
   async function turnOn() {
     music.start();
@@ -383,7 +385,7 @@
     silentFor = music.running() ? 0 : silentFor + dt;
     if (silentFor > 1.5) { pause('button'); return; }
     for (const kid of kids) {
-      const near = M.tooNear(kid.body, cam.h);
+      const near = M.tooNear(kid.body, tall());
       kid.nearFor = near ? kid.nearFor + dt : Math.max(0, kid.nearFor - dt * 2);
       kid.stopFor = near === 2 ? kid.stopFor + dt : 0;
       if (kid.stopFor > 0.45) { stepBack(); return; }
@@ -411,7 +413,7 @@
     say('Too close! Walk back into the shape', true);
     show('back');
   }
-  const farEnough = (kid) => kid.body.seen && kid.body.lostFor === 0 && kid.body.size < M.NEAR.start * cam.h;
+  const farEnough = (kid) => kid.body.seen && kid.body.lostFor === 0 && kid.body.size < M.NEAR.start * tall();
   function runBack(dt) {
     backFor += dt;
     backOk = kids.every(farEnough) ? backOk + dt : 0;
@@ -649,7 +651,8 @@
         const q = S.put(map, hd);
         A.glove(ctx, q.x, q.y, 0, Math.max(body.unit * map.k * 0.31, H * 0.03), side, 0, kid.kind);
       }
-      if (body.seen && !farEnough(kid)) A.stepBack(ctx, cx, H * 0.6, Math.min(H * 0.1, (kid.box.x1 - kid.box.x0) * 0.13), clock);
+      if (body.seen && !farEnough(kid)) A.stepBack(ctx, cx, H * 0.68, Math.min(H * 0.085, (kid.box.x1 - kid.box.x0) * 0.13), clock);
+      if (screen === 'back' && !ok) A.words(ctx, 'Step back!', cx, H * 0.88, H * 0.13, A.C.sun, { max: (kid.box.x1 - kid.box.x0) * 0.86 });
       if (two) A.words(ctx, kid.name, cx, H * 0.06, Math.min(H * 0.07, W * 0.045), A.KIND[kid.kind].a, {});
     }
   }
@@ -711,7 +714,6 @@
     else if (screen === 'check') { runCheck(dt); if (screen === 'check') drawCheck(clock); }
     else if (screen === 'back') {
       drawSpots(clock, farEnough);
-      A.words(ctx, 'Step back!', W / 2, H * 0.86, Math.min(H * 0.15, W * 0.13), backOk ? A.C.lime : A.C.sun, { max: W * 0.9 });
       runBack(dt);
     } else if ((screen === 'play' || screen === 'pause') && game) {
       if (screen === 'play') playFrame(dt);
@@ -785,14 +787,14 @@
         x.lineTo(w, 262);
         x.fill();
         if (two) {
-          A.dancer(x, D.place(pose({ handsUp: true }), 330, 118, 46), 46, 1, A.C.berry);
-          A.dancer(x, D.place(pose({ handsUp: true }), 425, 128, 46), 46, 1.4, A.C.sky);
+          A.dancer(x, D.place(pose({ handsUp: true }), 312, 122, 46), 46, 1, A.C.berry);
+          A.dancer(x, D.place(pose({ handsUp: true }), 428, 122, 46), 46, 1.4, A.C.sky);
         } else A.dancer(x, D.place(pose({ handsUp: true }), 356, 116, 56), 56, 1);
         // tape on the floor, under the feet
         x.strokeStyle = A.C.lime;
         x.lineWidth = 9;
         x.beginPath();
-        x.moveTo(two ? 290 : 310, 284);
+        x.moveTo(two ? 278 : 310, 284);
         x.lineTo(two ? 468 : 402, 284);
         x.stroke();
         x.strokeStyle = A.C.ink;

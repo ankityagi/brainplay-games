@@ -104,6 +104,11 @@ describe('Fizzquake', () => {
     expect(s.hits / s.notes.length).toBeGreaterThan(0.85);
   });
 
+  it('allows for pictures that are few and half a second old, and a still child still gets nothing', () => {
+    expect(play('slow', 1, { fps: 4, late: 0.5 }).s.hits).toBeGreaterThan(play('slow', 1).s.notes.length * 0.85);
+    expect(play('slow', 1, { fps: 4, still: true }).s.score).toBe(0);
+  });
+
   it('gives nothing for standing still, and part of the stars for half the moves', () => {
     expect(play('mid', 4, { still: true }).s.score).toBe(0);
     const half = play('mid', 4, { skip: true }).s;

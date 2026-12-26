@@ -153,9 +153,10 @@
     const go = (now, info) => {
       if (done) return;
       done = true;
-      // some browsers say when the picture was taken; otherwise a usual delay is assumed
-      const age = info && info.captureTime ? (performance.now() - info.captureTime) / 1000 : CAMERA_LAG;
-      ok(age > 0 && age < 0.5 ? age : CAMERA_LAG);
+      // some browsers say when the picture was taken; others only when it was shown, a usual delay later
+      const taken = !info ? 0 : info.captureTime || (info.presentationTime ? info.presentationTime - CAMERA_LAG * 1000 : 0);
+      const age = taken ? (performance.now() - taken) / 1000 : CAMERA_LAG;
+      ok(age > 0 ? Math.min(age, 1.5) : CAMERA_LAG);
     };
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(go);
     else requestAnimationFrame(go);
@@ -459,6 +460,7 @@
   }
 
   const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.05 6.5 7.15.9-5.25 4.9 1.35 7.05L12 17.7l-6.3 3.45 1.35-7.05L1.8 9.2l7.15-.9z"/></svg>';
+  const CROWN = '<svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 28 1 7l12 9L24 2l11 14 12-9-3 21z"/></svg>';
   function drawStars(el, n) {
     el.innerHTML = STAR.repeat(3);
     [...el.children].forEach((s, i) => s.classList.toggle('on', i < n));
@@ -481,18 +483,17 @@
   function versus(el, rows) {
     el.className = 'versus';
     el.textContent = '';
+    const top = Math.max(1, ...rows.map((row) => row.points));
     rows.forEach((row, i) => {
       const d = document.createElement('div');
       d.dataset.side = String(i);
       const name = document.createElement('h3');
       name.textContent = NAMES[i];
       d.append(name);
-      if (row.stars !== undefined) {
-        const st = document.createElement('div');
-        st.className = 'stars';
-        drawStars(st, row.stars);
-        d.append(st);
-      }
+      const crown = document.createElement('div');
+      crown.className = row.points >= top ? 'crown on' : 'crown';
+      crown.innerHTML = CROWN;
+      d.append(crown);
       const b = document.createElement('b');
       b.textContent = String(row.points);
       const p = document.createElement('p');
@@ -519,7 +520,7 @@
       const won = gained[0] === gained[1] ? -1 : gained[0] > gained[1] ? 0 : 1;
       if (won >= 0) kids[won].wins++;
       $('restTitle').textContent = won < 0 ? 'A tie! Great popping!' : `${NAMES[won]} wins this round!`;
-      versus($('restTally'), kids.map((kid, i) => ({ stars: stars[i], points: gained[i], line: moveLine(kid.state.moves) })));
+      versus($('restTally'), kids.map((kid, i) => ({ points: gained[i], line: moveLine(kid.state.moves) })));
     } else {
       const s = kids[0].state;
       if (s.score > (save.best[trip.speed] || 0)) { save.best[trip.speed] = s.score; keep(); }

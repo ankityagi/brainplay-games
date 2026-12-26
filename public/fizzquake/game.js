@@ -234,7 +234,7 @@
     kids = (two ? [0, 1] : [0]).map((index) => ({
       index, name: two ? NAMES[index] : '', kind: two ? KINDS[index] : '', eye: tracker.eye(), body: M.createBody(), state: null,
       box: { x0: 0, x1: W }, score: 0, meter: 0, wins: 0, moves: { swats: 0, jumps: 0, ducks: 0, claps: 0 },
-      near: 0, nearFor: 0, stopFor: 0, drift: '', driftFor: 0, goodFor: 0, bossHit: 0, popStep: index * 3, cued: new Set(),
+      near: 0, came: true, nearFor: 0, stopFor: 0, drift: '', driftFor: 0, goodFor: 0, bossHit: 0, popStep: index * 3, cued: new Set(),
     }));
     placeKids();
   }
@@ -314,7 +314,7 @@
     tried = 0;
     triedAt = performance.now() / 1000;
     matched = false;
-    for (const kid of kids) { kid.goodFor = 0; kid.body.handsUpFor = 0; }
+    for (const kid of kids) { kid.goodFor = 0; kid.came = true; kid.body.handsUpFor = 0; }
     music.play({ tune: 0, beat: 0.8, calm: true });
     show('check');
   }
@@ -464,12 +464,13 @@
   function stepBack() {
     pausedFor = 'close';
     backFor = backOk = 0;
-    for (const kid of kids) kid.near = 0;
+    // only the one who came close has to walk back
+    for (const kid of kids) { kid.near = 0; kid.came = M.tooNear(kid.body, tall()) > 0; }
     music.hold();
     say('Too close! Walk back into the shape', true);
     show('back');
   }
-  const farEnough = (kid) => kid.body.seen && kid.body.lostFor === 0 && kid.body.size < M.NEAR.start * tall();
+  const farEnough = (kid) => M.farBack(kid.body, tall(), kid.came);
   function runBack(dt) {
     backFor += dt;
     backOk = kids.every(farEnough) ? backOk + dt : 0;
@@ -487,7 +488,7 @@
     if (screen !== 'play' || pausedFor) return;
     pausedFor = why;
     silentFor = 0;
-    for (const k of kids) k.goodFor = 0;
+    for (const k of kids) { k.goodFor = 0; k.came = k === kid; }
     music.hold();
     $('pauseTitle').textContent = why === 'lost' && two ? `Where did you go, ${kid.name}?` : PAUSE[why][0];
     $('pauseSay').textContent = why === 'lost' && two ? `Come back to the ${kid.index ? 'right' : 'left'} side and the music starts again.` : PAUSE[why][1];

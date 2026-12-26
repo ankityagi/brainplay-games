@@ -246,6 +246,14 @@
   }
 
   /**
+   * Far enough back for the music to go on? Whoever came too close walks back to the starting line.
+   * Anyone else only has to stand where the game would have left them alone.
+   */
+  function farBack(b, tall, came) {
+    return b.seen && b.lostFor === 0 && b.size < (came ? NEAR.start : NEAR.nudge) * tall;
+  }
+
+  /**
    * Two children should look the same size, so that both have as far to jump and reach. The one who
    * looks bigger steps back, or the smaller one comes closer when they are already far away.
    * Answers { ok, ratio, who (0 or 1), way ('back' or 'closer'), unit (the size to match) }.
@@ -266,5 +274,5 @@
     return '';
   }
 
-  root.FizzMoves = { PADS, createBody, update, takeEvents, padAt, sweep, spot, tooNear, level, leaving, NEAR, SURE };
+  root.FizzMoves = { PADS, createBody, update, takeEvents, padAt, sweep, spot, tooNear, farBack, level, leaving, NEAR, SURE };
 })(typeof window !== 'undefined' ? window : globalThis);

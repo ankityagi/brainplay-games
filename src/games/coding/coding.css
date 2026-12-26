@@ -34,6 +34,8 @@
 /* questions */
 .cq-check > .cq-face { min-height: 40px; border-radius: 999px; padding: 2px 12px 3px 4px; gap: 6px; font-size: 16px; }
 .cq-check > .cq-face > .cq-dot { width: 30px; height: 30px; border-radius: 50%; }
+/* two questions side by side get long, so they may sit one above the other */
+.cq-pair > .cq-face { flex-wrap: wrap; max-width: 340px; border-radius: 22px; padding-block: 4px; }
 .cq-slot { display: inline-grid; place-items: center; min-width: 62px; min-height: 36px; border-radius: 999px; color: #2b1636; }
 .cq-slot:not(.is-full) { background: #ffffff70; border: 3px dashed #2b1636; font-family: 'Lilita One', Nunito, sans-serif; }
 .cq-slot.is-full { margin: -1px 0; }
@@ -63,7 +65,7 @@ button.cq-arg { cursor: pointer; }
 .cq-cats button.is-on { transform: translateX(5px); box-shadow: 0 0 0 3px #fff; }
 .cq-cats .cq-all { background: #2c5b66; color: #fff; margin-top: auto; }
 .cq-cats .cq-all.is-on { background: #fff4d8; color: #2b1636; transform: none; box-shadow: none; }
-.cq-shelf { display: flex; flex-direction: column; align-items: flex-start; gap: 13px; padding: 12px 8px 26px 12px; width: 256px; overflow: hidden auto; overscroll-behavior: contain; }
+.cq-shelf { display: flex; flex-direction: column; align-items: flex-start; gap: 13px; padding: 12px 8px 26px 12px; width: 260px; overflow: hidden auto; overscroll-behavior: contain; }
 .is-lesson .cq-shelf { width: 262px; }
 .cq-new { text-align: left; border-radius: 16px; touch-action: none !important; flex: none; max-width: 100%; }
 .cq-new .cq-b { pointer-events: none; font-size: 16px; }
@@ -242,7 +244,7 @@ button.cq-arg { cursor: pointer; }
   .cq-right { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: minmax(0, 56%) minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-content: start; border-left: 0; border-bottom: 4px solid #2b1636; overflow: visible; gap: 8px 12px; }
   .cq-right .cq-player { grid-row: 1 / 4; }
   .cq-right .cq-strip { max-height: 172px; overflow: auto; padding: 7px 7px 3px 3px; align-content: start; }
-  .cq-right .cq-levels { flex-wrap: nowrap; }
+  .cq-right .cq-levels { flex-wrap: nowrap; align-items: flex-start; }
   .cq-right .cq-levels button { flex: none; }
 }
 @media (max-width: 620px) {

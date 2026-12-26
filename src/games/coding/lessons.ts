@@ -157,7 +157,8 @@ export type Hint =
   | { kind: 'play' };
 
 const LOOSE_ARGS = new Set(['text', 'sound']);
-export function nextHint(stacks: Stack[], solution: Block[][]): Hint {
+/** `given` are the stacks the lesson started with: they are not the child's to rebuild. */
+export function nextHint(stacks: Stack[], solution: Block[][], given: Block[][] = []): Hint {
   const argHint = (c: Block, s: Block): Hint | null => {
     for (const [k, v] of Object.entries(s.args ?? {})) if (!LOOSE_ARGS.has(opSpec(s.op).args![k].kind) && c.args?.[k] !== v) return { kind: 'set', block: c.id, arg: k, value: v };
     return null;
@@ -192,7 +193,7 @@ export function nextHint(stacks: Stack[], solution: Block[][]): Hint {
   const used = new Set<string>();
   const pairs = solution.map((want) => {
     const same = stacks.filter((s) => !used.has(s.id) && s.blocks[0]?.op === want[0].op);
-    const best = same.find((s) => !argHint(s.blocks[0], want[0])) ?? same.find((s) => !solution.some((o) => o[0].op === s.blocks[0].op && !argHint(s.blocks[0], o[0])));
+    const best = same.find((s) => !argHint(s.blocks[0], want[0])) ?? same.find((s) => ![...solution, ...given].some((o) => o[0].op === s.blocks[0].op && !argHint(s.blocks[0], o[0])));
     if (best) used.add(best.id);
     return { want, best };
   });

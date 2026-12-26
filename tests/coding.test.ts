@@ -4,7 +4,7 @@ import { B, game, ground, level, who } from '../src/games/coding/kit';
 import { LESSONS, nextHint } from '../src/games/coding/lessons';
 import { Block, Key, OPS, Op, Project, Stack, levelBlocks, makeBlock, parts, projectBlocks, walk } from '../src/games/coding/model';
 import { PLACES, placeSvg } from '../src/games/coding/places';
-import { cloneBlock, drop, findBlock, take, tidy } from '../src/games/coding/program';
+import { cloneBlock, drop, findBlock, settle, take, tidy } from '../src/games/coding/program';
 import { STARTERS } from '../src/games/coding/starters';
 import { clean } from '../src/games/coding/store';
 import { World } from '../src/games/coding/world';
@@ -62,6 +62,13 @@ describe('blocks', () => {
     expect(s.map((x) => x.blocks[0].op)).toEqual(['if', 'edge']);
     s = drop([stack(B('start'), B('up'))], [B('win')], { kind: 'list', list: { stack: 's' }, index: 1 });
     expect(s.map((x) => x.blocks.map((b) => b.op))).toEqual([['start', 'win'], ['up']]);
+  });
+  it('stacks never end up on top of each other', () => {
+    const at = (id: string, x: number, y: number, n: number): Stack => ({ id, x, y, blocks: Array.from({ length: n }, () => B('up')) });
+    const s = settle([at('a', 16, 16, 4), at('b', 40, 100, 2), at('c', 400, 60, 1)]);
+    expect(s.map((q) => q.id)).toEqual(['a', 'b', 'c']);
+    expect(s[1].y).toBeGreaterThanOrEqual(16 + 4 * 48);
+    expect(s[2]).toMatchObject({ x: 400, y: 60 });
   });
   it('copies get their own ids and tidy keeps every stack', () => {
     const b = B('repeat', {}, { body: [B('up')] });
@@ -204,10 +211,11 @@ describe('lessons', () => {
     });
     it(`${n + 1}: following the hints one by one builds the solution, with blocks from its box`, () => {
       let stacks = JSON.parse(JSON.stringify(l.project.levels[0].actors.find((a) => a.id === l.code)!.stacks)) as Stack[];
+      const given = l.project.levels[0].actors.find((a) => a.id === l.code)!.stacks.map((s) => s.blocks);
       const box = new Map(l.ops.map((o) => (Array.isArray(o) ? o : [o, {}]) as [Op, Record<string, string | number>]));
       let left = 40;
       for (;;) {
-        const h = nextHint(stacks, l.solution);
+        const h = nextHint(stacks, l.solution, given);
         if (h.kind === 'play') break;
         if (--left < 0) throw new Error('the hints go round in circles: ' + JSON.stringify(h));
         if (h.kind === 'set') {
@@ -222,6 +230,10 @@ describe('lessons', () => {
         }
       }
       expect(left).toBeLessThan(40);
+      // and what the hints built really wins
+      const p = JSON.parse(JSON.stringify(l.project)) as Project;
+      p.levels[0].actors.find((a) => a.id === l.code)!.stacks = stacks;
+      expect(new World(p, 0, 1).play(60, DRIVE[n]).status).toBe('win');
     });
   });
   it('the door that opens without the key is caught', () => {

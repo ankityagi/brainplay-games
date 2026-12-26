@@ -174,6 +174,23 @@ export function stackHeight(blocks: Block[]): number {
   }, 0);
 }
 
+/** Moves stacks down where they would lie on top of each other, for instance after one has grown. */
+export function settle(stacks: Stack[]): Stack[] {
+  const done: Stack[] = [];
+  let changed = false;
+  for (const s of [...stacks].sort((a, b) => a.y - b.y)) {
+    let y = s.y;
+    for (const o of done) {
+      const low = o.y + stackHeight(o.blocks) + 12;
+      if (Math.abs(o.x - s.x) < 210 && y < low && y + stackHeight(s.blocks) > o.y) y = low;
+    }
+    if (y !== s.y) changed = true;
+    done.push(y === s.y ? s : { ...s, y });
+  }
+  if (!changed) return stacks;
+  return stacks.map((s) => done.find((d) => d.id === s.id)!);
+}
+
 /** Puts the stacks in tidy columns, top to bottom. */
 export function tidy(stacks: Stack[], height = 620, colW = 270): Stack[] {
   let x = 16;

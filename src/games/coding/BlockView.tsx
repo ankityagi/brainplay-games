@@ -72,7 +72,7 @@ export function BlockView({ block, still, chosen, z }: BlockProps) {
   );
   return (
     <div
-      className={`cq-b cq-${s.shape} ${s.trays ? 'cq-box' : ''} ${chosen === block.id ? 'is-chosen' : ''}`}
+      className={`cq-b cq-${s.shape} ${s.trays ? 'cq-box' : ''} ${block.op === 'and' || block.op === 'or' ? 'cq-pair' : ''} ${chosen === block.id ? 'is-chosen' : ''}`}
       style={{ '--c': CAT_COLOR[s.cat], zIndex: z } as CSSProperties}
       {...(still ? {} : { 'data-b': block.id, tabIndex: 0, role: 'group' })}
     >

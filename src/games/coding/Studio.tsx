@@ -8,7 +8,7 @@ import { Actor, ArgValue, Block, CATS, Cat, MAX_ACTORS, MAX_LEVELS, OPS, Op, Pro
 import { floorOf, placeUrl } from './places';
 import { ActorSheet, ArgPicker, ArtGrid, LevelSheet, Sheet } from './Pickers';
 import Player from './Player';
-import { Drop, ListRef, cloneBlock, drop, findBlock, freeSpot, isCap, isCheck, isHat, mapWho, setArg, stackHeight, take, tidy } from './program';
+import { Drop, ListRef, cloneBlock, drop, findBlock, freeSpot, isCap, isCheck, isHat, mapWho, setArg, settle, stackHeight, take, tidy } from './program';
 import { canRead, play, readAloud, wake } from './sound';
 import { World } from './world';
 
@@ -139,15 +139,17 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       }
     }
     play('snap');
-    setStacks(next ?? drop(stacks, [block], { kind: 'board', ...freeSpot(stacks) }));
+    setStacks(settle(next ?? drop(stacks, [block], { kind: 'board', ...freeSpot(stacks) })));
     setChosen(block.id);
   };
 
   // ---------- dragging
-  const press = useRef<{ x: number; y: number; id: number; from: { block?: string; op?: Op }; el: HTMLElement; arg?: string; ox: number; oy: number; scroll?: { x: number; y: number } } | null>(null);
+  const press = useRef<{ x: number; y: number; id: number; from: { block?: string; op?: Op }; el: HTMLElement; ox: number; oy: number; scroll?: { x: number; y: number } } | null>(null);
   const liftRef = useRef<Lift | null>(null);
   const target = useRef<Target>(null);
   const finger = useRef({ x: 0, y: 0 });
+  /** The last touch was a drag, so the click that may follow it means nothing. */
+  const dragged = useRef(false);
 
   const findTarget = (x: number, y: number, l: Lift): Target => {
     const inside = (r: DOMRect | undefined, pad = 0) => !!r && x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
@@ -237,6 +239,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
 
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     wake();
+    dragged.current = false;
     if (press.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const t = e.target as HTMLElement;
     const op = t.closest<HTMLElement>('[data-new]');
@@ -248,7 +251,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     if (running) stop();
     const el = (op?.querySelector<HTMLElement>('.cq-b') ?? block)!;
     const r = el.getBoundingClientRect();
-    press.current = { x: e.clientX, y: e.clientY, ox: r.left - e.clientX, oy: r.top - e.clientY, id: e.pointerId, from: op ? { op: op.dataset.new as Op } : { block: block!.dataset.b }, el, arg: t.closest<HTMLElement>('[data-arg]')?.dataset.arg };
+    press.current = { x: e.clientX, y: e.clientY, ox: r.left - e.clientX, oy: r.top - e.clientY, id: e.pointerId, from: op ? { op: op.dataset.new as Op } : { block: block!.dataset.b }, el };
   };
   const onMove = (e: ReactPointerEvent) => {
     const p = press.current;
@@ -288,17 +291,10 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     const l = liftRef.current;
     if (!l) {
       press.current = null;
-      if (p.scroll) return;
-      if (p.from.op) {
-        setAbout(p.from.op);
-        play('pop');
-      } else {
-        setAbout(null);
-        if (p.arg) openArg(p.arg);
-        else setChosen(p.from.block!);
-      }
+      dragged.current = !!p.scroll;
       return;
     }
+    dragged.current = true;
     track(e.clientX, e.clientY);
     const t = target.current;
     if (t && 'trash' in t) {
@@ -310,7 +306,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       withActor(t.give, (a) => ({ ...a, stacks: drop(a.stacks, l.blocks.map(cloneBlock), { kind: 'board', ...freeSpot(a.stacks) }) }));
       play('coin');
     } else if (t) {
-      setStacks(drop(l.rest, l.blocks, t.drop));
+      setStacks(settle(drop(l.rest, l.blocks, t.drop)));
       play(t.drop.kind === 'board' ? 'lift' : 'snap');
     }
     letGo();
@@ -417,13 +413,15 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     }
   };
 
+  /** The stacks the lesson came with, which hints should leave as they are. */
+  const given = useMemo(() => lesson?.project.levels[0].actors.find((a) => a.id === lesson.code)?.stacks.map((s) => s.blocks) ?? [], [lesson]);
   // ---------- hints: a hand that shows where the next block goes
   const [hint, setHint] = useState<Hint | null>(null);
   const showHint = () => {
     if (!lesson) return;
     if (running) stop();
     onHint?.();
-    const h = nextHint(stacks, lesson.solution);
+    const h = nextHint(stacks, lesson.solution, given);
     setHint(h);
     const words =
       h.kind === 'play'
@@ -562,13 +560,24 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     <Cast.Provider value={level.actors}>
       <div ref={root} className={`cq ${lesson ? 'is-lesson' : ''} ${lift ? 'is-lifting' : ''} ${running ? 'is-playing' : ''}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={letGo} onKeyDown={onKey}
         onClick={(e) => {
-          // keyboards and switch controls "click" without a pointer
-          if (e.detail !== 0) return;
+          // Taps are answered here and not when the finger lifts: a window opened that early would get this
+          // very click on whatever lies under the finger.
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
           const t = e.target as HTMLElement;
           const arg = t.closest<HTMLElement>('[data-arg]');
           const op = t.closest<HTMLElement>('[data-new]');
-          if (arg) openArg(arg.dataset.arg!);
-          else if (op) setAbout(op.dataset.new as Op);
+          const block = t.closest<HTMLElement>('[data-b]');
+          if (op) {
+            setAbout(op.dataset.new as Op);
+            play('pop');
+          } else if (block) {
+            setAbout(null);
+            if (arg) openArg(arg.dataset.arg!);
+            else setChosen(block.dataset.b!);
+          }
         }}
       >
         {/* the block box */}

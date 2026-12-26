@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['webkit ipad 2 near', 'chrome ipad 2 near', 'webkit laptop 2 near', 'chrome tv 2 near', 'webkit ipad 1 near', 'webkit ipad 2 gone']
+        run: ['webkit ipad 2 near', 'chrome ipad 2 near', 'webkit laptop 2 near', 'chrome tv 2 near', 'webkit ipad 2 gone', 'chrome laptop 2']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

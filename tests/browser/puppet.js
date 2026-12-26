@@ -1,6 +1,6 @@
 // test only: one or two drawn children in front of a pretend camera, playing the round that is on
 (() => {
-  const D = window.FizzDancer, E = window.FizzEngine; { const M = window.FizzMoves, up = M.tooNear; M.tooNear = (b, ...r) => { const l = window.__bodies = window.__bodies || []; const i = l.indexOf(b); if (i >= 0) l.splice(i, 1); l.push(b); return up(b, ...r); }; }
+  const D = window.FizzDancer, E = window.FizzEngine; const bodies = []; { const M = window.FizzMoves, make = M.createBody; M.createBody = (...a) => { const b = make(...a); bodies.push(b); return b; }; }
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none'; document.body.append(cv); const TALL = innerHeight > innerWidth && !window.__two; const VW = cv.width = TALL ? 480 : 640, VH = cv.height = TALL ? 640 : 480; const x = cv.getContext('2d');
   const two = !!window.__two;
   const pup = window.__pup = { states: [], stream: null, gone: -1, near: -1, still: -1, u: two ? [60, window.__twoBig || 74] : [TALL ? (innerWidth < 500 ? 62 : 84) : 72], grow: [1, 1] };
@@ -18,6 +18,12 @@
       const s = pup.states[i]; let pose;
       pup.grow[i] += ((pup.near === i ? 2.3 : 1) - pup.grow[i]) * 0.045; const u = u0 * pup.grow[i];
       if (pup.tall && shown('check') && /Blueberry: (step back until|take a big step back)/.test(document.getElementById('checkSay').textContent) && i === 1) { const q = document.getElementById('checkSay').textContent; if (q.includes('until')) pup.asked2 = q; if (pup.obey || !q.includes('until')) pup.u[1] = Math.max(56, pup.u[1] - 0.07); }
+      // the second child listens, as a child would: told to step back, they walk back until the game is content (the 'tall' check has its own rules)
+      if (i === 1 && !pup.tall) {
+        const b = bodies[bodies.length - 1], told = shown('check') && /Blueberry: (step back until|take a big step back|tip the screen back)/.test(document.getElementById('checkSay').textContent);
+        const asked = (shown('back') || shown('pause')) && b && b.seen && b.size >= window.FizzMoves.NEAR.start * VH * 0.8;
+        if (told || asked) pup.u[1] = Math.max(52, pup.u[1] - 0.15);
+      }
       const up = shown('check') || (shown('rest') && document.getElementById('restSay').textContent.startsWith('Both'));
       if (up) pose = D.pose(clock, [], { handsUp: true });
       else if (s && !s.over && !shown('rest') && pup.still !== i) {
@@ -36,6 +42,7 @@
   let pics = 0, seenPics = -1, still = 0, drawn = 0; const each = HTMLVideoElement.prototype.requestVideoFrameCallback;
   const cam = document.getElementById('cam'); if (each) { const f = () => { pics++; each.call(cam, f); }; each.call(cam, f); }
   setInterval(() => { if (!each || !cam.srcObject || cam.paused || !cam.videoWidth) { still = 0; return; } if (pics !== seenPics || pup.draws - drawn < 5) { if (pics !== seenPics) still = 0; } else if (++still === 8) console.log('CAMERA FROZE after', pics, 'pictures'); seenPics = pics; drawn = pup.draws; }, 1000);
+  pup.sizes = () => [...bodies.slice(two ? -2 : -1).map((b) => +(b.size / (VH * (two ? 0.8 : 1))).toFixed(3)), 'drawn', ...pup.u.map((v) => +v.toFixed(1))];
   pup.behind = () => { const v = document.getElementById('cam'); return { game: code(v), witness: code(pup.witness), now: +((performance.now() - born) / 1000).toFixed(1), draws: pup.draws, up: shown('check'), paused: v.paused }; };
   setInterval(draw2, 33); draw2();
   const md = navigator.mediaDevices; const fake = async (c) => { pup.asked = JSON.stringify(c); if (pup.deny) throw new DOMException('no', pup.deny); pup.stream = cv.captureStream(30);

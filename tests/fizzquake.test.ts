@@ -22,7 +22,7 @@ interface Pose { beat?: number; boss?: boolean; late?: number; clapAt?: number; 
 interface Fizz {
   FizzMoves: {
     createBody(): Body; update(b: Body, pts: Point[], t: number): Body; takeEvents(b: Body): { type: string }[];
-    spot(b: Body, view: View, tall?: number): string; tooNear(b: Body, tall: number): number; farBack(b: Body, tall: number, came: boolean): boolean;
+    spot(b: Body, view: View, tall?: number): string; tooNear(b: Body, tall: number): number;
     level(a: Body, b: Body, tall: number, was?: boolean): { ok: boolean; who: number; way: string; unit: number };
     leaving(b: Body, view: View): string;
     padAt(b: Body, lane: string): { x: number; y: number }; NEAR: { start: number; nudge: number; stop: number };
@@ -192,18 +192,6 @@ describe('Fizzquake', () => {
     stand(320, 200, 100, b, 6);
     expect(b.size).toBeLessThan(M.NEAR.start * 480);
     expect(M.tooNear(b, 480)).toBe(0);
-  });
-
-  it('sends only the child who came too close back to the starting line', () => {
-    const between = (M.NEAR.start + M.NEAR.nudge) / 2;
-    const b = M.createBody();
-    stand(320, 200, 100, b, 0);
-    b.size = between * 480;
-    expect(M.tooNear(b, 480)).toBe(0);
-    expect(M.farBack(b, 480, false)).toBe(true);
-    expect(M.farBack(b, 480, true)).toBe(false);
-    b.size = (M.NEAR.nudge + 0.005) * 480;
-    expect(M.farBack(b, 480, false)).toBe(false);
   });
 
   it('does not take a duck, a jump or swinging arms for coming close', () => {

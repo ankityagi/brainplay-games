@@ -176,9 +176,11 @@
       if (!vw || video.readyState < 2) continue;
       cam.w = vw;
       cam.h = vh;
-      const seenAt = performance.now();
-      const songAt = music.time() - age;
+      const startAt = performance.now();
       for (const kid of kids) {
+        // the second child is looked for after the first, in a newer picture, so each has a time of their own
+        const seenAt = performance.now();
+        const songAt = music.time() - age;
         let pts;
         try {
           // each child is looked for in their own half only, so the two can't be mixed up.
@@ -201,7 +203,7 @@
         }
       }
       rate.n++;
-      if (seenAt - rate.from > 1000) { rate.fps = (rate.n * 1000) / (seenAt - rate.from); rate.n = 0; rate.from = seenAt; }
+      if (startAt - rate.from > 1000) { rate.fps = (rate.n * 1000) / (startAt - rate.from); rate.n = 0; rate.from = startAt; }
     }
   }
 

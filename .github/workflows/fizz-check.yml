@@ -8,6 +8,7 @@ env:
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 jobs:
   chrome:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:

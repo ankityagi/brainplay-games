@@ -31,7 +31,7 @@
       seen: false, lostFor: 0, lastT: null,
       unit: 0, anchor: null, baseHip: null, baseNose: null,
       hands: { L: null, R: null },
-      rise: 0, riseV: 0, inAir: false, landT: -9, jumpT: -9,
+      rise: 0, riseV: 0, hop: false, inAir: false, landT: -9, jumpT: -9,
       drop: 0, ducking: false, duckT: -9,
       apartT: -9, clapT: -9, clapArmed: false,
       handsUpFor: 0, head: null, raw: null, events: [],
@@ -74,6 +74,7 @@
       if (b.lostFor > 0.4) b.seen = false;
       b.hands.L = b.hands.R = null;
       b.riseV = 0;
+      b.hop = false;
       return b;
     }
     const S = mid(sL, sR);
@@ -101,6 +102,8 @@
     b.riseV = b.riseV * 0.4 + v * 0.6;
     b.rise = rise;
 
+    // a small hop: too little to count as a jump by itself, enough when a jump is asked for
+    b.hop = rise > 0.11 && Math.min(upS, second) > 0.07 && b.riseV > 0.5;
     if (!b.inAir && rise > JUMP_RISE && Math.min(upS, second) > JUMP_RISE * 0.6 && b.riseV > JUMP_SPEED && t - b.landT > 0.12) {
       b.inAir = true;
       b.jumpT = t;

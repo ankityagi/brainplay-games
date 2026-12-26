@@ -231,6 +231,9 @@
     const op = o || {};
     x.save();
     x.translate(px, py);
+    x.font = `${Math.round(size)}px ${FONT}`;
+    const wide = op.max ? x.measureText(str).width + size * 0.2 : 0;
+    if (wide > op.max) size *= op.max / wide;
     if (op.turn) x.rotate(op.turn);
     if (op.alpha !== undefined) x.globalAlpha = op.alpha;
     x.font = `${Math.round(size)}px ${FONT}`;

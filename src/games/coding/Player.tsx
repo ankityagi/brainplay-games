@@ -244,6 +244,7 @@ export default function Player({ project, level, run, full, chosen, onChoose, on
   const over = running && hud.status !== 'play' && !ownEnding;
   return (
     <div className={`cq-player ${full ? 'is-full' : ''}`}>
+      <div className="cq-fit">
       <div className="cq-screen">
         <canvas
           ref={canvas}
@@ -286,6 +287,7 @@ export default function Player({ project, level, run, full, chosen, onChoose, on
             </div>
           </div>
         )}
+      </div>
       </div>
       {running && (!full || touchScreen()) && <Pad keys={keys} press={press} release={release} full={full} />}
     </div>

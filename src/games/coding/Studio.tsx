@@ -21,6 +21,8 @@ const readAll = () => {
   }
 };
 
+/** A block's words without its values, to name it in a hint. */
+const nameOf = (op: Op) => opSpec(op).words.replace(/\{\w+\}/g, '…').replace(/[…?\s]+$/, '').replace(/^…\s*/, '').replace(/…(\s*…)+/g, '…');
 /** The words of a block as someone would say them. */
 const spoken = (op: Op) => opSpec(op).words.replace(/\{(\w+)\}/g, (_, k) => ({ n: 'a number', who: 'someone', test: 'a question', a: 'a question', b: 'a question', key: 'a button', cmp: 'compared with' })[k as string] ?? '').replace(/\s+/g, ' ').trim();
 
@@ -396,8 +398,8 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
         : h.kind === 'set'
           ? 'Tap the glowing part of the block and change it.'
           : h.to !== 'board' && 'slot' in h.to
-            ? `Drag "${spoken(h.op)}" into the slot with the question mark.`
-            : `Drag "${spoken(h.op)}" to the glowing line.`;
+            ? `Drag "${nameOf(h.op)}" into the slot with the question mark.`
+            : `Drag "${nameOf(h.op)}" to the glowing line.`;
     setSay(words);
   };
   useEffect(() => {

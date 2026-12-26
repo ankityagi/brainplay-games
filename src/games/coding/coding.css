@@ -99,6 +99,8 @@ button.cq-arg { cursor: pointer; }
 .cq-screen canvas.is-running { touch-action: none; }
 .cq-hud { position: absolute; left: 8px; right: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
 .cq-hud span { padding: 2px 11px; border-radius: 999px; background: #2b1636e0; color: #fff; font-family: 'Lilita One', Nunito, sans-serif; font-weight: 400; font-size: 18px; }
+.cq-right .cq-hud { left: 5px; top: 5px; gap: 4px; }
+.cq-right .cq-hud span { font-size: 14px; padding: 0 8px; }
 .cq-hud-star { color: #ffd23f; font-weight: 400; }
 .cq-hud .cq-hud-hearts { color: #ff7a6b; letter-spacing: 1px; }
 .cq-over { position: absolute; inset: 0; display: grid; place-items: center; background: #0b232db0; text-align: center; }
@@ -208,11 +210,12 @@ button.cq-arg { cursor: pointer; }
 .cq-fullpage header { flex: none; display: flex; align-items: center; gap: 9px; padding: 6px 10px; background: #ff9ad5; border-bottom: 4px solid #2b1636; }
 .cq-fullpage h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'Lilita One', Nunito, sans-serif; font-size: 23px; color: #2b1636; }
 .cq-fullpage header .cq-round { height: 40px; }
-.cq-player.is-full { flex: 1; min-height: 0; position: relative; container-type: size; display: grid; place-items: center; }
+.cq-player.is-full { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.is-full .cq-fit { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
 .is-full .cq-screen { width: min(100cqw, 160cqh); border: 0; border-radius: 0; }
 .is-full .cq-hud span { font-size: clamp(18px, 2.6vw, 30px); }
-.cq-pad.is-full { position: absolute; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); margin: 0; pointer-events: none; --k: clamp(56px, 9vw, 84px); }
-.cq-pad.is-full button { pointer-events: auto; opacity: 0.82; }
+/* on a tablet the buttons sit below the game, so they never cover it */
+.cq-pad.is-full { flex: none; margin: 0; padding: 8px max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); --k: clamp(52px, 7.4vh, 84px); }
 
 /* ---------- Code Quest's own page ---------- */
 .cq-home { margin-top: 34px !important; }
@@ -231,6 +234,7 @@ button.cq-arg { cursor: pointer; }
 @media (hover: hover) { .cq-card-pic:hover span { transform: scale(1.14); } .cq-make:hover { filter: brightness(1.06); } }
 .cq-make { align-items: center; justify-content: center; gap: 10px; min-height: 216px; background: #ffd23f; font-family: 'Lilita One', Nunito, sans-serif; font-size: 27px; }
 .cq-make span { display: grid; place-items: center; width: 88px; height: 88px; background: #fff; border: 4px solid #2b1636; border-radius: 26px; }
+.cq-make:only-child { grid-column: 1 / -1; flex-direction: row; min-height: 132px; gap: 22px; }
 .cq-make:active { transform: translateY(7px); box-shadow: none; }
 
 /* ---------- a tablet held upright, and phones ---------- */
@@ -258,7 +262,9 @@ button.cq-arg { cursor: pointer; }
   .cq-new .cq-tray { display: none; }
   .cq-new .cq-box .cq-else { display: none; }
   .cq-shelf.can-scroll .cq-new { touch-action: pan-x !important; }
-  .cq-controls .cq-go { padding: 6px 8px; font-size: 18px; }
+  .cq-controls { gap: 6px; min-width: 0; }
+  .cq-controls .cq-go { padding: 6px 4px; font-size: 18px; min-width: 0; }
+  .cq-controls .cq-full { padding: 6px 8px; }
   .cq-pad { --k: 42px; }
   .cq-goal { flex-wrap: wrap; }
   .cq-goal p { flex-basis: 100%; }
@@ -266,6 +272,9 @@ button.cq-arg { cursor: pointer; }
   .cq-saved.is-bad { font-size: 13px; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
+  /* a phone on its side has room left and right of the game instead */
+  .cq-pad.is-full { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; --k: 46px; }
+  .cq-pad.is-full button { pointer-events: auto; opacity: 0.85; }
   .cq-cats { gap: 3px; padding: 4px; }
   .cq-cats button { padding: 2px; }
   .cq-right { padding: 6px; }

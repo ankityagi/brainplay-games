@@ -28,7 +28,7 @@ const theKey = (x: number, y: number) => who('key', 'key', x, y, {}, [B('touch',
 const explorer = (x: number, y: number) =>
   who('nova', 'nova', x, y, { size: 0.75 }, [B('start'), B('steer', { how: 'all' })], [B('touch', { who: 'ghost' }), B('hurt'), B('goto', { spot: 'home' })]);
 const keyQuest = game('key-quest', 'Key Quest', [
-  level('cave', explorer(75, 420), door(720, 420, 1), theKey(75, 75), guard('ghost', 300, 250, 'nova'), who('wall', 'crate', 200, 350), who('wall2', 'crate', 550, 350), who('wall3', 'crate', 550, 150)),
+  level('cave', explorer(75, 420), door(720, 420, 1), theKey(75, 95), guard('ghost', 300, 250, 'nova'), who('wall', 'crate', 200, 350), who('wall2', 'crate', 550, 350), who('wall3', 'crate', 550, 150)),
   level('castle', explorer(75, 250), door(720, 90, 2), theKey(700, 440), guard('ghost', 400, 152, 'nova'), guard('ghost2', 300, 370, 'nova'), who('wall', 'crate', 250, 250), who('wall2', 'crate', 450, 250), who('wall3', 'crate', 650, 250)),
 ]);
 // the second ghost hurts too

@@ -193,7 +193,7 @@
       rate.late += (now - takenAt - rate.late) * 0.1;
       const d = M.dodge(body);
       // the fight runs on: say when it was, not when it was noticed
-      if (screen === 'play' && fight) E.body(fight, { t: fight.t - (now - takenAt), duck: d.duck, lean: d.lean });
+      if (screen === 'play' && fight) E.body(fight, { t: fightTimeAt(takenAt), duck: d.duck, lean: d.lean });
       for (const e of M.takeEvents(body)) punched(e);
       rate.n++;
       const ms = performance.now();
@@ -364,9 +364,19 @@
   }
 
   let nearFor = 0, stopFor = 0, driftFor = 0;
+  // On a slow device the fight runs slower than the clock on the wall, so remember which moment was when.
+  const ticks = [];
+  function fightTimeAt(real) {
+    let t = fight.t;
+    for (let i = ticks.length - 1; i >= 0 && ticks[i].fight === fight && ticks[i].real > real; i--) t = ticks[i].from;
+    return t;
+  }
   function playFrame(dt) {
     fight.wait = Math.min(0.5, Math.max(0.16, rate.late + 0.08));
+    const from = fight.t;
     E.tick(fight, dt);
+    ticks.push({ fight, real: secs(), from });
+    if (ticks.length > 90) ticks.shift();
     react();
     if (fight.over) { endFight(); return; }
     if (company >= 2) { stepBack('crowd'); return; }

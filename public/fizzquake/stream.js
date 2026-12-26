@@ -82,8 +82,8 @@
 
     if (bossOn) {
       const k = clamp((t - s.chart.bossFrom) / 0.7, 0, 1);
-      const R = Math.min(h * 0.2, w * 0.17) * (0.72 + 0.28 * (s.boss.hp / s.boss.max));
-      A.bigFizz(x, w / 2, h * 0.24 - (1 - k) * h * 0.6, R, s.boss.hp / s.boss.max, clock, g.bossHit || 0);
+      const R = Math.min(h * 0.155, w * 0.17) * (0.72 + 0.28 * (s.boss.hp / s.boss.max));
+      A.bigFizz(x, w / 2, h * 0.2 - (1 - k) * h * 0.6, R, s.boss.hp / s.boss.max, clock, g.bossHit || 0);
     }
 
     // gloves on the child's own hands

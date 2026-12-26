@@ -1,6 +1,6 @@
 # BrainPlay Games
 
-19 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
+20 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
 Progress and play-time state are saved per-browser in `localStorage`, and the whole site works offline once visited online.
 
 ## Games
@@ -22,6 +22,7 @@ Played by moving in front of the camera, in their own area at the top of the hom
 
 | Game | Levels / Stages | Description |
 | --- | --- | --- |
+| 🥊 Paws Up (`pawsup`) | 6 fights (embedded) | Boxing in front of the camera: the child punches the air, ducks and leans, and a fox, panda, puppy or bunny in the corner does the same. Six animals, each quicker and trickier: a sloth, a rooster, a kangaroo, a crab, a bear and a rhino. Two rounds win a fight. The small animal shows how it's going, from plasters to droopy ears to a fall, never blood. Everything is measured against the child's own body, so height makes no difference. The fight stops when the child, or anybody else, comes too close. The camera picture is handled on the device only, never saved or sent |
 | 🌋 Fizzquake (`fizzquake`) | 3 speeds, endless rounds (embedded) | Get moving! The camera follows the child, who swats, jumps, ducks and claps to pop soda bubbles in time with the music, with a Big Fizz to burst at the end of each round and rests in between. One player, or two side by side with a score each. Bombs cost points and knives take a glove for a few seconds, so hands stay off those. Two players of different heights are asked to stand so they look the same size. The game stops until a child who comes too close has stepped back. The camera picture is handled on the device only, never saved or sent |
 
 ### Play (uses play time when coin gate is on)

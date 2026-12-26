@@ -1,0 +1,26 @@
+name: Camera area check
+on:
+  push:
+    branches: [claude/camera-games-check]
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [look, site, preview]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright
+      - run: |
+          npx vite preview --port 4173 > /dev/null 2>&1 &
+          if [ '${{ matrix.run }}' = preview ]; then OUT=/tmp/preview/deep/er bash tests/browser/preview.sh > /dev/null; (python3 -m http.server 4199 -d /tmp/preview > /dev/null 2>&1 &); fi
+          sleep 3
+          node tests/browser/${{ matrix.run }}.mjs

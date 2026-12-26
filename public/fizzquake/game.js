@@ -21,6 +21,9 @@
 
   let screen = 'home';
   let W = 0, H = 0;
+  let sharp = 1; // drops on a device that can't keep up
+  let slowFor = 0;
+  let sideTop = 0;
   let tracker = null;
   let trackerJob = null;
   let stream = null;
@@ -44,22 +47,25 @@
   function size() {
     const cssW = window.innerWidth, cssH = window.innerHeight;
     // sharp enough on an iPad without drawing more pixels than it can move smoothly
-    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.4e6 / Math.max(1, cssW * cssH)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.4e6 / Math.max(1, cssW * cssH))) * sharp;
     W = Math.max(1, Math.round(cssW * dpr));
     H = Math.max(1, Math.round(cssH * dpr));
     canvas.width = W;
     canvas.height = H;
     map = null;
+    const title = document.querySelector('#home h1').getBoundingClientRect();
+    if (title.height) sideTop = ((title.top + title.height * 0.5) * H) / cssH;
   }
   window.addEventListener('resize', size);
   size();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(size);
 
   function show(name) {
     screen = name;
     for (const id of ['home', 'setup', 'load', 'check', 'rest', 'done', 'oops', 'pause']) $(id).hidden = id !== name;
     $('pauseBtn').hidden = name !== 'play';
     if (name === 'setup') drawSteps();
-    if (name === 'home') drawSpeeds();
+    if (name === 'home') { drawSpeeds(); size(); }
   }
 
   /** Says a line out loud, for children who can't read it from across the room. */
@@ -139,12 +145,21 @@
     stayAwake(false);
   }
 
+  // the picture reaches the page a moment after it was taken
+  const CAMERA_LAG = 0.07;
+  /** Waits for a new camera picture and answers how old it is, in seconds. */
   const nextPicture = () => new Promise((ok) => {
     let done = false;
-    const go = () => { if (!done) { done = true; ok(); } };
+    const go = (now, info) => {
+      if (done) return;
+      done = true;
+      // some browsers say when the picture was taken; otherwise a usual delay is assumed
+      const age = info && info.captureTime ? (performance.now() - info.captureTime) / 1000 : CAMERA_LAG;
+      ok(age > 0 && age < 0.5 ? age : CAMERA_LAG);
+    };
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(go);
     else requestAnimationFrame(go);
-    setTimeout(go, 250);
+    setTimeout(() => go(), 250);
   });
 
   /** Looks at every camera picture the device has time for. */
@@ -155,12 +170,12 @@
     rate.from = performance.now();
     let bad = 0;
     while (me === trackOn) {
-      await nextPicture();
+      const age = await nextPicture();
       if (me !== trackOn) return;
       const vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || video.readyState < 2) continue;
       const seenAt = performance.now();
-      const songAt = music.time();
+      const songAt = music.time() - age;
       let pts;
       try {
         pts = await tracker.find(video, vw, vh);
@@ -179,13 +194,10 @@
     }
   }
 
-  // the picture reaches the page a moment after it was taken
-  const CAMERA_LAG = 0.07;
-
   function sensed(songAt) {
     const events = M.takeEvents(body);
     if (screen === 'play' && game && !pausedFor) {
-      E.sense(game.state, body, events, songAt - CAMERA_LAG);
+      E.sense(game.state, body, events, songAt);
       react();
     }
   }
@@ -256,7 +268,7 @@
     const text = SPOT_SAY[spot];
     if ($('checkSay').textContent !== text) $('checkSay').textContent = text;
     say(spot === 'left' || spot === 'right' ? 'Step to the middle' : text);
-    $('speedNote').textContent = rate.fps ? `Following you ${Math.round(rate.fps)} times a second${rate.fps < 12 ? '. That is slow here: try Small Fizz' : ''}` : 'Looking for you';
+    $('speedNote').textContent = rate.fps ? `Following you ${Math.round(rate.fps)} times a second${rate.fps < 12 ? '. That is slow here: try Small Fizz' : ''}` : 'Getting started';
     // small wobbles out of the good spot are forgiven once the hands are up
     if (body.handsUpFor > 0.55 && (spot === 'good' || goodFor > 0.4)) { hush(); snd.go(); startRound(); return; }
     goodFor = spot === 'good' ? goodFor + dt : Math.max(0, goodFor - dt);
@@ -296,8 +308,8 @@
       } else if (e.type === 'meterFull') { snd.full(); say('Big clap!'); }
       else if (e.type === 'bigClap') { quake = 1; snd.quake(); fx.confetti(W, H, 70); fx.text('FIZZQUAKE!', W / 2, H * 0.42, Math.min(H * 0.16, W * 0.13), '#ffb41f', 1.3); }
       else if (e.type === 'bossIn') { snd.bossIn(); quake = 0.6; }
-      else if (e.type === 'bossHit') { bossHit = 1; snd.bossHit(); fx.splash(W / 2 + (Math.random() - 0.5) * H * 0.3, H * 0.24 + (Math.random() - 0.5) * H * 0.2, H * 0.04, 'boss', false); }
-      else if (e.type === 'bossPop') { quake = 1; snd.quake(); snd.cheer(); fx.splash(W / 2, H * 0.24, H * 0.14, 'boss', true); fx.confetti(W, H, 120); fx.text('Popped!', W / 2, H * 0.4, H * 0.15, '#fff', 1.6); }
+      else if (e.type === 'bossHit') { bossHit = 1; snd.bossHit(); fx.splash(W / 2 + (Math.random() - 0.5) * H * 0.3, H * 0.2 + (Math.random() - 0.5) * H * 0.2, H * 0.04, 'boss', false); }
+      else if (e.type === 'bossPop') { quake = 1; snd.quake(); snd.cheer(); fx.splash(W / 2, H * 0.2, H * 0.14, 'boss', true); fx.confetti(W, H, 120); fx.text('Popped!', W / 2, H * 0.4, H * 0.15, '#fff', 1.6); }
       else if (e.type === 'over') endRound();
     }
   }
@@ -447,7 +459,7 @@
     const wide = W > H && window.innerWidth > 760;
     const at = wide ? 0.74 : 0.5;
     ctx.save();
-    const h = wide ? H : H * 0.64;
+    const h = wide ? H : Math.max(H * 0.36, sideTop || H * 0.6);
     A.volcano(ctx, W, h, clock, 0.4 + 0.4 * Math.sin(clock), at);
     if (!wide) { ctx.fillStyle = '#5a1c58'; ctx.fillRect(0, h - 1, W, H - h + 2); }
     const t = calm.matches ? 1.42 : clock % demo.length;
@@ -497,9 +509,14 @@
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
+    const before = last;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const clock = now / 1000;
+    if (screen === 'play') {
+      slowFor = (now - before) / 1000 > 0.034 ? slowFor + dt : Math.max(0, slowFor - dt * 2);
+      if (slowFor > 2 && sharp > 0.5) { sharp -= 0.25; slowFor = 0; size(); }
+    }
     quake = Math.max(0, quake - dt * 2.2);
     bossHit = Math.max(0, bossHit - dt * 5);
     if (map && (map.w !== W || map.h !== H)) map = null;

@@ -108,7 +108,7 @@
       hits: 0, misses: 0, supers: 0,
       moves: { swats: 0, jumps: 0, ducks: 0, claps: 0 },
       boss: { hp: bossHp, max: bossHp, state: 'wait', lastHit: { L: -9, R: -9 }, dir: { L: 0, R: 0 } },
-      inPad: {}, events: [], endAt: 0, over: false,
+      inPad: {}, events: [], sensedT: -9, endAt: 0, over: false,
     };
   }
   const multiplier = (combo) => (combo >= 32 ? 4 : combo >= 16 ? 3 : combo >= 6 ? 2 : 1);
@@ -139,6 +139,7 @@
    */
   function sense(s, body, moves, t) {
     if (s.over) return;
+    s.sensedT = t;
     const { early, late, reach } = s.chart.speed;
     for (const e of moves) {
       if (e.type === 'jump') s.moves.jumps++;
@@ -226,11 +227,13 @@
     if (s.over) return;
     s.prevT = s.t;
     s.t = t;
-    // a camera picture is always a little late, so wait that long before calling a miss
-    const grace = s.chart.speed.late + 0.12;
+    // a camera picture is always a little late: a bubble is only missed once a picture from after its
+    // time has been looked at (or none has come for a second)
+    const lookedAt = Math.max(Math.min(t, s.sensedT), t - 1);
+    const grace = s.chart.speed.late;
     for (const n of s.notes) {
       if (n.state !== 'wait') continue;
-      if (t - n.t <= grace) break;
+      if (lookedAt - n.t <= grace) break;
       n.state = 'missed';
       s.misses++;
       if (s.combo >= 6) emit(s, 'comboLost', { combo: s.combo });

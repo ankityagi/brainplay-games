@@ -465,8 +465,8 @@
   function shade(x, w, h, top, bottom) {
     let g = x.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, 'rgba(61,20,102,0.78)');
-    g.addColorStop(0.22, 'rgba(61,20,102,0.3)');
-    g.addColorStop(0.7, 'rgba(106,31,125,0.24)');
+    g.addColorStop(0.24, 'rgba(61,20,102,0.2)');
+    g.addColorStop(0.7, 'rgba(106,31,125,0.14)');
     g.addColorStop(1, 'rgba(184,18,79,0.6)');
     x.fillStyle = g;
     x.fillRect(0, top || 0, w, (bottom || h) - (top || 0));

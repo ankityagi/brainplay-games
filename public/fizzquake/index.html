@@ -62,11 +62,12 @@ h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1; }
 
 #check { pointer-events: none; }
 #check button { pointer-events: auto; }
-#check > div { margin: 0 auto; width: 100%; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 12px; min-height: 100%; }
+#check > div { margin: auto 0 0; width: 100%; display: grid; gap: 12px; justify-items: center; }
 #checkSay { font-family: var(--display); font-size: clamp(38px, 7.6vw, 86px); line-height: 1.02; text-align: center; color: #fff; -webkit-text-stroke: 0.2em var(--ink); paint-order: stroke fill; text-wrap: balance; }
 #checkLow { display: grid; gap: 10px; justify-items: center; }
 #speedNote { background: rgba(42, 13, 69, 0.85); border-radius: 12px; padding: 7px 13px; font-size: 15px; font-weight: 700; }
 
+.card .btn.quiet { background: rgba(255, 255, 255, 0.16); }
 #rest .card, #done .card, #oops .card { width: min(820px, 100%); text-align: center; }
 .stars { display: flex; justify-content: center; gap: 12px; }
 .stars svg { width: clamp(58px, 9vw, 96px); fill: rgba(255, 255, 255, 0.16); }

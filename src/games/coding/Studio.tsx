@@ -402,7 +402,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
           ? 'Tap the glowing part of the block and change it.'
           : h.to !== 'board' && 'slot' in h.to
             ? `Drag "${nameOf(h.op)}" into the slot with the question mark.`
-            : `Drag "${nameOf(h.op)}" to the glowing line.`;
+            : `Drag "${nameOf(h.op)}" to the glowing ${h.to === 'board' ? 'spot' : 'line'}.`;
     setSay(words);
   };
   useEffect(() => {
@@ -424,7 +424,9 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       from = glow(r.querySelector(`[data-new="${hint.op}"] .cq-b`));
       if (hint.to === 'board') {
         const b = board.current!.getBoundingClientRect();
-        to = new DOMRect(b.left + 60, b.top + Math.min(b.height - 80, 200), 60, 30);
+        const free = freeSpot(stacks);
+        to = new DOMRect(b.left + free.x, b.top + Math.min(b.height - 80, free.y - board.current!.scrollTop), 90, 40);
+        setMark({ box: to, slot: false });
       } else if ('slot' in hint.to) to = glow(r.querySelector(`[data-slot="${hint.to.block}:${hint.to.slot}"]`));
       else {
         const { list, index } = hint.to;
@@ -456,9 +458,12 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       lit.forEach((el) => el.classList.remove('is-hinted'));
       setMark(null);
     };
+    // it points at the blocks as they are when asked
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hint]);
   // a hint is over as soon as something is touched
   useEffect(() => setHint(null), [project, run, lift]);
+  useEffect(() => setSay(null), [project]);
 
   // ---------- characters and levels
   const addActor = (art: string) => {

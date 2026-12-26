@@ -48,7 +48,7 @@ export default function CameraNeeds() {
           Clear the floor, then step back until the camera can see all of you.
         </Need>
         <Need
-          title="Just for you"
+          title="Private"
           art={
             <>
               <path d="M21 28V19A11 11 0 0 1 43 19V28" />

@@ -223,7 +223,7 @@
       const off = t - n.t;
       if (isTrap(n)) {
         // only a hand that swings right into it sets it off, never one that happens to be there
-        if (Math.abs(off - s.slack / 2) > 0.3 + s.slack / 2) continue;
+        if (off < -0.3 || off > 0.36 + s.slack) continue;
         const hit = hands.find(([k, h]) => !isOut(k) && h.fresh && h.speed > 1.1 && M.sweep(h, M.padAt(body, n.lane)) < 0.62 * reach * body.unit);
         if (hit) spring(s, n, hit[0], t);
         continue;

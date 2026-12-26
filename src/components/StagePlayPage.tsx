@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getGameMeta } from '../lib/games';
 import { recordStageCompletion } from '../lib/progress';
-import { EmbeddedGameId, GameId, TOTAL_STAGES } from '../lib/types';
+import { EmbeddedGameId, GameId, StageResult, TOTAL_STAGES } from '../lib/types';
 import { GAME_COMPONENTS } from '../lib/registry';
 import GameShell from './GameShell';
 import ResultModal from './ResultModal';
@@ -14,7 +14,7 @@ export default function StagePlayPage() {
   const navigate = useNavigate();
   const game = getGameMeta(gameId ?? '');
   const stage = Number(stageParam);
-  const [result, setResult] = useState<{ passed: boolean; stars: 0 | 1 | 2 | 3; score: number } | null>(null);
+  const [result, setResult] = useState<StageResult | null>(null);
   const [playKey, setPlayKey] = useState(0);
 
   // Games and stage numbers reuse the same route element (React Router doesn't remount
@@ -30,8 +30,8 @@ export default function StagePlayPage() {
 
   const GameComponent = GAME_COMPONENTS[game.id as Exclude<GameId, EmbeddedGameId>];
 
-  function handleFinish(res: { passed: boolean; stars: 0 | 1 | 2 | 3; score: number }) {
-    recordStageCompletion(game!.id, { stage, ...res });
+  function handleFinish(res: StageResult) {
+    recordStageCompletion(game!.id, { stage, passed: res.passed, stars: res.stars, score: res.score });
     setResult(res);
   }
 
@@ -62,6 +62,8 @@ export default function StagePlayPage() {
           passed={result.passed}
           stars={result.stars}
           score={result.score}
+          note={result.note}
+          extra={result.extra}
           isLastStage={stage === TOTAL_STAGES}
           onRetry={retry}
           onNextStage={() => goToStage(stage + 1)}

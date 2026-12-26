@@ -1,47 +1,39 @@
-import { useMemo } from 'react';
-import QuizGame, { QuizQuestion } from '../../components/QuizGame';
+import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { GameComponentProps } from '../../lib/types';
-import { generateSnippet } from './templates';
-import { CODING_STAGES } from './stages';
+import { LESSONS } from './lessons';
+import { Project } from './model';
+import { play } from './sound';
+import { keepCopy } from './store';
+import Studio from './Studio';
+import { World } from './world';
+import './coding.css';
 
-function randInt(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-function shuffle<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = randInt(0, i);
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-function buildQuestion(config: (typeof CODING_STAGES)[number]): QuizQuestion {
-  const templateId = config.templates[randInt(0, config.templates.length - 1)];
-  const snippet = generateSnippet(templateId);
-  const choices = shuffle([snippet.answer, ...snippet.distractors]);
-  return {
-    prompt: (
-      <div className="flex flex-col items-center gap-4 w-full">
-        <pre className="text-left text-xl sm:text-2xl bg-slate-900 border border-slate-800 rounded-xl p-6 w-full overflow-x-auto font-mono text-emerald-300">
-          {snippet.code}
-        </pre>
-        <span className="text-lg text-slate-400 font-normal">What does this print?</span>
-      </div>
-    ),
-    choices,
-    correctIndex: choices.indexOf(snippet.answer),
-  };
-}
-
+/** One stage of Code Quest: a small game with a part missing. */
 export default function CodingGame({ stage, onFinish }: GameComponentProps) {
-  const config = CODING_STAGES[stage - 1];
-  const questions = useMemo(
-    () => Array.from({ length: config.questions }, () => buildQuestion(config)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stage],
-  );
+  const lesson = LESSONS[stage - 1];
+  const navigate = useNavigate();
+  const [project, setProject] = useState<Project>(() => JSON.parse(JSON.stringify(lesson.project)) as Project);
+  const hints = useRef(0);
 
-  return <QuizGame questions={questions} timePerQuestion={config.timePerQuestion} onFinish={onFinish} />;
+  const won = (w: World, p: Project): string | null => {
+    const me = p.levels[0].actors.find((a) => a.id === lesson.code)!;
+    const more = lesson.nudge?.(w, me) ?? null;
+    if (more) return more;
+    play('yay');
+    const stars = hints.current <= 1 ? 3 : hints.current <= 4 ? 2 : 1;
+    window.setTimeout(
+      () =>
+        onFinish({
+          passed: true,
+          stars,
+          score: 10,
+          note: lesson.learned,
+          extra: { label: 'Keep this game and change it', onClick: () => navigate(`/coding/make/${keepCopy(p).id}`) },
+        }),
+      700,
+    );
+    return null;
+  };
+  return <Studio project={project} onChange={setProject} lesson={lesson} onWon={won} onHint={() => (hints.current += 1)} />;
 }

@@ -13,7 +13,7 @@ Progress and play-time state are saved per-browser in `localStorage`, and the wh
 | 🌍 Geo Explorer (`geography`) | 10 stages | World capitals quiz with flags and LRU country rotation |
 | 🗺️ World Map (`map`) | 10 stages | Click the target country on an interactive SVG world map with distance warmth feedback |
 | 🧩 Pattern Master (`logic`) | 10 stages | Number and shape sequence logic puzzles |
-| 💻 Code Quest (`coding`) | 10 stages | "What does this code print?" programming puzzles |
+| 💻 Code Quest (`coding`) | 10 lessons + game maker | Connect picture blocks (events, movement, if/else, questions, loops) to build, save and play your own games |
 | #️⃣ Sudoku (`sudoku`) | 10 stages | Mini 4×4 and 6×6 puzzles scaling up to classic 9×9 grids |
 
 ### Play (uses play time when coin gate is on)

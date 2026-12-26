@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['lessons 4']
+        run: ['preview', 'build1', 'build2', 'site', 'look', 'lessons 1,2,3', 'lessons 4,5,6', 'lessons 7,8,9,10']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,4 +24,5 @@ jobs:
           python3 -m http.server 4188 -d dist > /dev/null 2>&1 &
           sleep 3
           export STATIC=http://localhost:4188
+          if [ '${{ matrix.run }}' = preview ]; then bash tests/browser/preview.sh > /dev/null 2>&1; (python3 -m http.server 4199 -d /tmp/preview > /dev/null 2>&1 &); sleep 1; fi
           set -- ${{ matrix.run }}; L=$2 node tests/browser/$1.mjs

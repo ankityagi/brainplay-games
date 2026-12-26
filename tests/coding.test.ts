@@ -236,6 +236,21 @@ describe('lessons', () => {
       expect(new World(p, 0, 1).play(60, DRIVE[n]).status).toBe('win');
     });
   });
+  it('the crab in lesson 4 leaves a child plenty of room to time the jump', () => {
+    const p = withSolution(3);
+    let good = 0;
+    for (let t = 0; t < 0.8; t += 0.02) {
+      const w = new World(p, 0, 1);
+      w.press('right');
+      let safe = true;
+      w.play(3, (q) => {
+        if (q.time > t && !q.held.has('up')) q.press('up');
+        if (q.time > 0.4 && q.beings[0].x < 95) safe = false;
+      });
+      if (safe && w.status === 'win') good++;
+    }
+    expect(good * 0.02).toBeGreaterThan(0.35);
+  });
   it('the door that opens without the key is caught', () => {
     const p = JSON.parse(JSON.stringify(LESSONS[7].project)) as Project;
     const door = p.levels[0].actors.find((a) => a.id === 'door')!;

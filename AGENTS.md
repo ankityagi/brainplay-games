@@ -50,7 +50,7 @@ Live under `src/games/<id>/` and registered via `React.lazy` in `src/lib/registr
   - `geography` (`GeographyGame.tsx`) — `QuizGame` + `createRotationPicker` (`geography-capitals`)
   - `map` (`MapGame.tsx`) — Interactive SVG map (`d3-geo`/`world-atlas`) + distance warmth feedback + `createRotationPicker` (`map-countries`)
   - `logic` (`LogicGame.tsx`) — `QuizGame` + sequence generators
-  - `coding` (`CodingGame.tsx`) — `QuizGame` + code-output templates
+  - `coding` (`CodingGame.tsx`) — ten block-coding lessons, plus a game maker on its own pages (see **Code Quest** below)
   - `sudoku` (`SudokuGame.tsx`) — Custom responsive 4×4 / 6×6 / 9×9 board, mistake-based stars
 - **Play (5):**
   - `chess` (`ChessGame.tsx`) — `QuizGame` + `MiniBoard` mate-in-1 puzzles (validated with `chess.js` in `tests/chess-puzzles.test.ts`)
@@ -64,6 +64,15 @@ Shared utilities in `src/lib/`:
 - `scoring.ts` — `PASS_THRESHOLD = 0.6`, `starsForFraction` (60%=1★, 80%=2★, 100%=3★), `difficulty`, `lerp`
 - `rotation.ts` — `createRotationPicker` persisted under `brainplay:rotation:<key>` so pools avoid repeats across stages/reloads
 - `mathProblem.ts` — shared arithmetic problem & distractor generator
+
+#### Code Quest (`src/games/coding/`)
+Children build games by connecting blocks. Three kinds of page: `#/coding` (`GameIntroPage` with `CodeHome.tsx` around the egg trail), `#/coding/stage/N` (a lesson), and `#/coding/make/:id` and `#/coding/play/:id` (`StudioPage.tsx`, routes in `App.tsx`).
+- `model.ts` is the list of every block (`OPS`): words with `{values}` and `{slots}`, help read aloud, whether it's shown before "All blocks". To add a block: add it here, give it an icon in `icons.tsx`, and teach `world.ts` (`one()` for steps, `ask()` for questions). A test runs every block.
+- `world.ts` runs a game in fixed 1/60 s steps with no DOM, so `tests/coding.test.ts` plays every lesson and ready-made game to a win. Each running stack is a generator. One step is 50 px on an 800×500 stage.
+- `program.ts` takes blocks apart and joins them, always returning new stacks (undo depends on it). `Studio.tsx` does the dragging: the root element takes pointer capture (the dragged block leaves the DOM), `touchmove` is cancelled while a block is held, and taps are answered on `click`, never on `pointerup` (a window opened earlier would catch that click).
+- `lessons.ts`: each lesson is a small game with a part missing, a `solution` for the hints and the tests, and `nudge` for wins that skip the new idea. Stars: 3 with up to two hints, 2 with up to six, else 1. `starters.ts`: the ready-made games. Both are written with the helpers in `kit.ts`.
+- Saved games: `localStorage` `brainplay:coding:game:<id>`, one entry each, checked by `clean()` in `store.ts` when read. Keep old block names and character ids working, or children's games lose parts.
+- `art.ts` / `places.ts`: characters and backgrounds as SVG text (valid XML: no repeated attributes). Everything is our own drawing. Don't copy other block-coding products' characters, block shapes, icons or names, and don't name them on the site.
 
 ### 2. Standalone Embedded Static Games (7 games, all `play`)
 Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGame.tsx` (full-height `<iframe>`, auto-focused on load for keyboard controls). They manage their own levels/menus/canvas/WebGL instead of the 10-stage React shell, declare `embedSrc` and `levelsLabel` in `src/lib/games.ts`, and are listed in `EmbeddedGameId` in `src/lib/types.ts` (excluded from `GAME_COMPONENTS`).
@@ -91,6 +100,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 2. **Testable embedded logic:** Follow Jelly Jam's pattern (`engine.js` separated from `index.html`) when adding complex standalone games so core rules can be unit-tested in Vitest.
 3. **Route reuse in `StagePlayPage`:** React Router reuses `StagePlayPage` across `:gameId`/`:stage` changes; the game component uses `key={`${gameId}-${stage}-${playKey}`}` and `result` resets in `useEffect([gameId, stage])`. (Note: `GameIntroPage` currently initializes `progress` with `useState(() => ...)` and always wraps `embedSrc` games in `PlayGate` regardless of category — keep that in mind if adding an embedded `learn` game or direct cross-game links.)
 4. **Tests to maintain (`tests/`):**
+   - `coding.test.ts`, `coding-ui.test.tsx` — Code Quest: joining blocks, running every block, winning every lesson and ready-made game, its pages and saving
    - `home.test.tsx` — order of the shelves, a picture for every card and its size, Dino Convoy only as a locked sign, stage eggs
    - `games-registry.test.ts` — verifies every React game has a component, every `embedSrc` exists in `public/`, no external scripts, plus smoke/engine tests for embedded games
    - `playgate.test.ts`, `playgate-ui.test.tsx` — code verification, parent code, timer/gate UI

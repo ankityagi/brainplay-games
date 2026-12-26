@@ -1,0 +1,60 @@
+name: Fizzquake check
+on:
+  push:
+    branches: [claude/fizzquake-check]
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['node tests/browser/chrome.mjs ipad', 'node tests/browser/chrome.mjs tall', 'node tests/browser/chrome.mjs laptop', 'node tests/browser/chrome.mjs phone', 'films']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright
+      - if: matrix.run == 'films'
+        run: |
+          sudo apt-get install -y -q ffmpeg > /dev/null
+          mkdir -p /tmp/raw dist/films
+          get() { curl -sSL -A 'fizz-check/1.0' "https://commons.wikimedia.org/wiki/Special:FilePath/$1" -o "/tmp/raw/$2" && file "/tmp/raw/$2"; }
+          get 'Jumping_jack_movimiento.ogg' jack || true
+          get 'Sentadillas.ogv' squat || true
+          get 'Salto_a_la_comba.webm' rope || true
+          for f in jack squat rope; do ffmpeg -v error -y -i /tmp/raw/$f -t 24 -an -vf "scale=-2:480" -c:v libvpx -b:v 2M -g 10 dist/films/$f.webm && ffprobe -v error -show_entries stream=width,height,r_frame_rate:format=duration -of csv dist/films/$f.webm || true; done
+          ffmpeg -v error -y -stream_loop 3 -i /tmp/raw/jack -t 20 -an -vf "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:-1:-1,fps=30" -pix_fmt yuv420p /tmp/cam.y4m || true
+          curl -sSL 'https://tfhub.dev/google/tfjs-model/movenet/singlepose/lightning/4/group1-shard1of2.bin?tfjs-format=file' -o /tmp/o1 -w '%{http_code} %{size_download}\n' || true
+          curl -sSL 'https://tfhub.dev/google/tfjs-model/movenet/singlepose/lightning/4/group1-shard2of2.bin?tfjs-format=file' -o /tmp/o2 -w '%{http_code} %{size_download}\n' || true
+          cat /tmp/o1 /tmp/o2 | sha256sum; sha256sum public/fizzquake/vendor/movenet.bin
+          python3 -m http.server 4173 -d dist > /dev/null 2>&1 &
+          sleep 1
+          node tests/browser/real.mjs
+          node tests/browser/site.mjs
+      - if: matrix.run != 'films'
+        run: |
+          python3 -m http.server 4173 -d dist > /dev/null 2>&1 &
+          sleep 1
+          ${{ matrix.run }}
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [ipad, mac]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build
+      - run: |
+          sudo safaridriver --enable
+          python3 -m http.server 4173 -d dist > /dev/null 2>&1 &
+          sleep 1
+          node tests/browser/safari.mjs ${{ matrix.run }}

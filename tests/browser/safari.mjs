@@ -1,0 +1,22 @@
+// real Safari through safaridriver: 'ipad' = Safari in the iPad simulator, 'mac' = Safari on the Mac
+import { spawn, execSync } from 'node:child_process'; import { readFileSync } from 'node:fs';
+const which = process.argv[2]; const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000)); const D = 'http://localhost:4444';
+if (which === 'ipad') { const l = JSON.parse(execSync('xcrun simctl list devices available -j').toString()).devices; const all = Object.entries(l).flatMap(([os, d]) => d.map((q) => ({ os, ...q }))).filter((q) => /iPad/.test(q.name)); console.log(all.map((q) => q.name + ' ' + q.os.split('.').pop()).join('; ')); const d = all.at(-1); globalThis.dev = d; execSync(`xcrun simctl boot ${d.udid} || true; xcrun simctl bootstatus ${d.udid}`, { stdio: 'ignore', timeout: 400000 }); console.log('booted', d.name, d.os); }
+spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' }); await sleep(3);
+const w = async (m, path, body) => { const r = await fetch(D + path, { method: m, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); const j = await r.json(); if (j.value && j.value.error) throw new Error(path + ' ' + j.value.error + ' ' + j.value.message); return j.value; };
+const caps = which === 'ipad' ? { browserName: 'Safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': dev.udid } : { browserName: 'Safari' };
+let ses; for (let i = 0; i < 4 && !ses; i++) { try { ses = await w('POST', '/session', { capabilities: { alwaysMatch: caps } }); } catch (e) { console.log('session', e.message); await sleep(15); } }
+console.log('BROWSER', ses.capabilities.browserVersion, ses.capabilities.platformName); const S = `/session/${ses.sessionId}`;
+await w('POST', S + '/timeouts', { script: 60000, pageLoad: 120000 });
+const ev = (script) => w('POST', S + '/execute/sync', { script, args: [] }); const click = async (sel) => { const e = await w('POST', S + '/element', { using: 'css selector', value: sel }); await w('POST', `${S}/element/${Object.values(e)[0]}/click`, {}); };
+const shot = async (n) => { const png = await w('GET', S + '/screenshot'); execSync(`base64 -d > /tmp/s.png && sips -s format jpeg -s formatOptions 45 -Z 1100 /tmp/s.png --out /tmp/s.jpg`, { input: png, stdio: ['pipe', 'ignore', 'ignore'] }); console.log(`\nIMG safari-${which}-${n} ${readFileSync('/tmp/s.jpg').toString('base64')}\n`); };
+const until = async (js, sec) => { for (let i = 0; i < sec * 2; i++) { if (await ev('return ' + js)) return true; await sleep(0.5); } return false; };
+await w('POST', S + '/url', { url: 'http://localhost:4173/fizzquake/index.html' }); await sleep(3); await ev('window.__err=[];addEventListener("error",e=>__err.push(e.message));addEventListener("unhandledrejection",e=>__err.push("rej "+(e.reason&&e.reason.message)));const c=console.warn;console.warn=(...a)=>{__err.push(a.map(x=>x&&x.message||String(x)).join(" "));c(...a)}'); await shot('1home');
+await ev(readFileSync('tests/browser/person.mjs', 'utf8').replaceAll('export function', 'function') + '\n' + readFileSync('tests/browser/puppet.js', 'utf8') + ';const mk=FizzTracker.create;FizzTracker.create=async(o)=>{const t0=performance.now();const t=await mk(o);window.__tk=t;window.__load=Math.round(performance.now()-t0);return t}');
+await click('#playBtn'); await sleep(1); await shot('2setup'); await click('#camBtn');
+console.log('check shown', await until('!document.getElementById("check").hidden', 90)); await sleep(1.5); await shot('3check'); console.log('tracker', await ev('return window.__tk?JSON.stringify([__tk.backend,__tk.notes,__tk.ms,__load,document.getElementById("speedNote").textContent]):document.getElementById("oopsTitle").textContent+JSON.stringify(__err)'));
+console.log('started', await until('!document.getElementById("pauseBtn").hidden', 25)); 
+for (let i = 0; i < 4; i++) { await sleep(8); await shot('5play' + i); console.log(await ev('const s=__pup.state;return s&&JSON.stringify({t:s.t,hits:s.hits,miss:s.misses,moves:s.moves,note:document.getElementById("speedNote").textContent})')); }
+console.log('rest', await until('!document.getElementById("rest").hidden', 40)); await sleep(1); await shot('8rest');
+console.log('ROUND', await ev('const s=__pup.state;return s&&JSON.stringify({n:s.notes.length,hits:s.hits,miss:s.misses,moves:s.moves,boss:s.boss.state,score:s.score,err:__err})'));
+await w('DELETE', S).catch(() => {}); process.exit(0);

@@ -107,7 +107,7 @@
   function hud(x, g, w, h, waiting, pulse) {
     const { state: s, t, clock } = g;
     const beat = s.chart.beat;
-    const size = Math.min(h * 0.085, w * 0.075);
+    const size = Math.min(h * 0.085, w * 0.095);
     const left = Math.max(size * 0.45, g.safeLeft || 0);
     A.words(x, String(s.score), left, size * 0.72, size, '#fff', { align: 'left' });
     if (s.combo >= 2) A.words(x, `${s.combo} in a row`, left, size * 1.55, size * 0.44, A.C.cream, { align: 'left' });
@@ -133,7 +133,7 @@
       A.chevrons(x, w / 2 - mid * 2, y, mid * 0.55, jump ? -1 : 1, clock, jump ? A.C.lime : A.C.sun);
       A.chevrons(x, w / 2 + mid * 2, y, mid * 0.55, jump ? -1 : 1, clock, jump ? A.C.lime : A.C.sun);
     } else if (s.boss.state === 'on') {
-      A.words(x, t - s.chart.bossFrom < 2.2 ? 'The Big Fizz! Swing your arms!' : 'Swing! Jump!', w / 2, h * 0.76, mid * 0.62 * (1 + 0.08 * pulse), A.C.sun);
+      A.words(x, t - s.chart.bossFrom < 2.2 ? 'The Big Fizz! Swing your arms!' : 'Swing! Jump!', w / 2, h * 0.76, mid * 0.62 * (1 + 0.08 * pulse), A.C.sun, { max: w * 0.94 });
     }
   }
 

@@ -155,9 +155,14 @@
       return p;
     }
     p.crouch = clamp(live.duck, 0, 1.5) * 0.62; p.dx = clamp(live.lean, -1.6, 1.6) * 0.2; p.lean = clamp(live.lean, -1.6, 1.6) * 0.26; p.step = live.lean;
-    if (s.phase === 'fight') p.face.mood = 'mad';
+    if (s.phase === 'fight') p.face.mood = hurt >= 4 ? 'sad' : 'mad';
+    if (hurt >= 3) { // tired: knees soft, gloves low, a bit of a wobble
+      const w = Math.sin(clock * 2.6) * (hurt - 2);
+      p.crouch = Math.max(p.crouch, 0.12 * (hurt - 2)); p.lean += w * 0.035; p.head = { x: w * 0.02, y: 0.03 * (hurt - 2), a: w * 0.06 };
+      for (const v of ['L', 'R']) p[v] = { x: rest[v].x, y: rest[v].y + 0.09 * (hurt - 2), s: 1 };
+    }
     p.rise = p.crouch < 0.1 ? Math.abs(Math.sin(clock * 3)) * 0.04 : 0;
-    for (const v of ['L', 'R']) { const k = live.punch[v], d = v === 'L' ? -1 : 1; if (k > 0) { p[v] = mixArm(rest[v], { x: d * 0.14, y: top - 0.2, s: 1.7 }, k); p.lean -= d * 0.1 * k; } }
+    for (const v of ['L', 'R']) { const k = live.punch[v], d = v === 'L' ? -1 : 1; if (k > 0) { p[v] = mixArm(p[v], { x: d * 0.14, y: top - 0.2, s: 1.7 }, k); p.lean -= d * 0.1 * k; } }
     if (s.charged) p.glow = 'B';
     if (jolt) { p.head = { x: -you.side * 0.24 * jolt, y: 0, a: -you.side * 0.45 * jolt }; p.lean -= you.side * 0.16 * jolt; p.face.mood = 'hit'; p.dx += Math.sin(clock * 60) * 0.05 * jolt; }
     return p;

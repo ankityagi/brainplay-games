@@ -68,6 +68,7 @@
     screen = name;
     for (const id of ['home', 'setup', 'load', 'check', 'done', 'oops', 'pause']) $(id).hidden = id !== name;
     $('pauseBtn').hidden = name !== 'play';
+    document.body.classList.toggle('boxing', name === 'play'); // the score is on top, so the buttons move down
     video.classList.toggle('on', !!stream && ['check', 'back', 'play', 'pause'].includes(name));
     video.classList.toggle('mini', name === 'play' || name === 'pause');
     if (stream && cam.w) { fit(); placeVideo(); }

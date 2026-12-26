@@ -4,6 +4,20 @@ import { GameMeta } from './types';
 export const GAMES: GameMeta[] = [
   // Big games: the newest and fullest first. The first card is the large one.
   {
+    id: 'fizzquake',
+    title: 'Fizzquake',
+    tagline: 'Swat, jump and clap in front of the camera to pop soda bubbles',
+    emoji: '🌋',
+    category: 'play',
+    shelf: 'big',
+    tint: '#ff9a6b',
+    pictures: 'live',
+    sticker: 'New',
+    embedSrc: '/fizzquake/index.html',
+    levelsLabel: '1 or 2 players, always free',
+    alwaysFree: true,
+  },
+  {
     id: 'leafleap',
     title: 'Leaf Leap',
     tagline: 'Run, jump and bounce through stages that get harder',
@@ -12,7 +26,6 @@ export const GAMES: GameMeta[] = [
     shelf: 'big',
     tint: '#8fe066',
     pictures: 'live',
-    sticker: 'New',
     embedSrc: '/leaf-leap/index.html',
     levelsLabel: '10 stages',
   },
@@ -209,6 +222,9 @@ export const GAMES: GameMeta[] = [
     parentOnly: true,
   },
 ];
+
+/** Does this game need play time, and use it up? */
+export const usesPlayTime = (g: GameMeta): boolean => g.category === 'play' && !g.parentOnly && !g.alwaysFree;
 
 export function getGameMeta(id: string): GameMeta | undefined {
   return GAMES.find((g) => g.id === id);

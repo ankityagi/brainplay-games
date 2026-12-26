@@ -35,7 +35,7 @@
 .cq-check > .cq-face { min-height: 40px; border-radius: 999px; padding: 2px 12px 3px 4px; gap: 6px; font-size: 16px; }
 .cq-check > .cq-face > .cq-dot { width: 30px; height: 30px; border-radius: 50%; }
 /* two questions side by side get long, so they may sit one above the other */
-.cq-pair > .cq-face { flex-wrap: wrap; max-width: 340px; border-radius: 22px; padding-block: 4px; }
+.cq-pair > .cq-face { flex-wrap: wrap; max-width: 296px; border-radius: 22px; padding-block: 4px; }
 .cq-slot { display: inline-grid; place-items: center; min-width: 62px; min-height: 36px; border-radius: 999px; color: #2b1636; }
 .cq-slot:not(.is-full) { background: #ffffff70; border: 3px dashed #2b1636; font-family: 'Lilita One', Nunito, sans-serif; }
 .cq-slot.is-full { margin: -1px 0; }
@@ -213,7 +213,7 @@ button.cq-arg { cursor: pointer; }
 .cq-fullpage header .cq-round { height: 40px; }
 .cq-player.is-full { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .is-full .cq-fit { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
-.is-full .cq-screen { width: min(100cqw, 160cqh); border: 0; border-radius: 0; }
+.is-full .cq-screen { width: 100%; width: min(100cqw, 160cqh); border: 0; border-radius: 0; }
 .is-full .cq-hud span { font-size: clamp(18px, 2.6vw, 30px); }
 /* on a tablet the buttons sit below the game, so they never cover it */
 .cq-pad.is-full { flex: none; margin: 0; padding: 8px max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); --k: clamp(52px, 7.4vh, 84px); }

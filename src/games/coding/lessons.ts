@@ -61,7 +61,7 @@ export const LESSONS: Lesson[] = [
     code: 'zippy',
     project: game('lesson-4', 'Crab hop', [
       level('beach', who('zippy', 'zippy', 90, ground('beach', 'zippy'), { falls: true }, [B('key', { key: 'right' }), B('right', { n: 1 })], [B('key', { key: 'left' }), B('left', { n: 1 })], [B('touch', { who: 'crab' }), B('sound', { sound: 'uhoh' }), B('goto', { spot: 'home' })]),
-        who('crab', 'snap', 400, ground('beach', 'snap', 0.8), { size: 0.8 }), goalStar(690, ground('beach', 'flag'), 'zippy', 'flag')),
+        who('crab', 'snap', 400, ground('beach', 'snap', 0.65), { size: 0.65 }), goalStar(690, ground('beach', 'flag'), 'zippy', 'flag')),
     ]),
     ops: [['key', { key: 'a' }], ['jump', { n: 3 }], 'sound'],
     solution: [[B('key', { key: 'up' }), B('jump', { n: 3 })]],

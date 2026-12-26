@@ -25,6 +25,7 @@ for (const s of ['ipad', 'laptop', 'ipadp', 'phone']) await t('build a catch gam
   await put(p, 'score', 'check', '[data-slot$=":test"]');
   await put(p, 'win', 'game', '[data-list$=":body"]', 0);
   if (!(await p.locator('.cq-all.is-on').count())) await press(p, p.locator('.cq-all'));
+  await p.locator('.cq-board [data-list$=":other"]').evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await put(p, 'goto', 'move', '[data-list$=":other"]', 0);
   eq((await code(p, 1)).split(' | ').find((x) => x.startsWith('touch')), 'touch plus1 sound ifelse[score5](win)(goto)');
   await setNum(p, '.cq-check .cq-arg-num', 3);

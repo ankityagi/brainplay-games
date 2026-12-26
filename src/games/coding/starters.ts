@@ -66,7 +66,7 @@ const petParty = game('pet-party', 'Pet Party', [
     who('miso', 'miso', 130, ground('valley', 'miso'), { falls: true }, [B('tap'), B('sound', { sound: 'boing' }), B('jump', { n: 3 }), B('say', { text: 'Meow!' })]),
     who('pup', 'pup', 300, ground('valley', 'pup'), { falls: true }, [B('tap'), B('sound', { sound: 'pop' }), B('spin', { n: 2 }), B('say', { text: 'Woof!' })]),
     who('hoppy', 'hoppy', 470, ground('valley', 'hoppy'), { falls: true }, [B('tap'), B('repeat', { n: 3 }, { body: [B('jump', { n: 1 }), B('sound', { sound: 'boing' })] })]),
-    who('egg', 'egg', 640, ground('valley', 'egg', 1.3), { size: 1.3 }, [B('tap'), B('sound', { sound: 'magic' }), B('look', { art: 'sparky' }), B('grow'), B('sound', { sound: 'roar' }), B('wait', { n: 2 }), B('shrink'), B('look', { art: 'egg' })]),
+    who('egg', 'egg', 640, ground('valley', 'egg', 1.3), { size: 1.3, falls: true }, [B('tap'), B('sound', { sound: 'magic' }), B('look', { art: 'sparky' }), B('grow'), B('sound', { sound: 'roar' }), B('wait', { n: 2 }), B('shrink'), B('look', { art: 'egg' })]),
     who('buzz', 'buzz', 400, 130, {}, [B('start'), B('forever', {}, { body: [B('ahead', { n: 1 }), B('if', {}, { test: B('edge'), body: [B('turn')] })] })], [B('tap'), B('sound', { sound: 'tune' }), B('spin', { n: 1 })])),
 ]);
 

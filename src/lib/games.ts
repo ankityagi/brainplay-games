@@ -128,11 +128,12 @@ export const GAMES: GameMeta[] = [
   {
     id: 'coding',
     title: 'Code Quest',
-    tagline: 'Think like a programmer',
+    tagline: 'Snap blocks together and make your own games',
     emoji: '💻',
     category: 'learn',
     shelf: 'learn',
     tint: '#ff9ad5',
+    levelsLabel: '10 lessons + game maker',
   },
   {
     id: 'sudoku',

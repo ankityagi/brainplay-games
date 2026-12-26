@@ -86,7 +86,17 @@ export interface StageCompletion {
   score: number;
 }
 
+export interface StageResult {
+  passed: boolean;
+  stars: 0 | 1 | 2 | 3;
+  score: number;
+  /** Shown in place of the score, e.g. what the stage taught. */
+  note?: string;
+  /** One more thing to do from the result window. */
+  extra?: { label: string; onClick: () => void };
+}
+
 export interface GameComponentProps {
   stage: number;
-  onFinish: (result: { passed: boolean; stars: 0 | 1 | 2 | 3; score: number }) => void;
+  onFinish: (result: StageResult) => void;
 }

@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { LEARN_ART } from '../home/LearnArt';
 import { getGameMeta } from '../lib/games';
 import { getProgress } from '../lib/progress';
@@ -10,6 +10,9 @@ import NotFound from './NotFound';
 import EmbeddedGame from './EmbeddedGame';
 import PlayGate from './PlayGate';
 import '../home/home.css';
+
+const MyGames = lazy(() => import('../games/coding/CodeHome').then((m) => ({ default: m.MyGames })));
+const ReadyGames = lazy(() => import('../games/coding/CodeHome').then((m) => ({ default: m.ReadyGames })));
 
 export default function GameIntroPage() {
   const { gameId } = useParams<{ gameId: string }>();
@@ -42,12 +45,21 @@ export default function GameIntroPage() {
                   <span aria-hidden="true">★</span> {stars} / 30 stars earned
                 </>
               ) : (
-                'Play stage 1 to get started'
+                game.id === 'coding' ? 'Start with lesson 1, or make a game right away' : 'Play stage 1 to get started'
               )}
             </p>
           </div>
         </div>
-        <StageSelect gameId={game.id} progress={progress} />
+        {game.id === 'coding' ? (
+          <Suspense fallback={null}>
+            <MyGames />
+            <h2 className="cq-lessons-title">Learn the blocks</h2>
+            <StageSelect gameId={game.id} progress={progress} />
+            <ReadyGames />
+          </Suspense>
+        ) : (
+          <StageSelect gameId={game.id} progress={progress} />
+        )}
       </div>
     </GameShell>
   );

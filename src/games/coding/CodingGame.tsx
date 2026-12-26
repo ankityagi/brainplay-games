@@ -21,7 +21,7 @@ export default function CodingGame({ stage, onFinish }: GameComponentProps) {
     const more = lesson.nudge?.(w, me) ?? null;
     if (more) return more;
     play('yay');
-    const stars = hints.current <= 1 ? 3 : hints.current <= 4 ? 2 : 1;
+    const stars = hints.current <= 2 ? 3 : hints.current <= 6 ? 2 : 1;
     window.setTimeout(
       () =>
         onFinish({

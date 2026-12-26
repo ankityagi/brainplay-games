@@ -45,7 +45,7 @@ export const OPS = spec({
   key: { cat: 'start', shape: 'hat', easy: true, words: 'When {key} is pressed', args: { key }, help: 'Runs when the player presses this button, and keeps going while they hold it.' },
   touch: { cat: 'start', shape: 'hat', easy: true, words: 'When I touch {who}', args: { who }, help: 'Runs each time this character bumps into the other one.' },
   hear: { cat: 'start', shape: 'hat', words: 'When I hear {bell}', args: { bell }, help: 'Runs when any character rings the bell of this color.' },
-  reach: { cat: 'start', shape: 'hat', words: 'When the score gets to {n}', args: { n: { kind: 'num', def: 5, min: 1, max: 999 } }, help: 'Runs once, when the score reaches this number.' },
+  reach: { cat: 'start', shape: 'hat', words: 'When score hits {n}', args: { n: { kind: 'num', def: 5, min: 1, max: 999 } }, help: 'Runs once, when the score reaches this number.' },
   copied: { cat: 'start', shape: 'hat', words: 'When I am a new copy', help: 'Runs on every new copy of this character, as soon as it is made.' },
 
   // --- Move
@@ -54,7 +54,7 @@ export const OPS = spec({
   up: { cat: 'move', shape: 'step', easy: true, words: 'Go up {n}', args: steps(), help: 'Move up this many steps.' },
   down: { cat: 'move', shape: 'step', easy: true, words: 'Go down {n}', args: steps(), help: 'Move down this many steps.' },
   jump: { cat: 'move', shape: 'step', easy: true, words: 'Jump {n}', args: { n: { kind: 'num', def: 2, min: 1, max: 8 } }, help: 'Jump this many steps high and land again.' },
-  steer: { cat: 'move', shape: 'step', easy: true, words: 'Arrows move me {how}', args: { how: { kind: 'steer', def: 'all' } }, help: 'From now on the player drives this character with the arrows. If it can fall, up makes it jump.' },
+  steer: { cat: 'move', shape: 'step', easy: true, words: 'Steer me {how}', args: { how: { kind: 'steer', def: 'all' } }, help: 'From now on the player drives this character with the arrows. If it can fall, up makes it jump.' },
   speed: { cat: 'move', shape: 'step', easy: true, words: 'My speed is {speed}', args: { speed: { kind: 'speed', def: 'fast' } }, help: 'Makes this character slower or faster from now on.' },
   ahead: { cat: 'move', shape: 'step', words: 'Go ahead {n}', args: steps(), help: 'Walk the way this character is facing.' },
   turn: { cat: 'move', shape: 'step', words: 'Turn around', help: 'Face the other way.' },

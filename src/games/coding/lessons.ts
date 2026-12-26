@@ -60,8 +60,8 @@ export const LESSONS: Lesson[] = [
     learned: 'Now you know how to make a running and jumping game.',
     code: 'zippy',
     project: game('lesson-4', 'Crab hop', [
-      level('beach', who('zippy', 'zippy', 90, ground('beach', 'zippy'), { falls: true }, [B('key', { key: 'right' }), B('right', { n: 1 })], [B('key', { key: 'left' }), B('left', { n: 1 })], [B('touch', { who: 'crab' }), B('sound', { sound: 'uhoh' }), B('goto', { spot: 'home' })]),
-        who('crab', 'snap', 400, ground('beach', 'snap', 0.8), { size: 0.8 }), goalStar(690, ground('beach', 'flag'), 'zippy', 'flag')),
+      level('beach', who('zippy', 'zippy', 90, ground('beach', 'zippy'), { falls: true }, [B('key', { key: 'right' }), B('right', { n: 1 })], [B('start'), B('speed', { speed: 'fast' })], [B('touch', { who: 'crab' }), B('sound', { sound: 'uhoh' }), B('goto', { spot: 'home' })]),
+        who('crab', 'snap', 400, ground('beach', 'snap', 0.65), { size: 0.65 }), goalStar(748, ground('beach', 'flag'), 'zippy', 'flag')),
     ]),
     ops: [['key', { key: 'a' }], ['jump', { n: 3 }], 'sound'],
     solution: [[B('key', { key: 'up' }), B('jump', { n: 3 })]],
@@ -157,7 +157,8 @@ export type Hint =
   | { kind: 'play' };
 
 const LOOSE_ARGS = new Set(['text', 'sound']);
-export function nextHint(stacks: Stack[], solution: Block[][]): Hint {
+/** `given` are the stacks the lesson started with: they are not the child's to rebuild. */
+export function nextHint(stacks: Stack[], solution: Block[][], given: Block[][] = []): Hint {
   const argHint = (c: Block, s: Block): Hint | null => {
     for (const [k, v] of Object.entries(s.args ?? {})) if (!LOOSE_ARGS.has(opSpec(s.op).args![k].kind) && c.args?.[k] !== v) return { kind: 'set', block: c.id, arg: k, value: v };
     return null;
@@ -192,7 +193,7 @@ export function nextHint(stacks: Stack[], solution: Block[][]): Hint {
   const used = new Set<string>();
   const pairs = solution.map((want) => {
     const same = stacks.filter((s) => !used.has(s.id) && s.blocks[0]?.op === want[0].op);
-    const best = same.find((s) => !argHint(s.blocks[0], want[0])) ?? same.find((s) => !solution.some((o) => o[0].op === s.blocks[0].op && !argHint(s.blocks[0], o[0])));
+    const best = same.find((s) => !argHint(s.blocks[0], want[0])) ?? same.find((s) => ![...solution, ...given].some((o) => o[0].op === s.blocks[0].op && !argHint(s.blocks[0], o[0])));
     if (best) used.add(best.id);
     return { want, best };
   });

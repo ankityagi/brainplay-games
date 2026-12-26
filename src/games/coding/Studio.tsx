@@ -8,7 +8,7 @@ import { Actor, ArgValue, Block, CATS, Cat, MAX_ACTORS, MAX_LEVELS, OPS, Op, Pro
 import { floorOf, placeUrl } from './places';
 import { ActorSheet, ArgPicker, ArtGrid, LevelSheet, Sheet } from './Pickers';
 import Player from './Player';
-import { Drop, ListRef, cloneBlock, drop, findBlock, freeSpot, isCap, isCheck, isHat, mapWho, setArg, stackHeight, take, tidy } from './program';
+import { Drop, ListRef, cloneBlock, drop, findBlock, freeSpot, isCap, isCheck, isHat, mapWho, setArg, settle, stackHeight, take, tidy } from './program';
 import { canRead, play, readAloud, wake } from './sound';
 import { World } from './world';
 
@@ -75,6 +75,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
   const box = useRef<HTMLDivElement>(null);
   const ghost = useRef<HTMLDivElement>(null);
   const hand = useRef<HTMLDivElement>(null);
+  const shelf = useRef<HTMLDivElement>(null);
   const running = run > 0;
 
   // ---------- changing the game
@@ -138,15 +139,17 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       }
     }
     play('snap');
-    setStacks(next ?? drop(stacks, [block], { kind: 'board', ...freeSpot(stacks) }));
+    setStacks(settle(next ?? drop(stacks, [block], { kind: 'board', ...freeSpot(stacks) })));
     setChosen(block.id);
   };
 
   // ---------- dragging
-  const press = useRef<{ x: number; y: number; id: number; from: { block?: string; op?: Op }; el: HTMLElement; arg?: string } | null>(null);
+  const press = useRef<{ x: number; y: number; id: number; from: { block?: string; op?: Op }; el: HTMLElement; ox: number; oy: number; scroll?: { x: number; y: number } } | null>(null);
   const liftRef = useRef<Lift | null>(null);
   const target = useRef<Target>(null);
   const finger = useRef({ x: 0, y: 0 });
+  /** The last touch was a drag, so the click that may follow it means nothing. */
+  const dragged = useRef(false);
 
   const findTarget = (x: number, y: number, l: Lift): Target => {
     const inside = (r: DOMRect | undefined, pad = 0) => !!r && x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
@@ -215,14 +218,13 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
 
   const beginLift = (e: ReactPointerEvent) => {
     const p = press.current!;
-    const from = p.el.getBoundingClientRect();
     let l: Lift | null = null;
     if (p.from.op) {
       const item = items.find((i) => i.op === p.from.op);
-      if (item) l = { blocks: [cloneBlock(item.block)], rest: stacks, isNew: true, dx: from.left - p.x, dy: from.top - p.y };
+      if (item) l = { blocks: [cloneBlock(item.block)], rest: stacks, isNew: true, dx: p.ox, dy: p.oy };
     } else if (p.from.block) {
       const t = take(stacks, p.from.block);
-      if (t.taken.length) l = { blocks: t.taken, rest: t.stacks, isNew: false, dx: from.left - p.x, dy: from.top - p.y };
+      if (t.taken.length) l = { blocks: t.taken, rest: t.stacks, isNew: false, dx: p.ox, dy: p.oy };
     }
     if (!l) return;
     // the page keeps the pointer, because the block under the finger is about to leave the board
@@ -237,6 +239,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
 
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     wake();
+    dragged.current = false;
     if (press.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const t = e.target as HTMLElement;
     const op = t.closest<HTMLElement>('[data-new]');
@@ -246,13 +249,33 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       return;
     }
     if (running) stop();
-    press.current = { x: e.clientX, y: e.clientY, id: e.pointerId, from: op ? { op: op.dataset.new as Op } : { block: block!.dataset.b }, el: (op?.querySelector<HTMLElement>('.cq-b') ?? block)!, arg: t.closest<HTMLElement>('[data-arg]')?.dataset.arg };
+    const el = (op?.querySelector<HTMLElement>('.cq-b') ?? block)!;
+    const r = el.getBoundingClientRect();
+    press.current = { x: e.clientX, y: e.clientY, ox: r.left - e.clientX, oy: r.top - e.clientY, id: e.pointerId, from: op ? { op: op.dataset.new as Op } : { block: block!.dataset.b }, el };
   };
   const onMove = (e: ReactPointerEvent) => {
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
-    if (liftRef.current) track(e.clientX, e.clientY);
-    else if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 7) beginLift(e);
+    if (liftRef.current) {
+      track(e.clientX, e.clientY);
+      return;
+    }
+    const [dx, dy] = [e.clientX - p.x, e.clientY - p.y];
+    if (Math.hypot(dx, dy) < 7) return;
+    // a finger sliding along a full block box scrolls it; pulling a block out toward the board lifts it
+    const el = shelf.current;
+    if (p.from.op && el && e.pointerType === 'touch') {
+      const row = getComputedStyle(el).flexDirection === 'row';
+      const room = row ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+      const [along, out] = row ? [dx, dy] : [dy, dx];
+      if (room > 4 && (p.scroll ? Math.abs(out) < 34 : Math.abs(along) > Math.abs(out) * 1.3)) {
+        const was = p.scroll ?? { x: p.x, y: p.y };
+        el.scrollBy(row ? was.x - e.clientX : 0, row ? 0 : was.y - e.clientY);
+        p.scroll = { x: e.clientX, y: e.clientY };
+        return;
+      }
+    }
+    beginLift(e);
   };
   const letGo = () => {
     press.current = null;
@@ -268,13 +291,10 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     const l = liftRef.current;
     if (!l) {
       press.current = null;
-      if (p.from.op) {
-        setAbout(p.from.op);
-        play('pop');
-      } else if (p.arg) openArg(p.arg);
-      else setChosen(p.from.block!);
+      dragged.current = !!p.scroll;
       return;
     }
+    dragged.current = true;
     track(e.clientX, e.clientY);
     const t = target.current;
     if (t && 'trash' in t) {
@@ -286,11 +306,20 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       withActor(t.give, (a) => ({ ...a, stacks: drop(a.stacks, l.blocks.map(cloneBlock), { kind: 'board', ...freeSpot(a.stacks) }) }));
       play('coin');
     } else if (t) {
-      setStacks(drop(l.rest, l.blocks, t.drop));
+      setStacks(settle(drop(l.rest, l.blocks, t.drop)));
       play(t.drop.kind === 'board' ? 'lift' : 'snap');
     }
     letGo();
   };
+
+  // While a block is dragged, the browser must not read the finger as a scroll or a swipe: it would take
+  // the drag away, or swallow the next tap. React's own touch listeners can't say no to that.
+  useEffect(() => {
+    const r = root.current;
+    const mine = (e: TouchEvent) => press.current && e.cancelable && e.preventDefault();
+    r?.addEventListener('touchmove', mine, { passive: false });
+    return () => r?.removeEventListener('touchmove', mine);
+  }, []);
 
   // while a block is held near the edge of the board, the board scrolls along
   useEffect(() => {
@@ -384,13 +413,15 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     }
   };
 
+  /** The stacks the lesson came with, which hints should leave as they are. */
+  const given = useMemo(() => lesson?.project.levels[0].actors.find((a) => a.id === lesson.code)?.stacks.map((s) => s.blocks) ?? [], [lesson]);
   // ---------- hints: a hand that shows where the next block goes
   const [hint, setHint] = useState<Hint | null>(null);
   const showHint = () => {
     if (!lesson) return;
     if (running) stop();
     onHint?.();
-    const h = nextHint(stacks, lesson.solution);
+    const h = nextHint(stacks, lesson.solution, given);
     setHint(h);
     const words =
       h.kind === 'play'
@@ -399,7 +430,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
           ? 'Tap the glowing part of the block and change it.'
           : h.to !== 'board' && 'slot' in h.to
             ? `Drag "${nameOf(h.op)}" into the slot with the question mark.`
-            : `Drag "${nameOf(h.op)}" to the glowing line.`;
+            : `Drag "${nameOf(h.op)}" to the glowing ${h.to === 'board' ? 'spot' : 'line'}.`;
     setSay(words);
   };
   useEffect(() => {
@@ -421,7 +452,9 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       from = glow(r.querySelector(`[data-new="${hint.op}"] .cq-b`));
       if (hint.to === 'board') {
         const b = board.current!.getBoundingClientRect();
-        to = new DOMRect(b.left + 60, b.top + Math.min(b.height - 80, 200), 60, 30);
+        const free = freeSpot(stacks);
+        to = new DOMRect(b.left + free.x, b.top + Math.min(b.height - 80, free.y - board.current!.scrollTop), 90, 40);
+        setMark({ box: to, slot: false });
       } else if ('slot' in hint.to) to = glow(r.querySelector(`[data-slot="${hint.to.block}:${hint.to.slot}"]`));
       else {
         const { list, index } = hint.to;
@@ -453,9 +486,12 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       lit.forEach((el) => el.classList.remove('is-hinted'));
       setMark(null);
     };
+    // it points at the blocks as they are when asked
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hint]);
   // a hint is over as soon as something is touched
   useEffect(() => setHint(null), [project, run, lift]);
+  useEffect(() => setSay(null), [project]);
 
   // ---------- characters and levels
   const addActor = (art: string) => {
@@ -509,20 +545,6 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     setSheet(null);
   };
 
-  // the block box scrolls under a finger only when it has to; otherwise every drag lifts a block
-  const [scrolls, setScrolls] = useState(false);
-  const shelf = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = shelf.current;
-    if (!el) return;
-    const look = () => setScrolls(el.scrollHeight > el.clientHeight + 4 || el.scrollWidth > el.clientWidth + 4);
-    look();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(look);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [items]);
-
   const view = lift ? lift.rest : stacks;
   const wide = view.reduce((m, s) => Math.max(m, s.x), 0) + 330;
   const tall = view.reduce((m, s) => Math.max(m, s.y + stackHeight(s.blocks)), 0) + 140;
@@ -538,13 +560,24 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     <Cast.Provider value={level.actors}>
       <div ref={root} className={`cq ${lesson ? 'is-lesson' : ''} ${lift ? 'is-lifting' : ''} ${running ? 'is-playing' : ''}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={letGo} onKeyDown={onKey}
         onClick={(e) => {
-          // keyboards and switch controls "click" without a pointer
-          if (e.detail !== 0) return;
+          // Taps are answered here and not when the finger lifts: a window opened that early would get this
+          // very click on whatever lies under the finger.
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
           const t = e.target as HTMLElement;
           const arg = t.closest<HTMLElement>('[data-arg]');
           const op = t.closest<HTMLElement>('[data-new]');
-          if (arg) openArg(arg.dataset.arg!);
-          else if (op) setAbout(op.dataset.new as Op);
+          const block = t.closest<HTMLElement>('[data-b]');
+          if (op) {
+            setAbout(op.dataset.new as Op);
+            play('pop');
+          } else if (block) {
+            setAbout(null);
+            if (arg) openArg(arg.dataset.arg!);
+            else setChosen(block.dataset.b!);
+          }
         }}
       >
         {/* the block box */}
@@ -563,7 +596,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
               </button>
             </nav>
           )}
-          <div ref={shelf} className={`cq-shelf ${scrolls ? 'can-scroll' : ''}`}>
+          <div ref={shelf} className="cq-shelf">
             {items.map((i) => (
               <button key={i.op} type="button" className={`cq-new ${about === i.op ? 'is-on' : ''}`} data-new={i.op} aria-label={`${spoken(i.op)}. ${opSpec(i.op).help}`}>
                 <BlockView block={i.block} still />

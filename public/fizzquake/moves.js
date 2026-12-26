@@ -250,7 +250,7 @@
    * looks bigger steps back, or the smaller one comes closer when they are already far away.
    * Answers { ok, ratio, who (0 or 1), way ('back' or 'closer'), unit (the size to match) }.
    */
-  const SAME = { start: 1.13, keep: 1.2 };
+  const SAME = { start: 1.17, keep: 1.25 };
   function level(a, b, tall, was) {
     const ratio = Math.max(a.unit, b.unit) / Math.max(1, Math.min(a.unit, b.unit));
     const big = a.unit > b.unit ? 0 : 1;

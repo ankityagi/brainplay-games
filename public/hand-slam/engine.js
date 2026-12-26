@@ -194,8 +194,9 @@
     if (s.over) return;
     s.tally.swings++;
     if (s.phase === 'serve') {
-      // any good swing serves; one that comes down from above the shoulder serves harder
-      if (s.t - s.serveFrom < 0.7) return;
+      // a swing that comes down serves, from above the shoulder harder; the arm on its way up doesn't.
+      // A child who can't find the move may serve with any swing after a while.
+      if (s.t - s.serveFrom < 0.5 || (sw.dy < 0.15 && s.t - s.serveFrom < 6)) { emit(s, 'whoosh', {}); return; }
       const over = sw.from.y < 0 && sw.dy > 0.2;
       const lift = Math.abs(Math.sin(s.toss));
       const at = { x: s.you.x + fore(s) * 0.35, y: 0.5, z: serveBall(s).z };

@@ -162,6 +162,16 @@ describe('Hand Slam matches', () => {
     expect(E.drain(s).map((e) => e.type)).toContain('wrongSide');
   });
 
+  it('serves when the arm comes down, not while it goes up', () => {
+    const s = E.createMatch({ foe: E.FOES[0], seed: 3 });
+    while (s.phase !== 'serve') E.tick(s, 1 / 60);
+    for (let i = 0; i < 60; i++) E.tick(s, 1 / 60);
+    E.swing(s, { t: s.t, dx: 0, dy: -1, speed: 9, from: { x: 0.5, y: 0.5 } });
+    expect(s.phase).toBe('serve');
+    E.swing(s, { t: s.t, dx: -0.2, dy: 1, speed: 9, from: { x: 0.4, y: -1 } });
+    expect(s.phase).toBe('out');
+  });
+
   it('learns how late a camera is, and gives a late picture time to arrive', () => {
     const { s } = play('machine', 3, { off: 0.05, bias: 0.12 });
     expect(s.lag).toBeGreaterThan(0.06);

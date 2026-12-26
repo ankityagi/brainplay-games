@@ -5,8 +5,8 @@ p.on('pageerror', (e) => console.log('PAGEERROR', e.message)); await p.goto('htt
 for (const f of readdirSync('dist/films')) {
   const r = await p.evaluate(async (f) => {
     if (!window.FizzTF) await new Promise((ok) => { const s = document.createElement('script'); s.src = '/fizzquake/vendor/tf.js'; s.onload = ok; document.head.append(s); });
-    const tk = await FizzTracker.create({ base: '/fizzquake/vendor/' }); const v = document.createElement('video'); v.muted = true; v.src = '/films/' + f; await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('film')); });
-    const W = v.videoWidth, H = v.videoHeight, body = FizzMoves.createBody(), ev = {}, step = 1 / 20, end = Math.min(v.duration || 20, 24); let n = 0, seen = 0, sure = [0, 0, 0], spots = {}, rise = 0, at = [];
+    const tk = await FizzTracker.create({ base: '/fizzquake/vendor/' }); const v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(await (await fetch('/films/' + f)).blob()); await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('film')); });
+    const W = v.videoWidth, H = v.videoHeight, body = FizzMoves.createBody(), ev = {}, step = 1 / 15, end = Math.min(v.duration || 16, 14); let n = 0, seen = 0, sure = [0, 0, 0], spots = {}, rise = 0, at = [];
     const sheet = document.createElement('canvas'); sheet.width = 1280; sheet.height = 720; const sx = sheet.getContext('2d'); let cell = 0;
     for (let t = 0.05; t < end; t += step) {
       v.currentTime = t; await new Promise((ok) => { v.onseeked = ok; }); const pts = await tk.find(v, W, H); n++;

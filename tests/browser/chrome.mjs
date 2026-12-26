@@ -8,7 +8,7 @@ await p.goto('http://localhost:4173/fizzquake/index.html'); await p.waitForTimeo
 const src = readFileSync('tests/browser/person.mjs', 'utf8').replaceAll('export function', 'function') + '\n' + readFileSync('tests/browser/puppet.js', 'utf8');
 await p.evaluate(`(()=>{${src}})()`);
 await p.click('#playBtn'); await p.waitForTimeout(500); await shot('2setup');
-if (size === 'laptop') { await p.evaluate(() => { __pup.deny = 'NotAllowedError'; }); await p.click('#camBtn'); await p.waitForSelector('#oops:not([hidden])'); await shot('2refused'); await p.evaluate(() => { __pup.deny = ''; }); await p.click('#oopsAgain'); }
+if (size === 'laptop') { await p.evaluate(() => { __pup.deny = 'NotAllowedError'; }); await p.click('#camBtn'); await p.waitForSelector('#oops:not([hidden])'); await p.waitForTimeout(900); await shot('2refused'); await p.evaluate(() => { __pup.deny = ''; }); await p.click('#oopsAgain'); }
 else await p.click('#camBtn');
 await p.waitForSelector('#check:not([hidden])', { timeout: 60000 }); await p.waitForTimeout(700); await shot('3check');
 const info = () => p.evaluate(() => { const s = __pup.state; return s && { round: s.round, t: +s.t.toFixed(1), n: s.notes.length, hits: s.hits, miss: s.misses, moves: s.moves, boss: s.boss.state, score: s.score, note: document.getElementById('speedNote').textContent }; });

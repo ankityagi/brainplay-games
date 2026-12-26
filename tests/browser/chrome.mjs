@@ -9,7 +9,7 @@ await p.evaluate((t) => { window.__two = t; }, two);
 const src = readFileSync('tests/browser/person.mjs', 'utf8').replaceAll('export function', 'function') + '\n' + readFileSync('tests/browser/puppet.js', 'utf8'); await p.evaluate(`(()=>{${src}})()`);
 await p.click(two ? '#playTwoBtn' : '#playBtn'); await p.waitForTimeout(600); await shot('2setup');
 if (extra === 'near') await p.evaluate(() => { __pup.near = 0; __pup.grow[0] = 2.3; });
-if (extra) await p.evaluate((e) => { if (e === 'tall') { __pup.u = [60, 88]; __pup.tall = true; } if (e === 'tall' || e === 'greedy') { __pup.round = 2; __pup.greedy = 0; } }, extra);
+if (extra) await p.evaluate((e) => { if (e === 'tall') { __pup.u = [58, 74]; __pup.tall = true; } if (e === 'tall' || e === 'greedy') { __pup.round = 2; __pup.greedy = 0; } }, extra);
 await p.click('#camBtn'); await p.waitForSelector('#check:not([hidden])', { timeout: 60000 }); await p.waitForTimeout(2500); await shot('3check'); console.log('says', await p.textContent('#checkSay'));
 if (extra === 'near') { await p.evaluate(() => { __pup.near = -1; }); }
 const playing = () => p.waitForSelector('#pauseBtn:not([hidden])', { timeout: 30000 }).catch(async () => { console.log('never started', await p.textContent('#checkSay')); await shot('3stuck'); });

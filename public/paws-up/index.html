@@ -120,9 +120,10 @@ body.boxing #corner { top: auto; right: auto; left: max(12px, env(safe-area-inse
 /* A TV or a big screen: read from across the room. */
 @media (min-width: 1500px) and (min-height: 800px) {
   #home > div { max-width: 1640px; }
-  #home h1 { font-size: 176px; }
+  #home h1 { font-size: 160px; }
   #home .say { font-size: 34px; max-width: 17em; padding: 14px 22px; }
   .pick { font-size: 38px; }
+  .foe canvas { aspect-ratio: 4 / 3; }
   .foe b { font-size: 34px; } .foe small { font-size: 23px; }
   .hero { width: 164px; } .hero b { font-size: 20px; }
   #playBtn { font-size: 68px; padding: 30px 70px 38px; }

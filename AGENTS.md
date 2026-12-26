@@ -27,7 +27,7 @@ Routes (`src/App.tsx`, using `HashRouter`):
 - `#/` → `HomePage` (scene on top, play-time bar, then the shelves going down: Big games, Learn, Classics, and the locked Dino Convoy sign with the Parent link at the bottom)
 - `#/parent` → `ParentPage` (PIN-gated settings for coin gate, timed free unlock, play-time bank, parent code display, used-code log)
 - `#/:gameId` → `GameIntroPage` (stage select for React games; directly renders `PlayGate` → `EmbeddedGame` iframe for embedded games)
-- `#/:gameId/stage/:stage` → `StagePlayPage` (lazy-loads React game component inside `GameShell`; wraps in `PlayGate` when `game.category === 'play'`)
+- `#/:gameId/stage/:stage` → `StagePlayPage` (lazy-loads React game component inside `GameShell`; wraps in `PlayGate` when `usesPlayTime(game)`)
 
 ## Look and Home Page
 
@@ -80,7 +80,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 
 ## Coin Gate, Play Codes & Offline Support
 
-- **Rule:** `category === 'learn'` games are always free. `category === 'play'` games are wrapped in `PlayGate`, which shows `GateScreen` (with `CodeEntry` and links to Viraj's Math Quest and Vihaan's Quest `#coins` pages) when locked, or ticks `spendSeconds(1)` every second while `document.visibilityState === 'visible'`.
+- **Rule:** `category === 'learn'` games are always free. `category === 'play'` games are wrapped in `PlayGate` unless they are `alwaysFree` (Fizzquake) or `parentOnly`; `usesPlayTime()` in `games.ts` decides. The gate shows `GateScreen` (with `CodeEntry` and links to Viraj's Math Quest and Vihaan's Quest `#coins` pages) when locked, or ticks `spendSeconds(1)` every second while `document.visibilityState === 'visible'`.
 - **Play codes (`src/lib/playcode.ts`):** Pure-JS SHA-256 + HMAC-SHA256 (works without WebCrypto / secure context). Validates 6-char Crockford base32 codes (`K7Q-2MX`) signed with local calendar date `YYYY-MM-DD`. **Keep in sync with the learning sites' `js/playcode.js` — do not change the key or bit format unilaterally.**
 - **Gate state (`src/lib/playgate.ts` + `src/lib/useGate.ts`):** Persisted in `localStorage` under `brainplay:gate`, broadcasts `brainplay:gate` custom event + listens to `storage` event for multi-tab sync. `PARENT_CODE` (`2451Q1`) grants `PARENT_FREE_MINUTES` (60 min) of free play offline in any code box.
 - **Grown-ups' game (`parentOnly` in `src/lib/games.ts`):** Dino Convoy is locked for kids. `public/dino-convoy/lock.js` is the only script in its page and loads the game after the parent code, so the direct address is locked too. It ignores the coin gate (play time, free play, gate off), stores nothing, and locks again after a minute in the background or five idle minutes. It holds a hash of `PARENT_CODE`; if that changes, a test fails until the hash is updated. No page may show the code (anyone can set the PIN on a new device). Never load the game's scripts from `index.html` directly.
@@ -90,7 +90,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 
 1. **No external script CDNs in `public/` games:** All embedded games must work offline and pass `tests/games-registry.test.ts` (no CDN `<script src=...>`; vendor libraries like `three.min.js` locally in the game's `public/<slug>/` folder).
 2. **Testable embedded logic:** Follow Jelly Jam's pattern (`engine.js` separated from `index.html`) when adding complex standalone games so core rules can be unit-tested in Vitest.
-3. **Route reuse in `StagePlayPage`:** React Router reuses `StagePlayPage` across `:gameId`/`:stage` changes; the game component uses `key={`${gameId}-${stage}-${playKey}`}` and `result` resets in `useEffect([gameId, stage])`. (Note: `GameIntroPage` currently initializes `progress` with `useState(() => ...)` and always wraps `embedSrc` games in `PlayGate` regardless of category — keep that in mind if adding an embedded `learn` game or direct cross-game links.)
+3. **Route reuse in `StagePlayPage`:** React Router reuses `StagePlayPage` across `:gameId`/`:stage` changes; the game component uses `key={`${gameId}-${stage}-${playKey}`}` and `result` resets in `useEffect([gameId, stage])`. (Note: `GameIntroPage` currently initializes `progress` with `useState(() => ...)` — keep that in mind if adding an embedded `learn` game or direct cross-game links.)
 4. **Tests to maintain (`tests/`):**
    - `home.test.tsx` — order of the shelves, a picture for every card and its size, Dino Convoy only as a locked sign, stage eggs
    - `games-registry.test.ts` — verifies every React game has a component, every `embedSrc` exists in `public/`, no external scripts, plus smoke/engine tests for embedded games

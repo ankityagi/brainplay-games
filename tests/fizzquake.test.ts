@@ -75,6 +75,7 @@ describe('Fizzquake', () => {
     const game = GAMES.find((g) => g.id === 'fizzquake');
     expect(game?.embedSrc).toBe('/fizzquake/index.html');
     expect(game?.category).toBe('play');
+    expect(GAMES.filter((g) => g.alwaysFree).map((g) => g.id)).toEqual(['fizzquake']);
     expect(readFileSync(resolve(__dirname, '../src/components/EmbeddedGame.tsx'), 'utf8')).toMatch(/allow="[^"]*camera/);
   });
 

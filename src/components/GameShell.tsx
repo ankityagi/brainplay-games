@@ -1,5 +1,6 @@
 import { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { usesPlayTime } from '../lib/games';
 import { GameMeta } from '../lib/types';
 import TimeLeft from './TimeLeft';
 
@@ -24,7 +25,7 @@ export default function GameShell({ game, stage, totalStages = 10, children }: G
           </Link>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {game.category === 'play' && !game.parentOnly && <TimeLeft />}
+          {usesPlayTime(game) && <TimeLeft />}
           {stage ? (
             <div className="bp-chip">
               Stage {stage} / {totalStages}

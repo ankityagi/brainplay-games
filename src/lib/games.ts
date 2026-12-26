@@ -14,7 +14,8 @@ export const GAMES: GameMeta[] = [
     pictures: 'live',
     sticker: 'New',
     embedSrc: '/fizzquake/index.html',
-    levelsLabel: '1 or 2 players',
+    levelsLabel: '1 or 2 players, always free',
+    alwaysFree: true,
   },
   {
     id: 'leafleap',
@@ -220,6 +221,9 @@ export const GAMES: GameMeta[] = [
     parentOnly: true,
   },
 ];
+
+/** Does this game need play time, and use it up? */
+export const usesPlayTime = (g: GameMeta): boolean => g.category === 'play' && !g.parentOnly && !g.alwaysFree;
 
 export function getGameMeta(id: string): GameMeta | undefined {
   return GAMES.find((g) => g.id === id);

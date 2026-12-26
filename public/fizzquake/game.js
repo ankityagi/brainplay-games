@@ -704,8 +704,8 @@
         const q = S.put(map, hd);
         A.glove(ctx, q.x, q.y, 0, Math.max(body.unit * map.k * 0.31, H * 0.03), side, 0, kid.kind);
       }
-      if (match && !ok) A.stepBack(ctx, cx, H * 0.7, Math.min(H * 0.085, (kid.box.x1 - kid.box.x0) * 0.13), clock, apart.way === 'closer');
-      else if (body.seen && !farEnough(kid)) A.stepBack(ctx, cx, H * 0.68, Math.min(H * 0.085, (kid.box.x1 - kid.box.x0) * 0.13), clock);
+      if (match && !ok) A.stepBack(ctx, cx, H * 0.46, Math.min(H * 0.085, (kid.box.x1 - kid.box.x0) * 0.13), clock, apart.way === 'closer');
+      else if (body.seen && !farEnough(kid)) A.stepBack(ctx, cx, H * (screen === 'check' ? 0.46 : 0.68), Math.min(H * 0.085, (kid.box.x1 - kid.box.x0) * 0.13), clock);
       if (screen === 'back' && !ok) A.words(ctx, 'Step back!', cx, H * 0.88, H * 0.13, A.C.sun, { max: (kid.box.x1 - kid.box.x0) * 0.86 });
       if (two) A.words(ctx, kid.name, cx, H * 0.06, Math.min(H * 0.07, W * 0.045), A.KIND[kid.kind].a, {});
     }
@@ -719,7 +719,7 @@
       const c = S.put(map, body.anchor);
       if (kid.spot === 'good') {
         for (const lane of ['HL', 'HR']) { const p = S.put(map, M.padAt(body, lane)); A.pad(ctx, p.x, p.y, u * 0.42, kid.kind || lane[1], 1, 0.5 + 0.5 * Math.sin(clock * 6)); }
-        A.chevrons(ctx, c.x, c.y - 1.9 * u, u * 0.3, -1, clock, A.C.lime);
+        if (c.y - 1.9 * u > H * 0.16) A.chevrons(ctx, c.x, c.y - 1.9 * u, u * 0.3, -1, clock, A.C.lime);
       } else if (kid.spot === 'left' || kid.spot === 'right') sideArrow(kid, clock);
     }
     A.foam(ctx, W, H, H * 0.93, clock, 0.2);

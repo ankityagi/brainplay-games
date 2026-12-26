@@ -17,7 +17,7 @@
 [hidden] { display: none !important; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; background: var(--grape); color: var(--cream); font: 800 17px/1.4 var(--body); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-#cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: 0; }
+#cam { position: fixed; left: 0; top: 0; max-width: none; transform-origin: 0 0; opacity: 0; }
 #cam.on { opacity: 1; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; touch-action: manipulation; }
@@ -75,6 +75,14 @@ h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1; }
 .tally { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .tally div { border-radius: 18px; padding: 12px 6px; background: rgba(255, 255, 255, 0.1); font-size: 16px; line-height: 1.2; }
 .tally b { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(32px, 5vw, 50px); line-height: 1.05; color: #fff; }
+.versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.versus > div { border-radius: 22px; padding: 14px 10px 16px; display: grid; gap: 6px; justify-items: center; background: #b8124f; }
+.versus > div[data-side="1"] { background: #0a6cb0; }
+.versus h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: clamp(24px, 3.4vw, 34px); line-height: 1; color: #fff; }
+.versus b { font-family: var(--display); font-weight: 400; font-size: clamp(36px, 5.6vw, 58px); line-height: 1; color: #fff; }
+.versus p { font-size: 16px; }
+.versus .stars { gap: 6px; }
+.versus .stars svg { width: clamp(34px, 5vw, 54px); }
 #restSay { font-family: var(--display); font-size: clamp(26px, 4vw, 42px); line-height: 1.1; color: var(--lime); text-wrap: balance; }
 
 #corner { position: fixed; z-index: 5; top: max(12px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 10px; }
@@ -116,7 +124,7 @@ h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1; }
       <h1>Fizzquake</h1>
       <p class="say">The soda volcano is going off! Swat, jump, duck and clap in front of the camera to pop the bubbles.</p>
       <div class="speeds" id="speeds" role="radiogroup" aria-label="How fast"></div>
-      <div class="row"><button type="button" class="btn go" id="playBtn">Play</button></div>
+      <div class="row"><button type="button" class="btn go" id="playBtn">1 player</button><button type="button" class="btn go" id="playTwoBtn">2 players</button></div>
       <p class="note">The camera picture stays on this device. It is never saved or sent.</p>
     </div>
   </div>
@@ -127,8 +135,8 @@ h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1; }
     <h2>Get ready to move</h2>
     <ol class="steps">
       <li><canvas data-pic="stand"></canvas><div><b>Stand it up</b>Lean the screen on something steady, about as high as your tummy.</div></li>
-      <li><canvas data-pic="space"></canvas><div><b>Make some room</b>Two big steps clear all around you. No toys, table corners or little ones close by.</div></li>
-      <li><canvas data-pic="back"></canvas><div><b>Step back</b>Two or three big steps, so the camera sees you from your head to your knees.</div></li>
+      <li><canvas data-pic="space"></canvas><div><b>Make some room</b><span id="step-space"></span></div></li>
+      <li><canvas data-pic="back"></canvas><div><b>Step back</b><span id="step-back"></span></div></li>
     </ol>
     <div class="row mid"><button type="button" class="btn quiet" id="setupBack">Back</button><button type="button" class="btn go" id="camBtn">Turn on the camera</button></div>
     <p class="fine">Your browser will ask to use the camera. Choose Allow. The picture is only looked at here on this device: nothing is saved or sent.</p>

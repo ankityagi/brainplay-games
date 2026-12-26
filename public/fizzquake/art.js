@@ -259,8 +259,8 @@
     straw(x, px + len / 2, py, 0, len, u * 0.36, 'duck', 0);
   }
 
-  function glove(x, px, py, ang, s, side, hot) {
-    const k = KIND[side];
+  function glove(x, px, py, ang, s, side, hot, kind) {
+    const k = KIND[kind || side];
     const f = side === 'L' ? -1 : 1;
     x.save();
     x.translate(px, py);
@@ -306,6 +306,98 @@
     x.beginPath();
     x.ellipse(-s * 0.16, -s * 0.12, s * 0.2, s * 0.12, -0.5, 0, TAU);
     x.fill();
+    x.restore();
+  }
+
+  /** The candy pole that parts the screen for two players. */
+  function pole(x, px, h, w, t) {
+    x.save();
+    x.translate(px, 0);
+    x.beginPath();
+    x.rect(-w / 2, 0, w, h);
+    x.fillStyle = C.cream;
+    x.fill();
+    x.save();
+    x.clip();
+    for (let y = -w * 3 + ((t * w * 0.6) % (w * 2.4)), i = 0; y < h + w; y += w * 1.2, i++) {
+      if (i % 2) continue;
+      x.fillStyle = C.sun;
+      x.beginPath();
+      x.moveTo(-w / 2, y);
+      x.lineTo(w / 2, y + w * 0.6);
+      x.lineTo(w / 2, y + w * 1.8);
+      x.lineTo(-w / 2, y + w * 1.2);
+      x.fill();
+    }
+    const g = x.createLinearGradient(-w / 2, 0, w / 2, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0.5)');
+    g.addColorStop(0.4, 'rgba(255,255,255,0)');
+    g.addColorStop(1, 'rgba(42,13,69,0.4)');
+    x.fillStyle = g;
+    x.fillRect(-w / 2, 0, w, h);
+    x.restore();
+    x.lineWidth = Math.max(2, w * 0.12);
+    x.strokeStyle = C.ink;
+    x.strokeRect(-w / 2, -w, w, h + w * 2);
+    x.restore();
+  }
+
+  /** Two shoes walking backward, with arrows: "step back", for children who can't read it. */
+  function stepBack(x, px, py, s, t) {
+    x.save();
+    x.translate(px, py);
+    x.fillStyle = C.sun;
+    x.strokeStyle = C.ink;
+    x.lineWidth = s * 0.14;
+    x.beginPath();
+    x.roundRect(-s * 2.5, -s * 1.05, s * 5, s * 2.1, s * 0.6);
+    x.fill();
+    x.stroke();
+    for (const k of [-1, 1]) {
+      const lift = Math.max(0, Math.sin(t * 7 + (k > 0 ? Math.PI : 0)));
+      x.fillStyle = C.ink;
+      x.beginPath();
+      x.ellipse(k * s * 0.42, s * 0.12 - lift * s * 0.35, s * 0.27, s * 0.52, k * 0.14, 0, TAU);
+      x.fill();
+      x.fillStyle = C.lime;
+      x.beginPath();
+      x.ellipse(k * s * 0.42, -s * 0.12 - lift * s * 0.35, s * 0.17, s * 0.2, k * 0.14, 0, TAU);
+      x.fill();
+    }
+    x.restore();
+    for (const k of [-1, 1]) chevrons(x, px + k * s * 1.65, py, s * 0.62, 1, t, C.cream);
+  }
+
+  /**
+   * The shape a child steps back into: their picture shrinks as they walk away from the screen, until
+   * it fits. u: the right torso size in pixels; ok: 0 to 1, how long it has fitted.
+   */
+  function fitShape(x, px, py, u, ok, t) {
+    const good = ok > 0;
+    x.save();
+    x.translate(px, py);
+    const path = (grow) => {
+      const g = u * grow;
+      x.beginPath();
+      x.arc(0, -u * 0.72, u * 0.47 + g, Math.PI * 0.8, Math.PI * 2.2);
+      x.quadraticCurveTo(u * 0.75 + g, -u * 0.12 - g * 0.4, u * 0.78 + g, u * 0.35);
+      x.lineTo(u * 0.72 + g, u * 2.7);
+      x.lineTo(-u * 0.72 - g, u * 2.7);
+      x.lineTo(-u * 0.78 - g, u * 0.35);
+      x.quadraticCurveTo(-u * 0.75 - g, -u * 0.12 - g * 0.4, -Math.cos(Math.PI * 0.2) * (u * 0.47 + g), -u * 0.72 + Math.sin(Math.PI * 0.2) * (u * 0.47 + g));
+      x.closePath();
+    };
+    path(0.12 + 0.05 * Math.sin(t * 6));
+    x.lineJoin = 'round';
+    x.fillStyle = good ? 'rgba(169,238,59,0.28)' : 'rgba(255,180,31,0.14)';
+    x.fill();
+    x.lineWidth = u * 0.2;
+    x.strokeStyle = C.ink;
+    x.stroke();
+    x.lineWidth = u * 0.11;
+    x.strokeStyle = good ? C.lime : C.sun;
+    if (!good) { x.setLineDash([u * 0.34, u * 0.22]); x.lineDashOffset = -t * u * 0.6; }
+    x.stroke();
     x.restore();
   }
 
@@ -629,8 +721,9 @@
   }
 
   // ---- the dancer on the start screen ---------------------------------------------------------
-  /** p: the 17 points in screen pixels; u: torso in pixels. A bottle-cap kid made of taffy. */
-  function dancer(x, p, u, t) {
+  /** p: the 17 points in screen pixels; u: torso in pixels; look: the jumper's color. A bottle-cap kid made of taffy. */
+  function dancer(x, p, u, t, look) {
+    const shirt = look || C.sun;
     const line = (pts, w, col) => {
       x.lineWidth = w;
       x.strokeStyle = col;
@@ -673,7 +766,7 @@
     x.lineWidth = u * 0.11;
     x.strokeStyle = C.ink;
     x.stroke();
-    x.fillStyle = C.sun;
+    x.fillStyle = shirt;
     x.fill();
     x.save();
     body();
@@ -684,7 +777,7 @@
     x.fillRect(mx - u, my + u * 0.66, u * 2, u * 0.17);
     x.restore();
     for (const [s, e, w] of [[5, 7, 9], [6, 8, 10]]) line([p[s], p[e], p[w]], u * 0.32, C.ink);
-    for (const [s, e, w] of [[5, 7, 9], [6, 8, 10]]) line([p[s], p[e], p[w]], u * 0.21, C.sun);
+    for (const [s, e, w] of [[5, 7, 9], [6, 8, 10]]) line([p[s], p[e], p[w]], u * 0.21, shirt);
     // head
     const hx = p[0].x, hy = p[0].y - u * 0.06, r = u * 0.45;
     x.fillStyle = '#ffb99a';
@@ -726,5 +819,5 @@
     x.restore();
   }
 
-  root.FizzArt = { C, KIND, FONT, bubble, straw, pad, timer, chevrons, words, raft, beam, glove, bigFizz, createFx, foam, shade, volcano, gauge, dancer };
+  root.FizzArt = { C, KIND, FONT, bubble, straw, pad, timer, chevrons, words, raft, beam, glove, bigFizz, createFx, foam, shade, volcano, gauge, dancer, pole, stepBack, fitShape };
 })(typeof window !== 'undefined' ? window : globalThis);

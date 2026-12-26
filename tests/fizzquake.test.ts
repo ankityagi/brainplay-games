@@ -9,7 +9,7 @@ const read = (f: string) => readFileSync(resolve(DIR, f), 'utf8');
 interface Point { x: number; y: number; score: number }
 interface Note { id: number; t: number; beat: number; kind: 'hand' | 'jump' | 'duck'; lane: string; state: string }
 interface Body {
-  seen: boolean; unit: number; ducking: boolean; inAir: boolean; handsUpFor: number;
+  seen: boolean; unit: number; size: number; arm: number; ducking: boolean; inAir: boolean; handsUpFor: number;
   anchor: { x: number; y: number }; events: { type: string }[];
 }
 interface State {
@@ -22,11 +22,12 @@ interface Pose { beat?: number; boss?: boolean; late?: number; clapAt?: number; 
 interface Fizz {
   FizzMoves: {
     createBody(): Body; update(b: Body, pts: Point[], t: number): Body; takeEvents(b: Body): { type: string }[];
-    spot(b: Body, view: View): string; tooClose(b: Body, view: View): boolean;
+    spot(b: Body, view: View, tall?: number): string; tooNear(b: Body, tall: number): number;
+    padAt(b: Body, lane: string): { x: number; y: number }; NEAR: { start: number; nudge: number; stop: number };
   };
   FizzEngine: {
     SPEEDS: Record<string, { beats: number }>; COUNT_IN: number; REST: number; LONG_REST: number;
-    makeRound(speed: string, round: number, seed: number, ease: number): State['chart'];
+    makeRound(speed: string, round: number, seed: number, ease: number, two?: boolean): State['chart'];
     createState(speed: string, round: number, seed: number, ease: number): State;
     sense(s: State, b: Body, e: { type: string }[], t: number): void; tick(s: State, t: number): void;
     drain(s: State): { type: string; rating?: string }[]; stars(s: State): number; nextEase(s: State, e: number): number; restAfter(r: number): number;
@@ -144,22 +145,81 @@ describe('Fizzquake', () => {
     expect([1, 2, 3, 4, 5, 6].map(E.restAfter)).toEqual([25, 25, 45, 25, 25, 45]);
   });
 
+  const view = { x0: 0, y0: 0, x1: 640, y1: 480 };
+  const stand = (x: number, y: number, u: number, b = M.createBody(), from = 0, o: Pose = { handsUp: true }) => {
+    for (let i = 0; i < 30; i++) M.update(b, D.place(D.pose(0, [], o), x, y, u), from + i / 20);
+    return b;
+  };
+
   it('knows when the child is too near, too far or out of the picture', () => {
-    const view = { x0: 0, y0: 0, x1: 640, y1: 480 };
-    const stand = (x: number, y: number, u: number) => {
-      const b = M.createBody();
-      for (let i = 0; i < 20; i++) M.update(b, D.place(D.pose(0, [], { handsUp: true }), x, y, u), i / 20);
-      return b;
-    };
     expect(M.spot(M.createBody(), view)).toBe('nobody');
     expect(M.spot(stand(320, 200, 90), view)).toBe('good');
     expect(stand(320, 200, 90).handsUpFor).toBeGreaterThan(0.5);
-    expect(M.spot(stand(320, 240, 220), view)).toBe('back');
+    expect(M.spot(stand(320, 240, 140), view)).toBe('back');
     expect(M.spot(stand(320, 240, 30), view)).toBe('closer');
     expect(M.spot(stand(90, 200, 90), view)).toBe('right');
     expect(M.spot(stand(560, 200, 90), view)).toBe('left');
-    expect(M.tooClose(stand(320, 240, 260), view)).toBe(true);
-    expect(M.tooClose(stand(320, 200, 90), view)).toBe(false);
+  });
+
+  it('notices a child who walks up to the screen during play, and when they are back', () => {
+    const b = stand(320, 200, 100);
+    expect(M.tooNear(b, 480)).toBe(0);
+    const levels = new Set<number>();
+    // two seconds of walking forward, arms swinging
+    for (let i = 0; i <= 60; i++) {
+      M.update(b, D.place(D.pose(i / 20, [], { boss: true }), 320, 200 + i, 100 + i), 2 + i / 20);
+      levels.add(M.tooNear(b, 480));
+    }
+    expect([...levels]).toEqual([0, 1, 2]);
+    stand(320, 200, 100, b, 6);
+    expect(b.size).toBeLessThan(M.NEAR.start * 480);
+    expect(M.tooNear(b, 480)).toBe(0);
+  });
+
+  it('does not take a duck, a jump or swinging arms for coming close', () => {
+    for (const speed of ['slow', 'fast']) {
+      const s = E.createState(speed, 5, 7, 0);
+      const b = M.createBody();
+      for (let t = -1; t < 40; t += 0.05) {
+        M.update(b, D.place(D.pose(t, s.notes, { beat: s.chart.beat }), 320, 200, 112), t);
+        expect(M.tooNear(b, 480), `${speed} ${t}`).toBe(0);
+      }
+    }
+  });
+
+  it('is not fooled when the model mixes up left and right for a moment', () => {
+    const s = E.createState('mid', 1, 7, 0);
+    s.boss.state = 'on';
+    const b = M.createBody();
+    for (let i = 0; i < 80; i++) {
+      const p = D.place(D.pose(0, [], {}), 320, 200, 80);
+      const mixed = p.slice();
+      if (i % 5 > 2) for (let k = 1; k < 17; k += 2) [mixed[k], mixed[k + 1]] = [p[k + 1], p[k]];
+      M.update(b, mixed, i / 20);
+      E.sense(s, b, M.takeEvents(b), i / 20);
+    }
+    expect(s.score).toBe(0);
+  });
+
+  it('hangs the bubbles nearer for shorter arms, so nobody has to walk to them', () => {
+    const long = stand(320, 200, 90);
+    const short = M.createBody();
+    for (let i = 0; i < 40; i++) {
+      const p = D.pose(i / 20, [], {});
+      M.update(short, D.place(p, 320, 200, 90), i / 20);
+    }
+    for (let i = 0; i < 40; i++) M.update(long, D.place(D.pose(1, [{ id: 0, t: 1, beat: 0, kind: 'hand', lane: 'MR', state: '' }], {}), 320, 200, 90), 3 + i / 20);
+    expect(long.arm).toBeGreaterThan(short.arm);
+    expect(M.padAt(long, 'MR').x).toBeGreaterThan(M.padAt(short, 'MR').x);
+  });
+
+  it('gives two players the same round, never with both arms wide', () => {
+    for (const speed of Object.keys(E.SPEEDS)) for (let round = 1; round < 8; round++) {
+      const a = E.makeRound(speed, round, 11, 0, true);
+      expect(E.makeRound(speed, round, 11, 0, true).notes).toEqual(a.notes);
+      expect(new Set(a.notes.map((n) => n.t)).size, `${speed} ${round}`).toBe(a.notes.length);
+    }
+    expect(E.makeRound('fast', 6, 11, 0).notes.length).toBeGreaterThan(new Set(E.makeRound('fast', 6, 11, 0).notes.map((n) => n.t)).size);
   });
 
   it('looks closer around the body once it has found one', () => {

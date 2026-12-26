@@ -28,18 +28,17 @@
   let trackerJob = null;
   let stream = null;
   let trackOn = 0;
-  let body = M.createBody();
+  let two = false; // one child or two
+  let kids = []; // the children playing: body, bubbles, score and place on the screen
+  const cam = { w: 0, h: 0 };
   let map = null;
   let game = null; // the round being played
   let trip = null; // everything since Play: rounds, moves, ease
   let pausedFor = '';
-  let goodFor = 0;
   let restUntil = 0;
   let restSteps = 0;
   let quake = 0;
   let silentFor = 0;
-  let bossHit = 0;
-  let popStep = 0;
   let wake = null;
   const rate = { n: 0, from: 0, fps: 0 };
 
@@ -53,6 +52,7 @@
     canvas.width = W;
     canvas.height = H;
     map = null;
+    placeKids();
     const title = document.querySelector('#home h1').getBoundingClientRect();
     if (title.height) sideTop = ((title.top + title.height * 0.5) * H) / cssH;
   }
@@ -141,7 +141,7 @@
     stream = null;
     video.srcObject = null;
     video.classList.remove('on');
-    body = M.createBody();
+    cam.w = cam.h = 0;
     stayAwake(false);
   }
 
@@ -162,10 +162,10 @@
     setTimeout(() => go(), 250);
   });
 
-  /** Looks at every camera picture the device has time for. */
+  /** Looks at every camera picture the device has time for, once for each child. */
   async function follow() {
     const me = ++trackOn;
-    tracker.forget();
+    for (const kid of kids) kid.eye.forget();
     rate.n = 0;
     rate.from = performance.now();
     let bad = 0;
@@ -174,31 +174,34 @@
       if (me !== trackOn) return;
       const vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || video.readyState < 2) continue;
+      cam.w = vw;
+      cam.h = vh;
       const seenAt = performance.now();
       const songAt = music.time() - age;
-      let pts;
-      try {
-        pts = await tracker.find(video, vw, vh);
-        bad = 0;
-      } catch (e) {
-        if (++bad > 20) { oops('tracker'); return; }
-        continue;
+      for (const kid of kids) {
+        let pts;
+        try {
+          // each child is looked for in their own half only, so the two can't be mixed up.
+          // The picture is a mirror: the left of the screen is the right of the camera's picture.
+          pts = kids.length > 1
+            ? await kid.eye.find(video, vw, vh, kid.index ? 0 : vw / 2, kid.index ? vw / 2 : vw)
+            : await kid.eye.find(video, vw, vh);
+          bad = 0;
+        } catch (e) {
+          if (++bad > 20) { oops('tracker'); return; }
+          continue;
+        }
+        if (me !== trackOn) return;
+        for (const p of pts) p.x = vw - p.x;
+        M.update(kid.body, pts, seenAt / 1000);
+        const events = M.takeEvents(kid.body);
+        if (screen === 'play' && game) {
+          E.sense(kid.state, kid.body, events, songAt);
+          react(kid);
+        }
       }
-      if (me !== trackOn) return;
-      if (!map || map.vw !== vw || map.vh !== vh) { map = Object.assign(S.fit(vw, vh, W, H), { vw, vh }); }
-      for (const p of pts) p.x = vw - p.x; // a mirror, like the picture on the screen
-      M.update(body, pts, seenAt / 1000);
       rate.n++;
       if (seenAt - rate.from > 1000) { rate.fps = (rate.n * 1000) / (seenAt - rate.from); rate.n = 0; rate.from = seenAt; }
-      sensed(songAt);
-    }
-  }
-
-  function sensed(songAt) {
-    const events = M.takeEvents(body);
-    if (screen === 'play' && game && !pausedFor) {
-      E.sense(game.state, body, events, songAt);
-      react();
     }
   }
 
@@ -221,16 +224,37 @@
     show('oops');
   }
 
+  const NAMES = ['Cherry', 'Blueberry'];
+  const KINDS = ['L', 'R'];
+  function makeKids() {
+    kids = (two ? [0, 1] : [0]).map((index) => ({
+      index, name: two ? NAMES[index] : '', kind: two ? KINDS[index] : '', eye: tracker.eye(), body: M.createBody(), state: null,
+      box: { x0: 0, x1: W }, score: 0, meter: 0, wins: 0, moves: { swats: 0, jumps: 0, ducks: 0, claps: 0 },
+      near: 0, nearFor: 0, stopFor: 0, drift: '', driftFor: 0, goodFor: 0, bossHit: 0, popStep: index * 3, cued: new Set(),
+    }));
+    placeKids();
+  }
+  function placeKids() {
+    for (const kid of kids) kid.box = two ? { x0: (kid.index * W) / 2, x1: ((kid.index + 1) * W) / 2 } : { x0: 0, x1: W };
+  }
+  /** The part of the camera picture that belongs to a child, with no zoom. */
+  function viewOf(kid) {
+    const v = S.fit(cam.w, cam.h, W, H).view;
+    if (!two) return v;
+    return kid.index ? { x0: cam.w / 2, y0: v.y0, x1: v.x1, y1: v.y1 } : { x0: v.x0, y0: v.y0, x1: cam.w / 2, y1: v.y1 };
+  }
+  const spotOf = (kid) => M.spot(kid.body, viewOf(kid), cam.h);
+
   async function turnOn() {
     music.start();
     if (window.speechSynthesis && !save.muted) say('Here we go!', true); // a tap is needed once before the voice may speak
     show('load');
     try {
-      const cam = openCamera();
-      cam.catch(() => {});
+      const camera = openCamera();
+      camera.catch(() => {});
       const job = getTracker();
       job.catch(() => {});
-      await cam;
+      await camera;
       $('loadNote').textContent = 'The first time takes a little longer. After that it works without the internet.';
       await job;
     } catch (e) {
@@ -240,7 +264,10 @@
     }
     if (screen !== 'load') return;
     video.classList.add('on');
-    trip = { speed: save.speed, seed: (Date.now() % 100000) + 1, round: 1, ease: 0, score: 0, meter: 0, moves: { swats: 0, jumps: 0, ducks: 0, claps: 0 }, rounds: 0 };
+    cam.w = video.videoWidth;
+    cam.h = video.videoHeight;
+    trip = { speed: save.speed, seed: (Date.now() % 100000) + 1, round: 1, ease: 0, rounds: 0 };
+    makeKids();
     stayAwake(true);
     startCheck();
     follow();
@@ -257,40 +284,64 @@
     lower: 'Tip the screen down a little',
     good: 'Both hands up to start!',
   };
+  const spoken = (spot) => (spot === 'left' || spot === 'right' ? 'Step to the middle' : SPOT_SAY[spot]);
   function startCheck() {
-    goodFor = 0;
+    for (const kid of kids) { kid.goodFor = 0; kid.body.handsUpFor = 0; }
     music.play({ tune: 0, beat: 0.8, calm: true });
     show('check');
   }
   function runCheck(dt) {
-    if (!map) { $('checkSay').textContent = 'Looking for you'; return; }
-    const spot = M.spot(body, map.view);
-    const text = SPOT_SAY[spot];
+    let text = '';
+    if (two && cam.h >= cam.w) {
+      text = 'Turn the screen on its side for two players';
+      say(text);
+    } else {
+      let ready = 0;
+      for (const kid of kids) {
+        kid.spot = spotOf(kid);
+        const good = kid.spot === 'good';
+        // small wobbles out of the good spot are forgiven once the hands are up
+        if (kid.body.handsUpFor > 0.55 && (good || kid.goodFor > 0.4)) ready++;
+        kid.goodFor = good ? kid.goodFor + dt : Math.max(0, kid.goodFor - dt);
+      }
+      if (ready === kids.length) { hush(); snd.go(); startRound(); return; }
+      const lost = kids.find((kid) => kid.spot !== 'good');
+      if (two && lost) {
+        text = lost.spot === 'nobody' ? `${lost.name}, stand on ${lost.index ? 'the right' : 'the left'}` : `${lost.name}: ${SPOT_SAY[lost.spot].toLowerCase()}`;
+        say(lost.spot === 'nobody' ? text : `${lost.name}, ${spoken(lost.spot)}`);
+      } else {
+        text = lost ? SPOT_SAY[lost.spot] : two ? 'Everybody, both hands up!' : SPOT_SAY.good;
+        say(lost ? spoken(lost.spot) : text);
+      }
+    }
     if ($('checkSay').textContent !== text) $('checkSay').textContent = text;
-    say(spot === 'left' || spot === 'right' ? 'Step to the middle' : text);
     $('speedNote').textContent = rate.fps ? `Following you ${Math.round(rate.fps)} times a second${rate.fps < 12 ? '. That is slow here: try Small Fizz' : ''}` : 'Getting started';
-    // small wobbles out of the good spot are forgiven once the hands are up
-    if (body.handsUpFor > 0.55 && (spot === 'good' || goodFor > 0.4)) { hush(); snd.go(); startRound(); return; }
-    goodFor = spot === 'good' ? goodFor + dt : Math.max(0, goodFor - dt);
   }
 
   // ---- rounds -----------------------------------------------------------------------------------
   function startRound() {
-    const state = E.createState(trip.speed, trip.round, trip.seed, trip.ease, { score: trip.score, meter: trip.meter });
-    game = { state, cued: new Set(), startedAt: performance.now() };
+    for (const kid of kids) {
+      kid.state = E.createState(trip.speed, trip.round, trip.seed, trip.ease, { score: kid.score, meter: kid.meter }, two);
+      kid.cued.clear();
+      kid.near = kid.nearFor = kid.stopFor = kid.driftFor = 0;
+      kid.drift = '';
+    }
+    const { chart } = kids[0].state;
+    game = { chart };
     fx.clear();
     pausedFor = '';
-    popStep = 0;
-    music.play({ tune: trip.round - 1, beat: state.chart.beat, countIn: E.COUNT_IN, bossBeat: Math.round(state.chart.bossFrom / state.chart.beat), lead: 0.4 });
+    music.play({ tune: trip.round - 1, beat: chart.beat, countIn: E.COUNT_IN, bossBeat: Math.round(chart.bossFrom / chart.beat), lead: 0.4 });
     show('play');
   }
 
   const RATING = { super: ['Super!', '#a9ee3b'], great: ['Great!', '#fff'], pop: ['Pop!', '#fff4da'], soft: ['Swat it!', '#ffb41f'], clap: ['Pop!', '#fff4da'] };
-  /** Turns what the rules decided into splashes and sounds. */
-  function react() {
-    const s = game.state;
+  /** Turns what the rules decided for one child into splashes and sounds. */
+  function react(kid) {
+    const s = kid.state, body = kid.body;
     if (!map || !body.anchor) { E.drain(s); return; }
     const u = body.unit * map.k;
+    const w = kid.box.x1 - kid.box.x0, cx = (kid.box.x0 + kid.box.x1) / 2;
+    const bossY = H * (two ? 0.24 : 0.2);
     for (const e of E.drain(s)) {
       if (e.type === 'pop' || e.type === 'miss') {
         const n = e.note;
@@ -298,74 +349,120 @@
         at.y = Math.max(at.y, H * 0.12);
         if (e.type === 'miss') { fx.dud(at.x, at.y, u * 0.36); snd.miss(); continue; }
         const big = n.kind !== 'hand';
-        fx.splash(at.x, at.y, u * (big ? 0.5 : 0.38), big ? n.kind : n.lane[1], big);
+        fx.splash(at.x, at.y, u * (big ? 0.5 : 0.38), big ? n.kind : kid.kind || n.lane[1], big);
         const [word, color] = RATING[e.rating];
         fx.text(word, at.x, at.y - u * 0.3, u * 0.36, color);
         if (e.rating === 'soft') snd.soft();
-        else snd.pop(popStep++, big || e.rating === 'super');
+        else snd.pop(kid.popStep++, big || e.rating === 'super');
         if (big) quake = Math.max(quake, 0.7);
-        if (e.combo > 0 && e.combo % 10 === 0 && e.rating !== 'soft') { fx.text(`${e.combo} in a row!`, W / 2, H * 0.6, H * 0.075, '#a9ee3b', 1.2); fx.confetti(W, H, 24); }
-      } else if (e.type === 'meterFull') { snd.full(); say('Big clap!'); }
-      else if (e.type === 'bigClap') { quake = 1; snd.quake(); fx.confetti(W, H, 70); fx.text('FIZZQUAKE!', W / 2, H * 0.42, Math.min(H * 0.16, W * 0.13), '#ffb41f', 1.3); }
+        if (e.combo > 0 && e.combo % 10 === 0 && e.rating !== 'soft') { fx.text(`${e.combo} in a row!`, cx, H * 0.6, Math.min(H * 0.075, w * 0.1), '#a9ee3b', 1.2); fx.confetti(W, H, 24); }
+      } else if (e.type === 'meterFull') { snd.full(); say(two ? `${kid.name}, big clap!` : 'Big clap!'); }
+      else if (e.type === 'bigClap') { quake = 1; snd.quake(); fx.confetti(W, H, 70); fx.text('FIZZQUAKE!', cx, H * 0.42, Math.min(H * 0.16, w * 0.13), '#ffb41f', 1.3); }
       else if (e.type === 'bossIn') { snd.bossIn(); quake = 0.6; }
-      else if (e.type === 'bossHit') { bossHit = 1; snd.bossHit(); fx.splash(W / 2 + (Math.random() - 0.5) * H * 0.3, H * 0.2 + (Math.random() - 0.5) * H * 0.2, H * 0.04, 'boss', false); }
-      else if (e.type === 'bossPop') { quake = 1; snd.quake(); snd.cheer(); fx.splash(W / 2, H * 0.2, H * 0.14, 'boss', true); fx.confetti(W, H, 120); fx.text('Popped!', W / 2, H * 0.4, H * 0.15, '#fff', 1.6); }
-      else if (e.type === 'over') endRound();
+      else if (e.type === 'bossHit') { kid.bossHit = 1; snd.bossHit(); fx.splash(cx + (Math.random() - 0.5) * H * 0.2, bossY + (Math.random() - 0.5) * H * 0.2, H * 0.04, 'boss', false); }
+      else if (e.type === 'bossPop') { quake = 1; snd.quake(); snd.cheer(); fx.splash(cx, bossY, H * 0.14, 'boss', true); fx.confetti(W, H, 120); fx.text('Popped!', cx, H * 0.4, Math.min(H * 0.15, w * 0.17), '#fff', 1.6); }
     }
   }
 
   function playFrame(dt) {
-    const s = game.state;
     const t = music.time();
-    if (!pausedFor) {
-      E.tick(s, t);
-      react();
-      if (screen !== 'play') return;
-      for (const n of s.notes) {
-        if (n.kind === 'hand' || n.state !== 'wait' || game.cued.has(n.id) || n.t - t > s.chart.beat) continue;
-        game.cued.add(n.id);
+    for (const kid of kids) {
+      E.tick(kid.state, t);
+      react(kid);
+    }
+    if (kids.every((kid) => kid.state.over)) { endRound(); return; }
+    for (const kid of kids) {
+      for (const n of kid.state.notes) {
+        if (n.kind === 'hand' || n.state !== 'wait' || kids[0].cued.has(n.id) || n.t - t > game.chart.beat) continue;
+        kids[0].cued.add(n.id);
         if (n.kind === 'jump') snd.jumpCue();
         else snd.duckCue();
       }
-      // a phone call or another app can take the sound away, and the clock with it
-      silentFor = music.running() ? 0 : silentFor + dt;
-      if (silentFor > 1.5) pause('button');
-      else if (body.lostFor > 2.2) pause('lost');
-      else if (map && M.tooClose(body, map.view)) pause('close');
-    } else if (pausedFor === 'lost' && body.seen && body.lostFor === 0 && map && !M.tooClose(body, map.view)) {
-      goodFor += dt;
-      if (goodFor > 0.8) resume();
-    } else if (pausedFor === 'close' && map && body.seen && !M.tooClose(body, map.view) && body.unit < 0.4 * (map.view.y1 - map.view.y0)) {
-      goodFor += dt;
-      if (goodFor > 0.8) resume();
-    } else goodFor = 0;
+    }
+    // a phone call or another app can take the sound away, and the clock with it
+    silentFor = music.running() ? 0 : silentFor + dt;
+    if (silentFor > 1.5) { pause('button'); return; }
+    for (const kid of kids) {
+      const near = M.tooNear(kid.body, cam.h);
+      kid.nearFor = near ? kid.nearFor + dt : Math.max(0, kid.nearFor - dt * 2);
+      kid.stopFor = near === 2 ? kid.stopFor + dt : 0;
+      if (kid.stopFor > 0.45) { stepBack(); return; }
+      if (kid.nearFor > 0.4 && !kid.near) { kid.near = 1; snd.duckCue(); say(`${two ? `${kid.name}, s` : 'S'}tep back`); }
+      if (!kid.nearFor) kid.near = 0;
+      // drifting out of the side of the picture, or into the other child's half
+      const spot = near || !kid.body.seen ? '' : spotOf(kid);
+      kid.driftFor = spot === 'left' || spot === 'right' ? kid.driftFor + dt : 0;
+      kid.drift = kid.driftFor > 0.7 ? spot : '';
+      if (kid.body.lostFor > 2.2) { pause('lost', kid); return; }
+    }
   }
+
+  /**
+   * Too close: the music and the bubbles stop, and a glowing shape shows where to stand. The picture
+   * stops zooming, so children see themselves shrink into the shape as they walk back.
+   */
+  let backFor = 0;
+  let backOk = 0;
+  function stepBack() {
+    pausedFor = 'close';
+    backFor = backOk = 0;
+    for (const kid of kids) kid.near = 0;
+    music.hold();
+    say('Too close! Walk back into the shape', true);
+    show('back');
+  }
+  const farEnough = (kid) => kid.body.seen && kid.body.lostFor === 0 && kid.body.size < M.NEAR.start * cam.h;
+  function runBack(dt) {
+    backFor += dt;
+    backOk = kids.every(farEnough) ? backOk + dt : 0;
+    if (backOk > 0.8) { hush(); resume(); return; }
+    if (backFor > 6) { backFor = 0; backTimes++; say('Walk back into the shape'); }
+    if (backTimes > 3) { backTimes = 0; show('play'); pausedFor = ''; pause('button'); }
+  }
+  let backTimes = 0;
 
   const PAUSE = {
     lost: ['Where did you go?', 'Come back in front of the camera and the music starts again.'],
-    close: ['Too close!', 'Step back, so you don\'t bump the screen.'],
     button: ['Paused', 'Take your time.'],
   };
-  function pause(why) {
+  function pause(why, kid) {
     if (screen !== 'play' || pausedFor) return;
     pausedFor = why;
     silentFor = 0;
-    goodFor = 0;
+    for (const k of kids) k.goodFor = 0;
     music.hold();
-    $('pauseTitle').textContent = PAUSE[why][0];
-    $('pauseSay').textContent = PAUSE[why][1];
-    if (why !== 'button') say(why === 'lost' ? 'Come back in front of the camera' : 'Too close. Step back', true);
+    $('pauseTitle').textContent = why === 'lost' && two ? `Where did you go, ${kid.name}?` : PAUSE[why][0];
+    $('pauseSay').textContent = why === 'lost' && two ? `Come back to the ${kid.index ? 'right' : 'left'} side and the music starts again.` : PAUSE[why][1];
+    if (why === 'lost') say(two ? `${kid.name}, come back to the ${kid.index ? 'right' : 'left'}` : 'Come back in front of the camera', true);
     show('pause');
+  }
+  function runPause(dt) {
+    if (pausedFor !== 'lost') return;
+    let back = 0;
+    for (const kid of kids) {
+      kid.goodFor = farEnough(kid) ? kid.goodFor + dt : 0;
+      if (kid.goodFor > 0.8) back++;
+    }
+    if (back === kids.length) resume();
   }
   function resume() {
     if (!game) return;
     pausedFor = '';
+    backTimes = 0;
+    for (const kid of kids) kid.nearFor = kid.stopFor = 0;
     music.go();
     show('play');
   }
 
-  const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.800l3.050 6.500 7.150.900-5.250 4.900 1.350 7.050L12 17.700l-6.300 3.450 1.350-7.050L1.800 9.200l7.150-.900z"/></svg>';
+  const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.05 6.5 7.15.9-5.25 4.9 1.35 7.05L12 17.7l-6.3 3.45 1.35-7.05L1.8 9.2l7.15-.9z"/></svg>';
+  function drawStars(el, n) {
+    el.innerHTML = STAR.repeat(3);
+    [...el.children].forEach((s, i) => s.classList.toggle('on', i < n));
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', `${n} of 3 stars`);
+  }
   const tally = (el, items) => {
+    el.className = 'tally';
     el.textContent = '';
     for (const [n, label] of items) {
       const d = document.createElement('div');
@@ -376,28 +473,61 @@
     }
   };
   const plural = (n, one, many) => (n === 1 ? one : many);
+  /** The two children's results next to each other. */
+  function versus(el, rows) {
+    el.className = 'versus';
+    el.textContent = '';
+    rows.forEach((row, i) => {
+      const d = document.createElement('div');
+      d.dataset.side = String(i);
+      const name = document.createElement('h3');
+      name.textContent = NAMES[i];
+      d.append(name);
+      if (row.stars !== undefined) {
+        const st = document.createElement('div');
+        st.className = 'stars';
+        drawStars(st, row.stars);
+        d.append(st);
+      }
+      const b = document.createElement('b');
+      b.textContent = String(row.points);
+      const p = document.createElement('p');
+      p.textContent = row.line;
+      d.append(b, p);
+      el.append(d);
+    });
+  }
+  const moveLine = (m) => `${m.swats} ${plural(m.swats, 'swat', 'swats')}, ${m.jumps} ${plural(m.jumps, 'jump', 'jumps')}`;
 
   function endRound() {
-    const s = game.state;
-    const stars = E.stars(s);
-    trip.score = s.score;
-    trip.meter = s.meter;
+    const stars = kids.map((kid) => E.stars(kid.state));
+    const gained = kids.map((kid) => kid.state.score - kid.state.startScore);
+    for (const kid of kids) {
+      kid.score = kid.state.score;
+      kid.meter = kid.state.meter;
+      for (const k of Object.keys(kid.moves)) kid.moves[k] += kid.state.moves[k];
+    }
     trip.rounds++;
-    for (const k of Object.keys(trip.moves)) trip.moves[k] += s.moves[k];
-    trip.ease = E.nextEase(s, trip.ease);
-    const better = trip.score > (save.best[trip.speed] || 0);
-    if (better) { save.best[trip.speed] = trip.score; keep(); }
-    $('restTitle').textContent = stars === 3 ? 'What a quake!' : stars === 2 ? 'Fizztastic!' : stars === 1 ? 'Nice popping!' : 'Good warm-up!';
-    $('restStars').innerHTML = STAR.repeat(3);
-    [...$('restStars').children].forEach((el, i) => el.classList.toggle('on', i < stars));
-    $('restStars').setAttribute('role', 'img');
-    $('restStars').setAttribute('aria-label', `${stars} of 3 stars`);
-    tally($('restTally'), [
-      [s.moves.swats, plural(s.moves.swats, 'swat', 'swats')],
-      [s.moves.jumps, plural(s.moves.jumps, 'jump', 'jumps')],
-      [s.moves.ducks + s.moves.claps, 'ducks and claps'],
-      [s.score, 'points'],
-    ]);
+    // two children keep one stream, so it eases off for whoever finds it harder
+    trip.ease = Math.min(...kids.map((kid) => E.nextEase(kid.state, trip.ease)));
+    $('restStars').hidden = two;
+    if (two) {
+      const won = gained[0] === gained[1] ? -1 : gained[0] > gained[1] ? 0 : 1;
+      if (won >= 0) kids[won].wins++;
+      $('restTitle').textContent = won < 0 ? 'A tie! Great popping!' : `${NAMES[won]} wins this round!`;
+      versus($('restTally'), kids.map((kid, i) => ({ stars: stars[i], points: gained[i], line: moveLine(kid.state.moves) })));
+    } else {
+      const s = kids[0].state;
+      if (s.score > (save.best[trip.speed] || 0)) { save.best[trip.speed] = s.score; keep(); }
+      $('restTitle').textContent = stars[0] === 3 ? 'What a quake!' : stars[0] === 2 ? 'Fizztastic!' : stars[0] === 1 ? 'Nice popping!' : 'Good warm-up!';
+      drawStars($('restStars'), stars[0]);
+      tally($('restTally'), [
+        [s.moves.swats, plural(s.moves.swats, 'swat', 'swats')],
+        [s.moves.jumps, plural(s.moves.jumps, 'jump', 'jumps')],
+        [s.moves.ducks + s.moves.claps, 'ducks and claps'],
+        [s.score, 'points'],
+      ]);
+    }
     snd.cheer();
     const rest = E.restAfter(trip.round);
     trip.round++;
@@ -406,8 +536,8 @@
     restUntil = performance.now() + rest * 1000;
     restSteps = 0;
     music.play({ tune: trip.round - 2, beat: 0.84, calm: true, lead: 1.2 });
-    say(rest > E.REST ? 'Great job. Time for a drink of water.' : 'Great job. Shake out your arms and breathe.', true);
-    body.handsUpFor = 0;
+    say(`${two ? $('restTitle').textContent : 'Great job.'} ${rest > E.REST ? 'Time for a drink of water.' : 'Shake out your arms and breathe.'}`, true);
+    for (const kid of kids) kid.body.handsUpFor = 0;
     show('rest');
   }
 
@@ -421,13 +551,13 @@
     // a real rest first; a grown-up can still press the button
     $('restGo').hidden = left > (long ? 25 : 12);
     if (left <= 0 && restSteps === 0) { restSteps = 1; say('Both hands up for the next round!', true); }
-    if (left <= 0 && body.seen && body.handsUpFor > 0.55) nextRound();
+    if (left <= 0 && kids.every((kid) => kid.body.seen && kid.body.handsUpFor > 0.55)) nextRound();
     if (left < -90) finish(); // everyone has wandered off: turn the camera off
   }
   function nextRound() {
     hush();
     snd.go();
-    if (map && M.spot(body, map.view) === 'good') startRound();
+    if (kids.every((kid) => spotOf(kid) === 'good')) startRound();
     else startCheck();
   }
 
@@ -440,11 +570,19 @@
     game = null;
     fx.clear();
     if (!trip || !trip.rounds) { show('home'); return; }
-    const m = trip.moves;
-    $('doneTitle').textContent = `You played ${trip.rounds} ${plural(trip.rounds, 'round', 'rounds')}!`;
-    tally($('doneTally'), [[m.swats, plural(m.swats, 'swat', 'swats')], [m.jumps, plural(m.jumps, 'jump', 'jumps')], [m.ducks, plural(m.ducks, 'duck', 'ducks')], [m.claps, plural(m.claps, 'big clap', 'big claps')]]);
-    const best = save.best[trip.speed] || 0;
-    $('doneSay').textContent = trip.score >= best && best > 0 ? `${trip.score} points. That's your best ${E.SPEEDS[trip.speed].name} yet!` : `${trip.score} points. Your best is ${best}.`;
+    const rounds = `${trip.rounds} ${plural(trip.rounds, 'round', 'rounds')}`;
+    if (two) {
+      const [a, b] = kids;
+      $('doneTitle').textContent = a.score === b.score ? 'It\'s a tie!' : `${a.score > b.score ? a.name : b.name} is the Fizz champion!`;
+      versus($('doneTally'), kids.map((kid) => ({ points: kid.score, line: `${moveLine(kid.moves)}, won ${kid.wins}` })));
+      $('doneSay').textContent = `You played ${rounds} together.`;
+    } else {
+      const m = kids[0].moves, score = kids[0].score;
+      $('doneTitle').textContent = `You played ${rounds}!`;
+      tally($('doneTally'), [[m.swats, plural(m.swats, 'swat', 'swats')], [m.jumps, plural(m.jumps, 'jump', 'jumps')], [m.ducks, plural(m.ducks, 'duck', 'ducks')], [m.claps, plural(m.claps, 'big clap', 'big claps')]]);
+      const best = save.best[trip.speed] || 0;
+      $('doneSay').textContent = score >= best && best > 0 ? `${score} points. That's your best ${E.SPEEDS[trip.speed].name} yet!` : `${score} points. Your best is ${best}.`;
+    }
     show('done');
   }
 
@@ -487,23 +625,67 @@
     ctx.restore();
   }
 
-  function drawCheck(clock) {
+  /** Where a child should end up on the unzoomed picture, and how big. */
+  function rightSize(kid) {
+    const k = map.k;
+    const half = kid.box.x1 - kid.box.x0;
+    return Math.min(0.21 * cam.h * k, half / 4);
+  }
+  function drawSpots(clock, okFor) {
     ctx.clearRect(0, 0, W, H);
     A.shade(ctx, W, H);
-    if (map && body.seen && body.anchor) {
-      const u = body.unit * map.k;
-      const c = S.put(map, body.anchor);
-      const good = M.spot(body, map.view) === 'good';
-      for (const lane of ['HL', 'HR']) A.pad(ctx, c.x + M.PADS[lane].x * u, c.y + M.PADS[lane].y * u, u * 0.42, lane[1], good ? 1 : 0.1, 0.5 + 0.5 * Math.sin(clock * 6));
-      for (const side of ['L', 'R']) {
+    if (two) A.pole(ctx, W / 2, H, Math.min(W * 0.018, H * 0.03), clock);
+    if (!map) return;
+    for (const kid of kids) {
+      const { body } = kid;
+      const cx = (kid.box.x0 + kid.box.x1) / 2;
+      const u = rightSize(kid);
+      const ok = okFor(kid);
+      const x = !two && body.seen && ok ? S.put(map, body.anchor).x : cx;
+      A.fitShape(ctx, x, body.seen && ok ? S.put(map, body.anchor).y : H * 0.4, body.seen && ok ? body.unit * map.k : u, ok ? 1 : 0, clock);
+      if (body.seen && body.anchor) for (const side of ['L', 'R']) {
         const hd = body.hands[side];
         if (!hd) continue;
         const q = S.put(map, hd);
-        A.glove(ctx, q.x, q.y, 0, Math.max(u * 0.31, H * 0.026), side, 0);
+        A.glove(ctx, q.x, q.y, 0, Math.max(body.unit * map.k * 0.31, H * 0.03), side, 0, kid.kind);
       }
-      if (good) A.chevrons(ctx, c.x, c.y - 1.75 * u, u * 0.3, -1, clock, A.C.lime);
+      if (body.seen && !farEnough(kid)) A.stepBack(ctx, cx, H * 0.6, Math.min(H * 0.1, (kid.box.x1 - kid.box.x0) * 0.13), clock);
+      if (two) A.words(ctx, kid.name, cx, H * 0.06, Math.min(H * 0.07, W * 0.045), A.KIND[kid.kind].a, {});
+    }
+  }
+  function drawCheck(clock) {
+    drawSpots(clock, (kid) => kid.spot === 'good');
+    if (map) for (const kid of kids) {
+      const { body } = kid;
+      if (!body.seen || !body.anchor) continue;
+      const u = body.unit * map.k;
+      const c = S.put(map, body.anchor);
+      if (kid.spot === 'good') {
+        for (const lane of ['HL', 'HR']) { const p = S.put(map, M.padAt(body, lane)); A.pad(ctx, p.x, p.y, u * 0.42, kid.kind || lane[1], 1, 0.5 + 0.5 * Math.sin(clock * 6)); }
+        A.chevrons(ctx, c.x, c.y - 1.9 * u, u * 0.3, -1, clock, A.C.lime);
+      } else if (kid.spot === 'left' || kid.spot === 'right') sideArrow(kid, clock);
     }
     A.foam(ctx, W, H, H * 0.93, clock, 0.2);
+  }
+  function sideArrow(kid, clock) {
+    const way = (kid.drift || kid.spot) === 'left' ? -1 : 1;
+    ctx.save();
+    ctx.translate((kid.box.x0 + kid.box.x1) / 2, H * 0.7);
+    ctx.rotate((way * Math.PI) / 2);
+    A.chevrons(ctx, 0, 0, Math.min(H * 0.12, W * 0.08), -1, clock, A.C.sun);
+    ctx.restore();
+  }
+  /** Keeps the camera picture under the drawing: a mirror, moved and scaled like the bubbles. */
+  function placeVideo() {
+    const d = W / window.innerWidth;
+    if (cam.shownW !== cam.w || cam.shownH !== cam.h) {
+      cam.shownW = cam.w;
+      cam.shownH = cam.h;
+      video.style.width = `${cam.w}px`;
+      video.style.height = `${cam.h}px`;
+    }
+    const k = map.k / d;
+    video.style.transform = `translate(${((map.ox + cam.w * map.k) / d).toFixed(1)}px, ${(map.oy / d).toFixed(1)}px) scale(${(-k).toFixed(4)}, ${k.toFixed(4)})`;
   }
 
   let last = performance.now();
@@ -518,16 +700,27 @@
       if (slowFor > 2 && sharp > 0.5) { sharp -= 0.25; slowFor = 0; size(); }
     }
     quake = Math.max(0, quake - dt * 2.2);
-    bossHit = Math.max(0, bossHit - dt * 5);
-    if (map && (map.w !== W || map.h !== H)) map = null;
+    for (const kid of kids) kid.bossHit = Math.max(0, kid.bossHit - dt * 5);
+    if (stream && cam.w && kids.length) {
+      // no zoom while children find their place, so walking back makes them look smaller
+      const plain = screen === 'check' || screen === 'back';
+      map = S.follow(map, plain ? [] : kids.map((kid) => kid.body), cam.w, cam.h, W, H, dt);
+      placeVideo();
+    }
     if (screen === 'home' || screen === 'setup' || screen === 'load' || screen === 'done' || screen === 'oops') drawHome(clock, dt);
-    else if (screen === 'check') { drawCheck(clock); runCheck(dt); }
-    else if ((screen === 'play' || screen === 'pause') && game) {
-      playFrame(dt);
-      if (game && (screen === 'play' || screen === 'pause')) {
+    else if (screen === 'check') { runCheck(dt); if (screen === 'check') drawCheck(clock); }
+    else if (screen === 'back') {
+      drawSpots(clock, farEnough);
+      A.words(ctx, 'Step back!', W / 2, H * 0.86, Math.min(H * 0.15, W * 0.13), backOk ? A.C.lime : A.C.sun, { max: W * 0.9 });
+      runBack(dt);
+    } else if ((screen === 'play' || screen === 'pause') && game) {
+      if (screen === 'play') playFrame(dt);
+      else runPause(dt);
+      if (game && map && (screen === 'play' || screen === 'pause')) {
         ctx.clearRect(0, 0, W, H);
         A.shade(ctx, W, H);
-        if (map && body.anchor) S.draw(ctx, { state: game.state, body, map, t: music.time(), clock, fx, dt: pausedFor ? 0 : dt, quake: calm.matches ? 0 : quake, bossHit, safeRight: 76 * (W / window.innerWidth) * 1.75 });
+        S.draw(ctx, { players: kids, map, t: music.time(), clock, fx, dt: pausedFor ? 0 : dt, quake: calm.matches ? 0 : quake, safeRight: 76 * (W / window.innerWidth) * 1.75 });
+        for (const kid of kids) if (kid.drift) sideArrow(kid, clock);
       }
     } else if (screen === 'rest') {
       ctx.clearRect(0, 0, W, H);
@@ -538,8 +731,13 @@
     }
   }
 
+  const STEPS = {
+    space: ['Two big steps clear all around you. No toys, table corners or little ones close by.', 'Hold both arms out. If your fingers touch, move further apart. Keep the floor clear all around.'],
+    back: ['Three big steps, about 6 feet. Put tape on the floor there, so you know where to stay.', 'Four big steps, about 8 feet. Put tape on the floor for each of you, so you know where to stay.'],
+  };
   /** The three little pictures on the get-ready screen. */
   function drawSteps() {
+    for (const k of Object.keys(STEPS)) $(`step-${k}`).textContent = STEPS[k][two ? 1 : 0];
     for (const cv of document.querySelectorAll('[data-pic]')) {
       const w = cv.width = 480, h = cv.height = 300, x = cv.getContext('2d');
       const g = x.createLinearGradient(0, 0, 0, h);
@@ -572,9 +770,11 @@
         x.setLineDash([16, 12]);
         x.stroke();
         x.setLineDash([]);
-        const wide = pose({});
         const stretch = D.pose(1, [{ kind: 'hand', lane: 'ML', t: 1 }, { kind: 'hand', lane: 'MR', t: 1 }], { beat: 0.6 });
-        A.dancer(x, D.place(stretch || wide, w / 2, 112, 60), 60, 1);
+        if (two) {
+          A.dancer(x, D.place(stretch, w * 0.25, 122, 50), 50, 1, A.C.berry);
+          A.dancer(x, D.place(stretch, w * 0.75, 122, 50), 50, 1.4, A.C.sky);
+        } else A.dancer(x, D.place(stretch, w / 2, 112, 60), 60, 1);
       } else {
         table(20, 200, 100);
         tablet(84, 200, 84, -0.12);
@@ -584,14 +784,24 @@
         x.lineTo(w, 10);
         x.lineTo(w, 262);
         x.fill();
-        A.dancer(x, D.place(pose({ handsUp: true }), 356, 116, 56), 56, 1);
+        if (two) {
+          A.dancer(x, D.place(pose({ handsUp: true }), 330, 118, 46), 46, 1, A.C.berry);
+          A.dancer(x, D.place(pose({ handsUp: true }), 425, 128, 46), 46, 1.4, A.C.sky);
+        } else A.dancer(x, D.place(pose({ handsUp: true }), 356, 116, 56), 56, 1);
+        // tape on the floor, under the feet
+        x.strokeStyle = A.C.lime;
+        x.lineWidth = 9;
+        x.beginPath();
+        x.moveTo(two ? 290 : 310, 284);
+        x.lineTo(two ? 468 : 402, 284);
+        x.stroke();
         x.strokeStyle = A.C.ink;
         x.lineWidth = 7;
         x.lineCap = 'round';
         x.setLineDash([2, 18]);
         x.beginPath();
         x.moveTo(140, 278);
-        x.lineTo(300, 278);
+        x.lineTo(280, 278);
         x.stroke();
         x.setLineDash([]);
       }
@@ -627,7 +837,7 @@
     $('soundBtn').setAttribute('aria-label', v ? 'Sound off' : 'Sound on');
   }
 
-  $('playBtn').addEventListener('click', () => { music.start(); snd.go(); show('setup'); getTracker().catch(() => {}); });
+  for (const [id, both] of [['playBtn', false], ['playTwoBtn', true]]) $(id).addEventListener('click', () => { two = both; music.start(); snd.go(); show('setup'); getTracker().catch(() => {}); });
   $('setupBack').addEventListener('click', () => show('home'));
   $('camBtn').addEventListener('click', turnOn);
   $('loadBack').addEventListener('click', () => { closeCamera(); show('home'); });
@@ -646,7 +856,7 @@
     if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { if (screen === 'play') pause('button'); else if (screen === 'pause') resume(); }
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { if (screen === 'play') pause('button'); hush(); } else if (stream) stayAwake(true);
+    if (document.visibilityState === 'hidden') { if (screen === 'play') pause('button'); else if (screen === 'back') { show('play'); pausedFor = ''; pause('button'); } hush(); } else if (stream) stayAwake(true);
   });
   window.addEventListener('pagehide', closeCamera);
 

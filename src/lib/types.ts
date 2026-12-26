@@ -34,8 +34,8 @@ export type EmbeddedGameId =
 
 export type GameCategory = 'learn' | 'play';
 
-/** Where a game sits on the home page, from the top down. */
-export type Shelf = 'big' | 'learn' | 'classic' | 'grownups';
+/** Where a game sits on the home page, from the top down. Games on the `camera` shelf are always free. */
+export type Shelf = 'camera' | 'big' | 'learn' | 'classic' | 'grownups';
 
 export interface GameMeta {
   id: GameId;
@@ -66,8 +66,6 @@ export interface GameMeta {
    * wrapped in PlayGate and doesn't use play time up.
    */
   parentOnly?: boolean;
-  /** A Play game that is always open: no coins needed, and it doesn't use play time up. */
-  alwaysFree?: boolean;
 }
 
 export const TOTAL_STAGES = 10;

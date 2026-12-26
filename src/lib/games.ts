@@ -2,21 +2,21 @@ import { GameMeta } from './types';
 
 /** In the order they appear on the home page. */
 export const GAMES: GameMeta[] = [
-  // Big games: the newest and fullest first. The first card is the large one.
+  // Camera games: played by moving in front of the camera. The shelf alone makes them free (usesPlayTime).
   {
     id: 'fizzquake',
     title: 'Fizzquake',
     tagline: 'Swat, jump and clap in front of the camera to pop soda bubbles',
     emoji: '🌋',
     category: 'play',
-    shelf: 'big',
+    shelf: 'camera',
     tint: '#ff9a6b',
     pictures: 'live',
     sticker: 'New',
     embedSrc: '/fizzquake/index.html',
-    levelsLabel: '1 or 2 players, always free',
-    alwaysFree: true,
+    levelsLabel: '1 or 2 players',
   },
+  // Big games: the newest and fullest first. The first card is the large one.
   {
     id: 'leafleap',
     title: 'Leaf Leap',
@@ -222,8 +222,8 @@ export const GAMES: GameMeta[] = [
   },
 ];
 
-/** Does this game need play time, and use it up? */
-export const usesPlayTime = (g: GameMeta): boolean => g.category === 'play' && !g.parentOnly && !g.alwaysFree;
+/** Does this game need play time, and use it up? Learn games, camera games and the grown-ups' game don't. */
+export const usesPlayTime = (g: GameMeta): boolean => g.category === 'play' && g.shelf !== 'camera' && !g.parentOnly;
 
 export function getGameMeta(id: string): GameMeta | undefined {
   return GAMES.find((g) => g.id === id);

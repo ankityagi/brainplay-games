@@ -7,7 +7,7 @@ import { createRoot, Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import App from '../src/App';
-import { GAMES } from '../src/lib/games';
+import { GAMES, usesPlayTime } from '../src/lib/games';
 import { LEARN_ART } from '../src/home/LearnArt';
 
 const CARDS = resolve(__dirname, '../public/cards');
@@ -34,11 +34,11 @@ describe('home page', () => {
     host.remove();
   });
 
-  it('puts the newest big games on top, Learn in the middle and the simple arcade games last', () => {
+  it('puts camera games on top, then big games, Learn, and the simple arcade games last', () => {
     render('/');
-    expect(links(host.querySelector('#shelf-big')!)).toEqual(['/fizzquake', '/leafleap', '/basketball', '/racing', '/dinotrucks', '/jellyjam', '/dinoduel', '/cricket']);
+    expect(links(host.querySelector('#shelf-big')!)).toEqual(['/leafleap', '/basketball', '/racing', '/dinotrucks', '/jellyjam', '/dinoduel', '/cricket']);
     expect(links(host.querySelector('#shelf-classic')!)).toEqual(['/dino', '/roboshooter', '/blaster', '/chess', '/snake']);
-    expect(Array.from(host.querySelectorAll('section[id^="shelf-"]')).map((s) => s.id)).toEqual(['shelf-big', 'shelf-learn', 'shelf-classic']);
+    expect(Array.from(host.querySelectorAll('section[id^="shelf-"]')).map((s) => s.id)).toEqual(['shelf-camera', 'shelf-big', 'shelf-learn', 'shelf-classic']);
     const learn = links(host.querySelector('#shelf-learn')!);
     expect(learn.slice().sort()).toEqual(GAMES.filter((g) => g.category === 'learn').map((g) => `/${g.id}`).sort());
   });
@@ -80,6 +80,22 @@ describe('home page', () => {
     render('/leafleap');
     expect(host.querySelector('iframe')).toBeNull();
     expect(host.textContent).toContain('Play time needed');
+  });
+
+  it('keeps every camera game together with what it needs, and none of them takes play time', () => {
+    render('/');
+    const camera = GAMES.filter((g) => g.shelf === 'camera');
+    expect(camera.map((g) => g.id)).toContain('fizzquake');
+    expect(links(host.querySelector('#shelf-camera')!)).toEqual(camera.map((g) => `/${g.id}`));
+    for (const g of camera) {
+      expect(g.embedSrc, g.id).toBeDefined();
+      expect(usesPlayTime(g), g.id).toBe(false);
+    }
+    // the needs are said once, for all of them
+    expect(host.querySelectorAll('#shelf-camera .bp-needs')).toHaveLength(1);
+    expect(host.querySelector('#shelf-camera .bp-needs')!.textContent).toContain('never saved or sent');
+    // every other Play game but the grown-ups' one still needs play time
+    expect(GAMES.filter((g) => !usesPlayTime(g)).map((g) => g.shelf).sort()).toEqual([...camera.map(() => 'camera'), 'grownups', ...Array(6).fill('learn')].sort());
   });
 
   it('shows the stars earned on a card', () => {

@@ -36,7 +36,7 @@ describe('home page', () => {
 
   it('puts the newest big games on top, Learn in the middle and the simple arcade games last', () => {
     render('/');
-    expect(links(host.querySelector('#shelf-big')!)).toEqual(['/leafleap', '/basketball', '/racing', '/dinotrucks', '/jellyjam', '/dinoduel', '/cricket']);
+    expect(links(host.querySelector('#shelf-big')!)).toEqual(['/fizzquake', '/leafleap', '/basketball', '/racing', '/dinotrucks', '/jellyjam', '/dinoduel', '/cricket']);
     expect(links(host.querySelector('#shelf-classic')!)).toEqual(['/dino', '/roboshooter', '/blaster', '/chess', '/snake']);
     expect(Array.from(host.querySelectorAll('section[id^="shelf-"]')).map((s) => s.id)).toEqual(['shelf-big', 'shelf-learn', 'shelf-classic']);
     const learn = links(host.querySelector('#shelf-learn')!);
@@ -68,6 +68,18 @@ describe('home page', () => {
       }
     }
     expect(total).toBeLessThan(3200);
+  });
+
+  it('opens Fizzquake with no play time and takes none, while other Play games still ask for a code', () => {
+    render('/fizzquake');
+    expect(host.querySelector('iframe')!.getAttribute('src')).toBe('/fizzquake/index.html');
+    expect(host.textContent).not.toContain('Play time needed');
+    expect(host.querySelector('header')!.textContent).not.toMatch(/left|Free play/);
+    act(() => root.unmount());
+    host.remove();
+    render('/leafleap');
+    expect(host.querySelector('iframe')).toBeNull();
+    expect(host.textContent).toContain('Play time needed');
   });
 
   it('shows the stars earned on a card', () => {

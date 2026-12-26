@@ -17,7 +17,9 @@ const on = (shelf: ShelfId) => GAMES.filter((g) => g.shelf === shelf);
 function cardSize(shelf: ShelfId, i: number, count: number): 'large' | 'wide' | 'normal' {
   if (shelf !== 'big') return 'normal';
   if (i === 0) return 'large';
-  return i >= count - 2 ? 'wide' : 'normal';
+  // wide cards at the end fill the last row of four
+  const wide = (4 - ((count - 1) % 4)) % 4;
+  return i >= count - wide ? 'wide' : 'normal';
 }
 
 function Shelf({ id, title, note, games, art, quiet }: { id: ShelfId; title: string; note: string; games: GameMeta[]; art: ReactNode; quiet: boolean }) {
@@ -80,7 +82,7 @@ export default function HomePage() {
           <div className="bp-counter">
             <PlayTimeBar />
           </div>
-          <Shelf id="big" title="Big games" note="Our newest and biggest. Play games use play time." games={on('big')} art={<Worm />} quiet={quiet} />
+          <Shelf id="big" title="Big games" note="Our newest and biggest. They use play time, but Fizzquake is always free." games={on('big')} art={<Worm />} quiet={quiet} />
         </div>
         <div className="bp-cave">
           <Edge fill="#173f6b" lip="#6fe3e6" />

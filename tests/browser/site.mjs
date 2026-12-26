@@ -21,6 +21,12 @@ await t('home card and stars', 'laptop', async (p) => {
   await p.goto(S + '/'); const card = p.locator('a[href="#/coding"]'); await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(1500); ok((await card.innerText()).includes('★ 6'), await card.innerText()); await pic(p, 'learn-shelf');
   await p.goto(S + '/#/coding'); await p.waitForSelector('.cq-cards'); await p.waitForTimeout(1500); ok(await p.locator('main a[href^="#/coding/stage/"]').count() === 4, 'four lessons open'); await pic(p, 'home-laptop');
 });
+await t('Fizzquake is first and free, Leaf Leap still asks for coins, Dino Convoy is locked', 'ipad', async (p) => {
+  await p.addInitScript(() => { if (window.top === window) localStorage.setItem('brainplay:gate', JSON.stringify({ enabled: true, bankSeconds: 0, freeUntil: null, usedCodes: [], pinHash: null })); });
+  await p.goto(S + '/'); await p.waitForSelector('.bp-card'); ok((await p.locator('.bp-card').first().getAttribute('href')) === '#/fizzquake', 'first card');
+  await p.goto(S + '/#/fizzquake'); await p.waitForSelector('iframe'); await p.goto(S + '/#/leafleap'); await p.waitForTimeout(800); ok(!(await p.locator('iframe').count()), 'Leaf Leap opened with no play time');
+  await p.goto(S + '/#/dinoconvoy'); await p.waitForSelector('iframe'); await p.waitForTimeout(1500); ok(await p.frames()[1].evaluate(() => !window.DinoConvoyEngine), 'Convoy locked'); await p.goto(S + '/#/coding'); await p.waitForSelector('.cq-make');
+});
 await t('other games still finish and give stars', 'laptop', async (p) => {
   await p.goto(S + '/#/math/stage/1'); await p.waitForTimeout(800);
   for (let i = 0; i < 30 && !(await p.locator('.bp-panel').count()); i++) { const q = await p.locator('main .font-display').first().innerText().catch(() => ''); const m = q.match(/(\d+)\s*([+\-−–×x*÷/])\s*(\d+)/); if (m) { const [a, o, c] = [Number(m[1]), m[2], Number(m[3])]; const v = o === '+' ? a + c : '×x*'.includes(o) ? a * c : '÷/'.includes(o) ? a / c : a - c; await p.locator('main button:not(:disabled)', { hasText: new RegExp(`^${v}$`) }).first().click({ timeout: 1500 }).catch(() => {}); } await p.waitForTimeout(650); }

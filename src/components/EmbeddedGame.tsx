@@ -17,7 +17,7 @@ export default function EmbeddedGame({ title, src }: EmbeddedGameProps) {
       title={title}
       src={src}
       className="flex-1 w-full min-h-0 border-0 bg-slate-950"
-      allow="autoplay; fullscreen; gamepad"
+      allow="autoplay; fullscreen; gamepad; camera; screen-wake-lock"
       onLoad={() => frameRef.current?.focus()}
     />
   );

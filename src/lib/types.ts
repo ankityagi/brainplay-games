@@ -17,6 +17,7 @@ export type GameId =
   | 'jellyjam'
   | 'basketball'
   | 'leafleap'
+  | 'fizzquake'
   | 'dinoconvoy';
 
 /** Games that ship as their own static page (GameMeta.embedSrc) instead of a stage component. */
@@ -28,6 +29,7 @@ export type EmbeddedGameId =
   | 'jellyjam'
   | 'basketball'
   | 'leafleap'
+  | 'fizzquake'
   | 'dinoconvoy';
 
 export type GameCategory = 'learn' | 'play';
@@ -64,6 +66,8 @@ export interface GameMeta {
    * wrapped in PlayGate and doesn't use play time up.
    */
   parentOnly?: boolean;
+  /** A Play game that is always open: no coins needed, and it doesn't use play time up. */
+  alwaysFree?: boolean;
 }
 
 export const TOTAL_STAGES = 10;

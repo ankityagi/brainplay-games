@@ -88,7 +88,7 @@ function Settings() {
         <h2 className="font-display text-2xl">Coin gate</h2>
         <p className="text-ink/85">
           {gate.enabled
-            ? 'On: Play games need play time from a code. Learn games are always free.'
+            ? 'On: Play games need play time from a code. Learn games and Fizzquake are always free.'
             : 'Off: every game is free on this device.'}
         </p>
         <div className="flex flex-wrap gap-3 pb-1">

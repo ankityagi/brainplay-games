@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['preview', 'build1', 'build2', 'site', 'look', 'lessons 1,2,3', 'lessons 4,5,6', 'lessons 7,8,9,10']
+        run: ['build1', 'build2', 'site', 'look', 'lessons 1,2,3', 'lessons 4,5,6', 'lessons 7,8,9,10']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

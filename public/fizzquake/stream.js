@@ -18,8 +18,9 @@
   /**
    * Moves the picture closer to children who stand far back, and away from those who come near, so
    * they always look the same size on the screen: walking up to it doesn't make anything bigger.
+   * `plain`: no zoom, only up and down on a screen too wide for the whole picture.
    */
-  function follow(map, bodies, vw, vh, w, h, dt) {
+  function follow(map, bodies, vw, vh, w, h, dt, plain) {
     const base = Math.max(w / vw, h / vh);
     const two = bodies.length > 1;
     const on = bodies.filter((b) => b.seen && b.unit);
@@ -28,7 +29,8 @@
       const want = two ? Math.min(h * 0.19, (w / 2) / 3.9) : Math.min(h * 0.205, w / 4.1);
       zoom = clamp(want / (Math.max(...on.map((b) => b.unit)) * base), 1, 1.9);
       // two children: never so close that the outer arms leave the screen
-      if (two) for (const b of on) zoom = Math.max(1, Math.min(zoom, w / 2 / base / (Math.abs(b.anchor.x - vw / 2) + 1.9 * b.unit)));
+      if (plain) zoom = 1;
+      else if (two) for (const b of on) zoom = Math.max(1, Math.min(zoom, w / 2 / base / (Math.abs(b.anchor.x - vw / 2) + 1.9 * b.unit)));
       const y = on.reduce((s, b) => s + b.anchor.y, 0) / on.length;
       at = { x: two ? vw / 2 : on[0].anchor.x, y, sy: 0.43 };
     }

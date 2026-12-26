@@ -36,7 +36,7 @@ describe('home page', () => {
 
   it('puts the newest big games on top, Learn in the middle and the simple arcade games last', () => {
     render('/');
-    expect(links(host.querySelector('#shelf-big')!)).toEqual(['/leafleap', '/basketball', '/racing', '/dinotrucks', '/jellyjam', '/dinoduel', '/cricket']);
+    expect(links(host.querySelector('#shelf-big')!)).toEqual(['/fizzquake', '/leafleap', '/basketball', '/racing', '/dinotrucks', '/jellyjam', '/dinoduel', '/cricket']);
     expect(links(host.querySelector('#shelf-classic')!)).toEqual(['/dino', '/roboshooter', '/blaster', '/chess', '/snake']);
     expect(Array.from(host.querySelectorAll('section[id^="shelf-"]')).map((s) => s.id)).toEqual(['shelf-big', 'shelf-learn', 'shelf-classic']);
     const learn = links(host.querySelector('#shelf-learn')!);

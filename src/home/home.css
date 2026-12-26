@@ -207,6 +207,7 @@
 
 .bp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; }
 .bp-card-large { grid-column: 1 / -1; }
+@media (max-width: 959px) { .bp-grid-big .bp-card:last-child:nth-child(even) { grid-column: 1 / -1; } }
 @media (min-width: 640px) {
   .bp-grid { gap: 28px 24px; }
   .bp-grid-learn, .bp-grid-classic { grid-template-columns: repeat(3, minmax(0, 1fr)); }

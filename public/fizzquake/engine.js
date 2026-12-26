@@ -1,0 +1,261 @@
+/* Fizzquake: the rules. Makes each round's stream of bubbles in time with the music, decides what a
+   swat, jump, duck or clap pops, and keeps the score. Times are seconds into the round's tune.
+   No drawing or sound here, so tests can play whole rounds. */
+(function (root) {
+  'use strict';
+  const M = root.FizzMoves;
+
+  const SPEEDS = {
+    slow: { id: 'slow', name: 'Small Fizz', bpm: 84, gap: 2, reach: 0.56, early: 0.42, late: 0.46, boss: 16, beats: 48 },
+    mid: { id: 'mid', name: 'Big Fizz', bpm: 100, gap: 1.5, reach: 0.48, early: 0.36, late: 0.4, boss: 26, beats: 56 },
+    fast: { id: 'fast', name: 'Mega Fizz', bpm: 116, gap: 1, reach: 0.44, early: 0.3, late: 0.34, boss: 38, beats: 64 },
+  };
+  const COUNT_IN = 4;
+  const BOSS_BEATS = 16;
+  const REST = 25;
+  const LONG_REST = 45;
+  const FLIGHT = 4;
+
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** Which moves a round uses: new ones arrive one at a time. */
+  function movesFor(round) {
+    return { high: true, side: true, jump: true, low: round >= 2, duck: round >= 3, pairs: round >= 4 };
+  }
+
+  /**
+   * One round's bubbles: [{ id, t, beat, kind: 'hand' | 'jump' | 'duck', lane, step }].
+   * `ease` (-2 to 2) comes from how the last round went: below 0 leaves longer gaps.
+   */
+  function makeRound(speedId, round, seed, ease) {
+    const sp = SPEEDS[speedId];
+    const rand = rng((seed || 1) * 7919 + round * 104729);
+    const bpm = Math.min(sp.bpm + 24, sp.bpm + (round - 1) * 4);
+    const beat = 60 / bpm;
+    const can = movesFor(round);
+    const notes = [];
+    const end = COUNT_IN + sp.beats;
+    const hands = ['HL', 'HR', 'ML', 'MR'].concat(can.low ? ['LL', 'LR'] : []);
+    let at = COUNT_IN;
+    let last = '';
+    let same = 0;
+    let sinceBig = 0;
+    let lastBig = '';
+    let step = 0;
+    let id = 0;
+    const add = (n) => notes.push(Object.assign({ id: id++, t: at * beat, beat: at, step }, n));
+    while (at < end) {
+      const into = (at - COUNT_IN) / sp.beats;
+      const onBar = at % 4 === 0;
+      let gap = sp.gap;
+      // starts gently, fills up toward the end; a hard last round thins it out
+      if (into < 0.2) gap = Math.max(gap, 2);
+      else if (into > 0.6 && round >= 2 && rand() < 0.35 + 0.1 * (ease || 0)) gap = Math.max(1, gap - 1);
+      if ((ease || 0) < 0 && rand() < -0.3 * ease) gap += 1;
+      const bigOk = onBar && into > 0.12 && sinceBig >= 3;
+      const roll = rand();
+      if (bigOk && (roll < 0.62 || sinceBig >= 6)) {
+        const duck = can.duck && lastBig === 'jump' && rand() < 0.6;
+        add({ kind: duck ? 'duck' : 'jump', lane: duck ? 'DOWN' : 'UP' });
+        lastBig = duck ? 'duck' : 'jump';
+        sinceBig = 0;
+        gap = Math.max(gap, 2);
+        last = '';
+      } else if (can.pairs && onBar && roll > 0.72) {
+        const row = hands[Math.floor(rand() * hands.length)][0];
+        add({ kind: 'hand', lane: row + 'L', pair: true });
+        add({ kind: 'hand', lane: row + 'R', pair: true });
+        sinceBig++;
+        last = '';
+      } else {
+        // swap sides most of the time, never three on the same spot
+        let lane;
+        do {
+          lane = hands[Math.floor(rand() * hands.length)];
+        } while ((lane === last && same >= 1) || (last && lane[1] === last[1] && rand() < 0.6));
+        same = lane === last ? same + 1 : 0;
+        last = lane;
+        add({ kind: 'hand', lane });
+        sinceBig++;
+      }
+      step++;
+      // half beats only on whole pairs, so the stream always lands back on the beat
+      if (gap === 1.5) gap = step % 2 ? 1 : 2;
+      at += gap;
+    }
+    const bossFrom = (end + 2) * beat;
+    return { speed: sp, round, bpm, beat, notes, bossFrom, bossTo: bossFrom + BOSS_BEATS * beat, length: bossFrom + (BOSS_BEATS + 2) * beat };
+  }
+
+  function createState(speedId, round, seed, ease, carry) {
+    const chart = makeRound(speedId, round, seed, ease);
+    const bossHp = chart.speed.boss + Math.min(8, round * 2);
+    return {
+      chart, round, t: 0, prevT: 0,
+      notes: chart.notes.map((n) => Object.assign({ state: 'wait', soft: false }, n)),
+      score: carry ? carry.score : 0,
+      startScore: carry ? carry.score : 0,
+      combo: 0, bestCombo: 0, meter: carry ? carry.meter : 0,
+      hits: 0, misses: 0, supers: 0,
+      moves: { swats: 0, jumps: 0, ducks: 0, claps: 0 },
+      boss: { hp: bossHp, max: bossHp, state: 'wait', lastHit: { L: -9, R: -9 }, dir: { L: 0, R: 0 } },
+      inPad: {}, events: [], endAt: 0, over: false,
+    };
+  }
+  const multiplier = (combo) => (combo >= 32 ? 4 : combo >= 16 ? 3 : combo >= 6 ? 2 : 1);
+  const emit = (s, type, data) => s.events.push(Object.assign({ type }, data));
+
+  function pop(s, n, off, how) {
+    n.state = 'popped';
+    const early = Math.abs(off);
+    const rating = how === 'soft' ? 'soft' : how === 'clap' ? 'clap' : early < 0.14 ? 'super' : early < 0.26 ? 'great' : 'pop';
+    if (how !== 'soft') s.combo++;
+    s.bestCombo = Math.max(s.bestCombo, s.combo);
+    s.hits++;
+    if (rating === 'super') s.supers++;
+    const base = { super: 150, great: 120, pop: 100, clap: 100, soft: 50 }[rating];
+    const points = base * (n.kind === 'hand' ? 1 : 2) * multiplier(s.combo);
+    s.score += points;
+    if (how !== 'clap' && how !== 'soft') {
+      const was = s.meter;
+      s.meter = Math.min(1, s.meter + (n.kind === 'hand' ? 0.06 : 0.12));
+      if (was < 1 && s.meter >= 1) emit(s, 'meterFull', {});
+    }
+    emit(s, 'pop', { note: n, rating, points, combo: s.combo });
+  }
+
+  /**
+   * What the body did, seen at time t. body: a FizzMoves body; moves: its events since last time.
+   * Call it once per camera picture.
+   */
+  function sense(s, body, moves, t) {
+    if (s.over) return;
+    const { early, late, reach } = s.chart.speed;
+    for (const e of moves) {
+      if (e.type === 'jump') s.moves.jumps++;
+      if (e.type === 'duck') s.moves.ducks++;
+      if (e.type === 'clap' && s.meter >= 1) bigClap(s, t);
+    }
+    const jumped = moves.some((e) => e.type === 'jump');
+
+    const hands = body.seen ? ['L', 'R'].map((k) => [k, body.hands[k]]).filter((h) => h[1]) : [];
+    // when did each hand come into each spot? A hand parked on a spot doesn't count as a swat.
+    for (const lane of Object.keys(M.PADS)) {
+      for (const [k, h] of hands) {
+        const key = k + lane;
+        const near = M.sweep(h, M.padAt(body, lane)) < reach * body.unit;
+        if (!near) s.inPad[key] = null;
+        else if (s.inPad[key] === null || s.inPad[key] === undefined) s.inPad[key] = t;
+      }
+    }
+
+    for (const n of s.notes) {
+      if (n.state !== 'wait') continue;
+      if (n.t - t > early) break;
+      const off = t - n.t;
+      if (off > late) continue;
+      if (n.kind === 'jump') {
+        if (jumped || body.inAir) pop(s, n, off);
+      } else if (n.kind === 'duck') {
+        if (body.seen && body.ducking) pop(s, n, off);
+      } else {
+        for (const [k, h] of hands) {
+          const since = s.inPad[k + n.lane];
+          if (since === null || since === undefined) continue;
+          if (t - since < 0.4 || h.speed > 1.3) {
+            s.moves.swats++;
+            s.inPad[k + n.lane] = t - 1; // the same swing can't pop the next one in this spot
+            pop(s, n, off);
+            break;
+          }
+          if (off > 0.12) { pop(s, n, off, 'soft'); break; }
+        }
+      }
+    }
+
+    // the Big Fizz: every quick swing counts, and a jump counts three times
+    if (s.boss.state === 'on') {
+      let dmg = jumped ? 3 : 0;
+      for (const [k, h] of hands) {
+        const dir = Math.abs(h.vx) > Math.abs(h.vy) ? Math.sign(h.vx) : 2 * Math.sign(h.vy);
+        if (h.fresh && h.speed > 2 && t - s.boss.lastHit[k] > 0.16 && dir !== s.boss.dir[k]) {
+          s.boss.lastHit[k] = t;
+          s.boss.dir[k] = dir;
+          s.moves.swats++;
+          dmg++;
+        }
+      }
+      if (dmg) {
+        s.boss.hp = Math.max(0, s.boss.hp - dmg);
+        s.score += 40 * dmg;
+        emit(s, 'bossHit', { dmg, hp: s.boss.hp });
+        if (!s.boss.hp) {
+          s.boss.state = 'popped';
+          s.endAt = t + 3;
+          s.score += 1500;
+          emit(s, 'bossPop', { points: 1500 });
+        }
+      }
+    }
+  }
+
+  /** Clears every bubble on the screen. */
+  function bigClap(s, t) {
+    s.meter = 0;
+    s.moves.claps++;
+    const seen = s.notes.filter((n) => n.state === 'wait' && n.t - t < FLIGHT * s.chart.beat && n.t - t > -s.chart.speed.late);
+    emit(s, 'bigClap', { count: seen.length });
+    for (const n of seen) pop(s, n, 0, 'clap');
+    if (s.boss.state === 'on') {
+      s.boss.hp = Math.max(1, s.boss.hp - 8);
+      emit(s, 'bossHit', { dmg: 8, hp: s.boss.hp });
+    }
+  }
+
+  /** Moves the clock: bubbles nobody popped fizzle out, the Big Fizz comes and goes, the round ends. */
+  function tick(s, t) {
+    if (s.over) return;
+    s.prevT = s.t;
+    s.t = t;
+    // a camera picture is always a little late, so wait that long before calling a miss
+    const grace = s.chart.speed.late + 0.12;
+    for (const n of s.notes) {
+      if (n.state !== 'wait') continue;
+      if (t - n.t <= grace) break;
+      n.state = 'missed';
+      s.misses++;
+      if (s.combo >= 6) emit(s, 'comboLost', { combo: s.combo });
+      s.combo = 0;
+      emit(s, 'miss', { note: n });
+    }
+    if (s.boss.state === 'wait' && t >= s.chart.bossFrom) { s.boss.state = 'on'; emit(s, 'bossIn', {}); }
+    if (s.boss.state === 'on' && t >= s.chart.bossTo) { s.boss.state = 'gone'; s.endAt = s.chart.length; emit(s, 'bossOut', {}); }
+    if (s.endAt && t >= s.endAt) {
+      s.over = true;
+      emit(s, 'over', {});
+    }
+  }
+
+  function drain(s) {
+    const e = s.events;
+    s.events = [];
+    return e;
+  }
+
+  const share = (s) => (s.notes.length ? s.hits / s.notes.length : 0);
+  const stars = (s) => { const f = share(s); return f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.3 ? 1 : 0; };
+  /** Easier or busier next time, from how much was popped. */
+  const nextEase = (s, ease) => { const f = share(s); return Math.max(-2, Math.min(2, (ease || 0) + (f < 0.5 ? -1 : f > 0.9 ? 1 : 0))); };
+  const restAfter = (round) => (round % 3 === 0 ? LONG_REST : REST);
+
+  root.FizzEngine = { SPEEDS, COUNT_IN, BOSS_BEATS, FLIGHT, REST, LONG_REST, rng, makeRound, movesFor, createState, sense, tick, drain, bigClap, multiplier, share, stars, nextEase, restAfter };
+})(typeof window !== 'undefined' ? window : globalThis);

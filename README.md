@@ -1,6 +1,6 @@
 # BrainPlay Games
 
-18 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
+19 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
 Progress and play-time state are saved per-browser in `localStorage`, and the whole site works offline once visited online.
 
 ## Games
@@ -33,6 +33,7 @@ Progress and play-time state are saved per-browser in `localStorage`, and the wh
 | 🏀 Court Kings (`basketball`) | 6 levels + drills (embedded) | 3D Three.js 3v3 basketball with shot timing, catch-and-shoot passing, ankle-breaker crossovers, and 3 skill drills |
 | 🛻 Dino Convoy (`dinoconvoy`) | 6 missions (embedded) | 3D Three.js chase: ride in the back of a pickup, turning to fight off realistic dinosaurs that climb aboard from behind and from the sides, in forest, canyon and lava fields, alone or with a second player driving; keyboard, touch or mouse. For grown-ups: opens only with the parent code |
 | 🌱 Leaf Leap (`leafleap`) | 10 stages (embedded) | Side-scrolling platformer: Pip runs, jumps and glides through 4 worlds (meadow, caves, clouds, ember hills) that get harder, with 3 hidden glow gems per stage, stomp combos, a Sun Bloom power-up, springs, lifts, crumbly blocks, lava and a Grumble King boss on stages 5 and 10 |
+| 🌋 Fizzquake (`fizzquake`) | 3 speeds, endless rounds (embedded) | Get moving! The camera follows the child, who swats, jumps, ducks and claps to pop soda bubbles in time with the music, with a Big Fizz to burst at the end of each round and rests in between. The camera picture is handled on the device only, never saved or sent |
 
 ## Coin gate and play time
 

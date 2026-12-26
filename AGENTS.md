@@ -2,7 +2,7 @@
 
 ## Overview
 
-BrainPlay Games is a client-side collection of **18 free browser games** for kids (6 **Learn**, 12 **Play**), deployed to GitHub Pages at `https://games.ankityagi.online` (`public/CNAME`). There is no backend and no authentication; all progress, question rotation, and coin-gate state live in `localStorage`. The site is designed to work **fully offline** (e.g. on flights) after a single online visit.
+BrainPlay Games is a client-side collection of **19 free browser games** for kids (6 **Learn**, 13 **Play**), deployed to GitHub Pages at `https://games.ankityagi.online` (`public/CNAME`). There is no backend and no authentication; all progress, question rotation, and coin-gate state live in `localStorage`. The site is designed to work **fully offline** (e.g. on flights) after a single online visit.
 
 ## Tech Stack & Tooling
 
@@ -32,7 +32,7 @@ Routes (`src/App.tsx`, using `HashRouter`):
 ## Look and Home Page
 
 - **The idea:** the home page is a trip down. `src/home/Scene.tsx` is a dino valley (Zippy the dinosaur, `src/home/Rex.tsx`, driving a kart), then soil (**Big games**), a crystal cave (**Learn**), a fossil dig (**Classics**) and rock. `src/home/Layers.tsx` holds the art between shelves, `src/home/home.css` all home-page styles and movement, `src/index.css` the shared pieces (`bp-panel`, `bp-btn`, `bp-field`, `bp-chip`), the egg trail on stage pages, quiz answers and results.
-- **Order:** the order of `GAMES` in `src/lib/games.ts` is the order on the page. `shelf` picks the part of the page (`big`, `learn`, `classic`, `grownups`); the first big game gets the large card and the last two the wide ones. `tint` is the game's own color (keep it light: the text on it is dark). `tests/home.test.tsx` pins the order.
+- **Order:** the order of `GAMES` in `src/lib/games.ts` is the order on the page. `shelf` picks the part of the page (`big`, `learn`, `classic`, `grownups`); the first big game gets the large card and the last ones are wide where that fills the row (`cardSize` in `HomePage.tsx`). `tint` is the game's own color (keep it light: the text on it is dark). `tests/home.test.tsx` pins the order.
 - **Pictures:** real play in `public/cards/<id>.webp` (800×500) and `<id>-live.webp` (a short animated clip, 480×300 at 12 frames a second, under 500 KB). `pictures: 'live'` plays the clip while a mouse points at the card or it has focus, and on touch screens while it's mid-screen (`useClip` in `src/lib/motion.ts`). Learn games have drawn pictures in `src/home/LearnArt.tsx`. Dino Convoy has none on purpose.
 - **Colors:** Tailwind's `slate` is remapped to a night-jungle teal and `brand` to orange in `tailwind.config.js`, so stage games match the shell without edits.
 - **Movement:** animate only `transform` and `opacity`, and make sure everything still reads with `prefers-reduced-motion` (nothing loops, clips don't play, no confetti). Scene animations pause off screen.
@@ -40,7 +40,7 @@ Routes (`src/App.tsx`, using `HashRouter`):
 
 ## Two Game Architectures
 
-All 18 games are declared in `src/lib/games.ts` (`GAMES`) and typed in `src/lib/types.ts` (`GameId`).
+All 19 games are declared in `src/lib/games.ts` (`GAMES`) and typed in `src/lib/types.ts` (`GameId`).
 
 ### 1. React 10-Stage Games (11 games)
 Live under `src/games/<id>/` and registered via `React.lazy` in `src/lib/registry.tsx` (`GAME_COMPONENTS`). Each default-exported component implements `GameComponentProps` (`{ stage: number; onFinish: ({ passed, stars, score }) => void }`).
@@ -65,7 +65,7 @@ Shared utilities in `src/lib/`:
 - `rotation.ts` — `createRotationPicker` persisted under `brainplay:rotation:<key>` so pools avoid repeats across stages/reloads
 - `mathProblem.ts` — shared arithmetic problem & distractor generator
 
-### 2. Standalone Embedded Static Games (7 games, all `play`)
+### 2. Standalone Embedded Static Games (9 games, all `play`)
 Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGame.tsx` (full-height `<iframe>`, auto-focused on load for keyboard controls). They manage their own levels/menus/canvas/WebGL instead of the 10-stage React shell, declare `embedSrc` and `levelsLabel` in `src/lib/games.ts`, and are listed in `EmbeddedGameId` in `src/lib/types.ts` (excluded from `GAME_COMPONENTS`).
 
 - `racing` — **Zoom Valley** (`/zoom-valley/index.html`, 4 levels, local `three.min.js`, 2 tracks, 5 cars, 2P split screen)
@@ -76,6 +76,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 - `basketball` — **Court Kings** (`/court-kings/index.html` + `/court-kings/engine.js`, local `three.min.js`, 6 3v3 levels + 3 skill drills, testable pure JS engine)
 - `dinoconvoy` — **Dino Convoy** (`/dino-convoy/index.html`, 6 missions, 1P or gunner + driver, local `three.min.js`). `engine.js` holds the rules, `controls.js` keyboard/touch/mouse, `game.js` menus, HUD and loop, `dinos.js` / `world.js` / `truck.js` / `fx.js` only draw. Models and textures in `/dino-convoy/assets/` and the sounds are built by the Python scripts in `tools/dino-convoy/` (see its README); sources and licences are in `assets/CREDITS.md`, which must be kept up to date
 - `leafleap` — **Leaf Leap** (`/leaf-leap/index.html` + `/leaf-leap/engine.js` rules + `/leaf-leap/art.js` canvas drawing + `/leaf-leap/game.js` menus/controls/loop, 10 side-scrolling platformer stages in 4 worlds built from ASCII stage pieces in `engine.js`; plain-object state with `cloneState` so `tests/games-registry.test.ts` can search every stage and prove the Bloom Gate is reachable without damage — rerun that test after changing any stage piece or physics constant)
+- `fizzquake` — **Fizzquake** (`/fizzquake/index.html`, 3 speeds, endless rounds with rests): the camera follows the child, who swats, jumps, ducks and claps to pop bubbles in time with the music. `tracker.js` runs MoveNet on the device (`vendor/`, see `vendor/CREDITS.md`), `moves.js` turns body points into moves (all sizes in torsos), `engine.js` makes the rounds and keeps score, `dancer.js` is a make-believe body for the start screen and the tests, `music.js` all sound, `art.js` and `stream.js` only draw, `game.js` screens, camera and loop. **The camera picture must never be saved, uploaded or drawn into anything that is**; a test checks that no file here can send data. `getUserMedia` needs HTTPS (or localhost) and `camera` in the `allow` list of `EmbeddedGame.tsx`
 
 ## Coin Gate, Play Codes & Offline Support
 

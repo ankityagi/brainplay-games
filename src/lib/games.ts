@@ -4,6 +4,19 @@ import { GameMeta } from './types';
 export const GAMES: GameMeta[] = [
   // Big games: the newest and fullest first. The first card is the large one.
   {
+    id: 'fizzquake',
+    title: 'Fizzquake',
+    tagline: 'Swat, jump and clap in front of the camera to pop soda bubbles',
+    emoji: '🌋',
+    category: 'play',
+    shelf: 'big',
+    tint: '#ff9a6b',
+    pictures: 'live',
+    sticker: 'New',
+    embedSrc: '/fizzquake/index.html',
+    levelsLabel: '3 speeds, endless rounds',
+  },
+  {
     id: 'leafleap',
     title: 'Leaf Leap',
     tagline: 'Run, jump and bounce through stages that get harder',
@@ -12,7 +25,6 @@ export const GAMES: GameMeta[] = [
     shelf: 'big',
     tint: '#8fe066',
     pictures: 'live',
-    sticker: 'New',
     embedSrc: '/leaf-leap/index.html',
     levelsLabel: '10 stages',
   },

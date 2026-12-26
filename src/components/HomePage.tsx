@@ -17,7 +17,9 @@ const on = (shelf: ShelfId) => GAMES.filter((g) => g.shelf === shelf);
 function cardSize(shelf: ShelfId, i: number, count: number): 'large' | 'wide' | 'normal' {
   if (shelf !== 'big') return 'normal';
   if (i === 0) return 'large';
-  return i >= count - 2 ? 'wide' : 'normal';
+  // wide cards at the end fill the last row of four
+  const wide = (4 - ((count - 1) % 4)) % 4;
+  return i >= count - wide ? 'wide' : 'normal';
 }
 
 function Shelf({ id, title, note, games, art, quiet }: { id: ShelfId; title: string; note: string; games: GameMeta[]; art: ReactNode; quiet: boolean }) {

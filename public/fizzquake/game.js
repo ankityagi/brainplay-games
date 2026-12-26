@@ -196,6 +196,7 @@
         }
         if (me !== trackOn) return;
         for (const p of pts) p.x = vw - p.x;
+        kid.body.fence = two ? { x0: kid.index ? vw / 2 : 0, x1: kid.index ? vw : vw / 2 } : null;
         M.update(kid.body, pts, seenAt / 1000);
         const events = M.takeEvents(kid.body);
         if (screen === 'play' && game) {
@@ -248,7 +249,8 @@
   }
   /** The height that nearness is measured against: two children have half the width each, so they stand further back. */
   const tall = () => cam.h * (two ? 0.8 : 1);
-  const spotOf = (kid) => M.spot(kid.body, viewOf(kid), tall());
+  // two players get more air above their heads, so that both have room to jump
+  const spotOf = (kid) => M.spot(kid.body, viewOf(kid), tall(), two ? 1.55 : 1.3);
 
   async function turnOn() {
     music.start();
@@ -290,7 +292,22 @@
     good: 'Both hands up to start!',
   };
   const spoken = (spot) => (spot === 'left' || spot === 'right' ? 'Step to the middle' : SPOT_SAY[spot]);
+  let apart = null; // how the two children's sizes compare, while they still differ
+  let tried = 0; // how long they have been trying to match
+  let matched = false;
+  const PATIENCE = 14;
+  /** Do both children look the same size? In a small room they may not manage: after a while it is good enough. */
+  function sameSize(dt) {
+    const lv = M.level(kids[0].body, kids[1].body, tall(), matched);
+    matched = lv.ok;
+    if (!lv.ok) tried += dt;
+    apart = lv.ok || tried > PATIENCE ? null : lv;
+    return !apart;
+  }
   function startCheck() {
+    apart = null;
+    tried = 0;
+    matched = false;
     for (const kid of kids) { kid.goodFor = 0; kid.body.handsUpFor = 0; }
     music.play({ tune: 0, beat: 0.8, calm: true });
     show('check');
@@ -302,8 +319,10 @@
       say(text);
     } else {
       let ready = 0;
+      for (const kid of kids) kid.spot = spotOf(kid);
+      if (!two || kids.some((kid) => kid.spot !== 'good')) apart = null;
+      else if (!sameSize(dt)) kids[apart.who].spot = `match ${apart.way}`;
       for (const kid of kids) {
-        kid.spot = spotOf(kid);
         const good = kid.spot === 'good';
         // small wobbles out of the good spot are forgiven once the hands are up
         if (kid.body.handsUpFor > 0.55 && (good || kid.goodFor > 0.4)) ready++;
@@ -311,7 +330,11 @@
       }
       if (ready === kids.length) { hush(); snd.go(); startRound(); return; }
       const lost = kids.find((kid) => kid.spot !== 'good');
-      if (two && lost) {
+      if (two && lost && apart) {
+        const other = kids[1 - lost.index].name;
+        text = apart.way === 'back' ? `${lost.name}: step back until you look as tall as ${other}` : `${lost.name}: come closer until you look as tall as ${other}`;
+        say(text.replace(':', ','));
+      } else if (two && lost) {
         text = lost.spot === 'nobody' ? `${lost.name}, stand on ${lost.index ? 'the right' : 'the left'}` : `${lost.name}: ${SPOT_SAY[lost.spot].toLowerCase()}`;
         say(lost.spot === 'nobody' ? text : `${lost.name}, ${spoken(lost.spot)}`);
       } else {
@@ -337,6 +360,8 @@
     pausedFor = '';
     music.play({ tune: trip.round - 1, beat: chart.beat, countIn: E.COUNT_IN, bossBeat: Math.round(chart.bossFrom / chart.beat), lead: 0.4 });
     show('play');
+    if (trip.round === 1) say('Pop the bubbles, but don\'t touch the bombs!', true);
+    else if (trip.round === 2) say('Watch out for knives! They take your glove.', true);
   }
 
   const RATING = { super: ['Super!', '#a9ee3b'], great: ['Great!', '#fff'], pop: ['Pop!', '#fff4da'], soft: ['Swat it!', '#ffb41f'], clap: ['Pop!', '#fff4da'] };
@@ -346,7 +371,8 @@
     if (!map || !body.anchor) { E.drain(s); return; }
     const u = body.unit * map.k;
     const w = kid.box.x1 - kid.box.x0, cx = (kid.box.x0 + kid.box.x1) / 2;
-    const bossY = H * (two ? 0.24 : 0.2);
+    const boss = S.bossAt(map, body, kid.box, S.heights(map, kids.map((k) => k.body)));
+    const padOf = (n) => S.put(map, M.padAt(body, n.lane));
     for (const e of E.drain(s)) {
       if (e.type === 'pop' || e.type === 'miss') {
         const n = e.note;
@@ -361,11 +387,30 @@
         else snd.pop(kid.popStep++, big || e.rating === 'super');
         if (big) quake = Math.max(quake, 0.7);
         if (e.combo > 0 && e.combo % 10 === 0 && e.rating !== 'soft') { fx.text(`${e.combo} in a row!`, cx, H * 0.6, Math.min(H * 0.075, w * 0.1), '#a9ee3b', 1.2); fx.confetti(W, H, 24); }
+      } else if (e.type === 'bomb') {
+        const at = padOf(e.note);
+        quake = Math.max(quake, 0.8);
+        snd.boom();
+        fx.splash(at.x, at.y, u * 0.6, 'boss', true);
+        fx.text(e.points ? `-${e.points}` : 'Boom!', at.x, Math.max(at.y - u * 0.2, H * 0.12), Math.max(u * 0.62, H * 0.085), '#ff5a36', 1.5);
+      } else if (e.type === 'cut') {
+        const at = padOf(e.note), way = e.hand === 'L' ? -1 : 1;
+        snd.snip();
+        fx.fling(at.x, at.y, Math.max(u * 0.31, H * 0.034), e.hand, kid.kind, way);
+        fx.text('Glove gone!', cx, H * 0.6, Math.min(H * 0.1, w * 0.13), '#ff5a36', 1.6);
+        say(two ? `${kid.name}, use your other hand!` : 'Use your other hand!', true);
+      } else if (e.type === 'cleared') {
+        const at = padOf(e.note);
+        fx.splash(at.x, at.y, u * 0.38, 'dud', false);
+      } else if (e.type === 'handBack') {
+        const hd = body.hands[e.hand];
+        snd.gloveBack();
+        if (hd) { const at = S.put(map, hd); fx.splash(at.x, at.y, u * 0.36, kid.kind || e.hand, false); fx.text('Got it back!', at.x, at.y - u * 0.4, Math.max(u * 0.32, H * 0.05), '#a9ee3b', 1); }
       } else if (e.type === 'meterFull') { snd.full(); say(two ? `${kid.name}, big clap!` : 'Big clap!'); }
       else if (e.type === 'bigClap') { quake = 1; snd.quake(); fx.confetti(W, H, 70); fx.text('FIZZQUAKE!', cx, H * 0.42, Math.min(H * 0.16, w * 0.13), '#ffb41f', 1.3); }
       else if (e.type === 'bossIn') { snd.bossIn(); quake = 0.6; }
-      else if (e.type === 'bossHit') { kid.bossHit = 1; snd.bossHit(); fx.splash(cx + (Math.random() - 0.5) * H * 0.2, bossY + (Math.random() - 0.5) * H * 0.2, H * 0.04, 'boss', false); }
-      else if (e.type === 'bossPop') { quake = 1; snd.quake(); snd.cheer(); fx.splash(cx, bossY, H * 0.14, 'boss', true); fx.confetti(W, H, 120); fx.text('Popped!', cx, H * 0.4, Math.min(H * 0.15, w * 0.17), '#fff', 1.6); }
+      else if (e.type === 'bossHit') { kid.bossHit = 1; snd.bossHit(); fx.splash(boss.x + (Math.random() - 0.5) * boss.r * 1.6, boss.y + (Math.random() - 0.5) * boss.r * 1.6, H * 0.04, 'boss', false); }
+      else if (e.type === 'bossPop') { quake = 1; snd.quake(); snd.cheer(); fx.splash(boss.x, boss.y, boss.r, 'boss', true); fx.confetti(W, H, 120); fx.text('Popped!', cx, H * 0.4, Math.min(H * 0.15, w * 0.17), '#fff', 1.6); }
     }
   }
 
@@ -380,7 +425,8 @@
       for (const n of kid.state.notes) {
         if (n.kind === 'hand' || n.state !== 'wait' || kids[0].cued.has(n.id) || n.t - t > game.chart.beat) continue;
         kids[0].cued.add(n.id);
-        if (n.kind === 'jump') snd.jumpCue();
+        if (E.isTrap(n)) snd.trapCue();
+        else if (n.kind === 'jump') snd.jumpCue();
         else snd.duckCue();
       }
     }
@@ -395,9 +441,9 @@
       if (kid.nearFor > 0.4 && !kid.near) { kid.near = 1; snd.duckCue(); say(`${two ? `${kid.name}, s` : 'S'}tep back`); }
       if (!kid.nearFor) kid.near = 0;
       // drifting out of the side of the picture, or into the other child's half
-      const spot = near || !kid.body.seen ? '' : spotOf(kid);
-      kid.driftFor = spot === 'left' || spot === 'right' ? kid.driftFor + dt : 0;
-      kid.drift = kid.driftFor > 0.7 ? spot : '';
+      const way = near ? '' : M.leaving(kid.body, viewOf(kid));
+      kid.driftFor = way ? kid.driftFor + dt : 0;
+      kid.drift = kid.driftFor > 1 ? way : '';
       if (kid.body.lostFor > 2.2) { pause('lost', kid); return; }
     }
   }
@@ -502,7 +548,7 @@
       el.append(d);
     });
   }
-  const moveLine = (m) => `${m.swats} ${plural(m.swats, 'swat', 'swats')}, ${m.jumps} ${plural(m.jumps, 'jump', 'jumps')}`;
+  const moveLine = (m) => `${m.swats} ${plural(m.swats, 'swat', 'swats')}, ${m.jumps} ${plural(m.jumps, 'jump', 'jumps')}${m.bombs ? `, ${m.bombs} ${plural(m.bombs, 'bomb', 'bombs')}` : ''}`;
 
   function endRound() {
     const stars = kids.map((kid) => E.stars(kid.state));
@@ -520,7 +566,7 @@
       const won = gained[0] === gained[1] ? -1 : gained[0] > gained[1] ? 0 : 1;
       if (won >= 0) kids[won].wins++;
       $('restTitle').textContent = won < 0 ? 'A tie! Great popping!' : `${NAMES[won]} wins this round!`;
-      versus($('restTally'), kids.map((kid, i) => ({ points: gained[i], line: moveLine(kid.state.moves) })));
+      versus($('restTally'), kids.map((kid, i) => ({ points: gained[i], line: moveLine(Object.assign({ bombs: kid.state.bombs }, kid.state.moves)) })));
     } else {
       const s = kids[0].state;
       if (s.score > (save.best[trip.speed] || 0)) { save.best[trip.speed] = s.score; keep(); }
@@ -562,7 +608,7 @@
   function nextRound() {
     hush();
     snd.go();
-    if (kids.every((kid) => spotOf(kid) === 'good')) startRound();
+    if (kids.every((kid) => spotOf(kid) === 'good') && (!two || tried > PATIENCE || M.level(kids[0].body, kids[1].body, tall(), true).ok)) startRound();
     else startCheck();
   }
 
@@ -646,15 +692,20 @@
       const cx = (kid.box.x0 + kid.box.x1) / 2;
       const u = rightSize(kid);
       const ok = okFor(kid);
-      const x = !two && body.seen && ok ? S.put(map, body.anchor).x : cx;
-      A.fitShape(ctx, x, body.seen && ok ? S.put(map, body.anchor).y : H * 0.4, body.seen && ok ? body.unit * map.k : u, ok ? 1 : 0, clock);
+      const at = body.seen && body.anchor ? S.put(map, body.anchor) : null;
+      const x = !two && at && ok ? at.x : cx;
+      // while two children match sizes, both shapes have the size to match, over their own bodies
+      const match = screen === 'check' && apart && at;
+      if (match) A.fitShape(ctx, at.x, at.y + (body.unit - apart.unit) * map.k * 0.8, apart.unit * map.k, ok ? 1 : 0, clock);
+      else A.fitShape(ctx, x, at && ok ? at.y : H * 0.4, at && ok ? body.unit * map.k : u, ok ? 1 : 0, clock);
       if (body.seen && body.anchor) for (const side of ['L', 'R']) {
         const hd = body.hands[side];
         if (!hd) continue;
         const q = S.put(map, hd);
         A.glove(ctx, q.x, q.y, 0, Math.max(body.unit * map.k * 0.31, H * 0.03), side, 0, kid.kind);
       }
-      if (body.seen && !farEnough(kid)) A.stepBack(ctx, cx, H * 0.68, Math.min(H * 0.085, (kid.box.x1 - kid.box.x0) * 0.13), clock);
+      if (match && !ok) A.stepBack(ctx, cx, H * 0.7, Math.min(H * 0.085, (kid.box.x1 - kid.box.x0) * 0.13), clock, apart.way === 'closer');
+      else if (body.seen && !farEnough(kid)) A.stepBack(ctx, cx, H * 0.68, Math.min(H * 0.085, (kid.box.x1 - kid.box.x0) * 0.13), clock);
       if (screen === 'back' && !ok) A.words(ctx, 'Step back!', cx, H * 0.88, H * 0.13, A.C.sun, { max: (kid.box.x1 - kid.box.x0) * 0.86 });
       if (two) A.words(ctx, kid.name, cx, H * 0.06, Math.min(H * 0.07, W * 0.045), A.KIND[kid.kind].a, {});
     }
@@ -738,7 +789,7 @@
 
   const STEPS = {
     space: ['Two big steps clear all around you. No toys, table corners or little ones close by.', 'Hold both arms out. If your fingers touch, move further apart. Keep the floor clear all around.'],
-    back: ['Three big steps, about 6 feet. Put tape on the floor there, so you know where to stay.', 'Four big steps, about 8 feet. Put tape on the floor for each of you, so you know where to stay.'],
+    back: ['Three big steps, about 6 feet. Put tape on the floor there, so you know where to stay.', 'About 8 feet. The taller one stands further back, until you both look the same size. Put tape on the floor for each of you.'],
   };
   /** The three little pictures on the get-ready screen. */
   function drawSteps() {
@@ -790,15 +841,14 @@
         x.lineTo(w, 262);
         x.fill();
         if (two) {
-          A.dancer(x, D.place(pose({ handsUp: true }), 312, 122, 46), 46, 1, A.C.berry);
-          A.dancer(x, D.place(pose({ handsUp: true }), 428, 122, 46), 46, 1.4, A.C.sky);
+          A.dancer(x, D.place(pose({ handsUp: true }), 296, 158, 35), 35, 1, A.C.berry);
+          A.dancer(x, D.place(pose({ handsUp: true }), 424, 112, 52), 52, 1.4, A.C.sky);
         } else A.dancer(x, D.place(pose({ handsUp: true }), 356, 116, 56), 56, 1);
         // tape on the floor, under the feet
         x.strokeStyle = A.C.lime;
         x.lineWidth = 9;
         x.beginPath();
-        x.moveTo(two ? 278 : 310, 284);
-        x.lineTo(two ? 468 : 402, 284);
+        for (const [a, b] of two ? [[266, 326], [384, 464]] : [[310, 402]]) { x.moveTo(a, 284); x.lineTo(b, 284); }
         x.stroke();
         x.strokeStyle = A.C.ink;
         x.lineWidth = 7;
@@ -806,7 +856,7 @@
         x.setLineDash([2, 18]);
         x.beginPath();
         x.moveTo(140, 278);
-        x.lineTo(280, 278);
+        x.lineTo(two ? 240 : 280, 278);
         x.stroke();
         x.setLineDash([]);
       }

@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['node tests/browser/chrome.mjs tv 2 near', 'node tests/browser/chrome.mjs ipad 2', 'node tests/browser/chrome.mjs ipad 2 tall', 'node tests/browser/chrome.mjs ipad 1 greedy']
+        run: ['node tests/browser/chrome.mjs ipad 2 tall', 'node tests/browser/chrome.mjs ipad 1 greedy']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

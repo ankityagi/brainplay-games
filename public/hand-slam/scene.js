@@ -37,7 +37,7 @@
         x.globalAlpha = 1;
         for (const b of bits) { b.t += dt; b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; const k = clamp(1 - b.t / b.life, 0, 1); if (b.flat !== undefined) { x.save(); x.translate(b.x, b.y); x.rotate(b.flat + b.t * 5); x.fillStyle = b.c; x.fillRect(-b.r, -b.r * 0.6 * Math.cos(b.t * 9), b.r * 2, b.r * 1.2 * Math.cos(b.t * 9)); x.restore(); } else { x.globalAlpha = b.soft ? k * 0.6 : 1; blob(x, b.x, b.y, b.r * (b.soft ? 2 - k : k), b.r * (b.soft ? 2 - k : k), b.c); } }
         x.globalAlpha = 1;
-        for (const n of notes) { n.t += dt; const k = n.t / n.life; if (k < 1) { const pop = n.t < 0.12 ? 0.6 + 3.3 * n.t : 1; x.globalAlpha = clamp((1 - k) * 4, 0, 1); words(x, n.text, n.x, n.y - n.size * 0.3 * k, n.size * pop, n.color, { max: x.canvas.width * 0.92 }); } }
+        for (const n of notes) { n.t += dt; const k = n.t / n.life; if (k < 1) { const pop = n.t < 0.12 ? 0.6 + 3.3 * n.t : 1; x.globalAlpha = clamp((1 - k) * 4, 0, 1); const W = x.canvas.width; x.font = `${n.size}px "Lilita One", sans-serif`; const half = Math.min(W * 0.47, x.measureText(n.text).width / 2 + n.size * 0.2); words(x, n.text, clamp(n.x, half, W - half), n.y - n.size * 0.3 * k, n.size * pop, n.color, { max: W * 0.92 }); } }
         x.globalAlpha = 1;
         bits = bits.filter((b) => b.t < b.life); rings = rings.filter((r) => r.t < 0.35); notes = notes.filter((n) => n.t < n.life);
       },

@@ -297,9 +297,12 @@
   const setMood = (m, secs) => { mood = m; moodFor = secs; };
   const NICE = { super: ['Super shot!', '#d9f22e'], good: ['Nice!', '#fffbe9'], weak: ['Just got it!', '#ffb41f'] };
   const spot = (at) => L.put(at.x, at.y, at.z);
+  let whooshAt = 0;
   /** Turns what happened in the match into sounds, sparks and words. */
   function react() {
     const s = match;
+    const quiet = performance.now() - whooshAt < 700; // a fidgeting hand shouldn't rattle
+    const whoosh = () => { if (!quiet) { whooshAt = performance.now(); snd.whoosh(); } };
     const big = Math.min(H * 0.1, W * 0.09);
     for (const e of E.drain(s)) {
       if (e.type === 'hit') {
@@ -313,9 +316,9 @@
       } else if (e.type === 'foeHit') snd.foeHit();
       else if (e.type === 'coming') { snd.cue(e.high); if ((save.learned[e.stroke] || 0) < 3) say(e.stroke === 'smash' ? 'Reach up and smash!' : e.stroke === 'back' ? 'Backhand!' : 'Forehand!', true); }
       else if (e.type === 'bounce') { snd.bounce(); const p = L.put(e.at.x, e.at.y, 0); fx.dust(p.x, p.y, 0.2 * p.k, '#fff'); }
-      else if (e.type === 'whoosh') snd.whoosh();
-      else if (e.type === 'tooEarly') { snd.whoosh(); fx.text('Wait for it...', W / 2, H * 0.6, big * 0.8, '#ffb41f', 0.7); }
-      else if (e.type === 'wrongSide') { snd.whoosh(); fx.text('Other side!', W / 2, H * 0.6, big * 0.8, '#ffb41f', 0.7); }
+      else if (e.type === 'whoosh') whoosh();
+      else if (e.type === 'tooEarly') { whoosh(); if (!quiet) fx.text('Wait for it...', W / 2, H * 0.6, big * 0.8, '#ffb41f', 0.7); }
+      else if (e.type === 'wrongSide') { whoosh(); fx.text('Other side!', W / 2, H * 0.6, big * 0.8, '#ffb41f', 0.7); }
       else if (e.type === 'yourServe') { if (s.tally.serves < 2) say('Your serve! Reach up and swing down!'); }
       else if (e.type === 'foeMiss') { setMood(e.gets ? 'sad' : 'wow', 2.4); }
       else if (e.type === 'point') point(e, big);

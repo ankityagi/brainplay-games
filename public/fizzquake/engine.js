@@ -15,6 +15,10 @@
   const REST = 25;
   const LONG_REST = 45;
   const FLIGHT = 4;
+  /** Things to keep away from: a bomb costs points, a knife takes that hand's glove for a while. */
+  const BOMB_COST = 300;
+  const HAND_OUT = 5;
+  const isTrap = (n) => n.kind === 'bomb' || n.kind === 'knife';
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -29,11 +33,11 @@
 
   /** Which moves a round uses: new ones arrive one at a time. */
   function movesFor(round) {
-    return { high: true, side: true, jump: true, low: round >= 2, duck: round >= 3, pairs: round >= 4 };
+    return { high: true, side: true, jump: true, low: round >= 2, duck: round >= 3, pairs: round >= 4, bomb: true, knife: round >= 2 };
   }
 
   /**
-   * One round's bubbles: [{ id, t, beat, kind: 'hand' | 'jump' | 'duck', lane, step }].
+   * One round's bubbles and traps: [{ id, t, beat, kind: 'hand' | 'jump' | 'duck' | 'bomb' | 'knife', lane, step }].
    * `ease` (-2 to 2) comes from how the last round went: below 0 leaves longer gaps.
    * For two players both get the same round, so their arms always swing the same way and never meet
    * in the middle; `two` also leaves out the bubbles that need both arms wide.
@@ -96,14 +100,56 @@
       at += gap;
     }
     const bossFrom = (end + 2) * beat;
+    setTraps(notes, { rand, can, round, ease: ease || 0, bossFrom, from: (COUNT_IN + sp.beats * (round === 1 ? 0.35 : 0.12)) * beat });
     return { speed: sp, round, bpm, beat, notes, bossFrom, bossTo: bossFrom + BOSS_BEATS * beat, length: bossFrom + (BOSS_BEATS + 2) * beat };
+  }
+
+  /**
+   * Puts bombs and knives into a finished round. They come in high or at shoulder height, never where a
+   * resting hand hangs, on the side that has nothing to pop just then, and away from jumps and ducks,
+   * so a child who only swats the bubbles never meets one by accident.
+   */
+  function setTraps(notes, o) {
+    const near = (t, s, f) => notes.some((m) => Math.abs(m.t - t) < s && f(m));
+    const big = (m) => m.kind === 'jump' || m.kind === 'duck';
+    /** Places for a trap: next to a bubble on the other side, or (`instead`) in a lone bubble's place,
+        or (`clear`) there with the nearest bubbles taken out, where the stream is thick. */
+    const clash = (n, side, lane) => notes.filter((m) => m !== n && m.kind === 'hand' && ((m.lane[1] === side && Math.abs(m.t - n.t) < 0.95) || (m.lane === lane && Math.abs(m.t - n.t) < 1.6)));
+    const places = (instead, clear) => {
+      const free = [];
+      for (const n of notes) {
+        if (n.kind !== 'hand' || n.pair || n.t < o.from || near(n.t, 1.2, big)) continue;
+        const side = (n.lane[1] === 'L') !== instead ? 'R' : 'L';
+        for (const row of ['H', 'M']) if (clear ? clash(n, side, row + side).every((m) => !m.pair) : !clash(n, side, row + side).length) free.push({ n, t: n.t, beat: n.beat, step: n.step, lane: row + side });
+      }
+      return free;
+    };
+    const pick = (kind, count, apart) => {
+      for (let i = 0; i < count; i++) {
+        const open = (...how) => places(...how).filter((f) => !notes.some((m) => isTrap(m) && Math.abs(m.t - f.t) < (m.kind === kind ? apart : 2.5)) && (kind !== 'knife' || o.bossFrom - f.t > HAND_OUT));
+        let all = open(false);
+        const instead = !all.length;
+        if (instead) all = open(true);
+        if (!all.length) all = open(true, true);
+        if (!all.length) return;
+        const { n, ...place } = all[Math.floor(o.rand() * all.length)];
+        if (instead) for (const m of [n, ...clash(n, place.lane[1], place.lane)]) notes.splice(notes.indexOf(m), 1);
+        notes.push(Object.assign({ id: 1000 + notes.length, kind }, place));
+      }
+    };
+    const less = o.ease < -1 ? 1 : 0;
+    if (o.can.knife) pick('knife', (o.round >= 4 ? 2 : 1), HAND_OUT + 3);
+    if (o.can.bomb) pick('bomb', Math.min(4, 1 + o.round) - less, 3.5);
+    notes.sort((a, b) => a.t - b.t || a.id - b.id);
+    notes.forEach((n, i) => { n.id = i; });
   }
 
   function createState(speedId, round, seed, ease, carry, two) {
     const chart = makeRound(speedId, round, seed, ease, two);
     const bossHp = chart.speed.boss + Math.min(8, round * 2);
     return {
-      chart, round, t: 0, prevT: 0,
+      chart, round, two: !!two, t: 0, prevT: 0,
+      good: chart.notes.filter((n) => !isTrap(n)).length, bombs: 0, cuts: 0, out: { L: -9, R: -9 },
       notes: chart.notes.map((n) => Object.assign({ state: 'wait', soft: false }, n)),
       score: carry ? carry.score : 0,
       startScore: carry ? carry.score : 0,
@@ -156,7 +202,11 @@
     }
     const jumped = moves.some((e) => e.type === 'jump');
 
-    const hands = body.seen ? ['L', 'R'].map((k) => [k, body.hands[k]]).filter((h) => h[1]) : [];
+    // two players both need a real jump, measured against their own body, so being tall is no help
+    const up = body.inAir || (body.seen && body.hop && (!s.two || body.rise > 0.15));
+
+    const isOut = (k) => s.out[k] > t;
+    const hands = body.seen ? ['L', 'R'].map((k) => [k, body.hands[k]]).filter((h) => h[1] && !isOut(h[0])) : [];
     // when did each hand come into each spot? A hand parked on a spot doesn't count as a swat.
     for (const lane of Object.keys(M.PADS)) {
       for (const [k, h] of hands) {
@@ -171,9 +221,16 @@
       if (n.state !== 'wait') continue;
       if (n.t - t > early) break;
       const off = t - n.t;
+      if (isTrap(n)) {
+        // only a hand that swings right into it sets it off, never one that happens to be there
+        if (Math.abs(off - s.slack / 2) > 0.3 + s.slack / 2) continue;
+        const hit = hands.find(([k, h]) => !isOut(k) && h.fresh && h.speed > 1.1 && M.sweep(h, M.padAt(body, n.lane)) < 0.62 * reach * body.unit);
+        if (hit) spring(s, n, hit[0], t);
+        continue;
+      }
       if (off > late) continue;
       if (n.kind === 'jump') {
-        if (jumped || body.inAir || (body.seen && body.hop)) pop(s, n, off);
+        if (jumped || up) pop(s, n, off);
       } else if (n.kind === 'duck') {
         if (body.seen && (body.ducking || body.drop > 0.27)) pop(s, n, off);
       } else {
@@ -219,13 +276,32 @@
     }
   }
 
-  /** Clears every bubble on the screen. */
+  /** A hand swung into a bomb or a knife. */
+  function spring(s, n, k, t) {
+    n.state = 'sprung';
+    s.combo = 0;
+    if (n.kind === 'bomb') {
+      s.bombs++;
+      const points = Math.min(s.score, BOMB_COST);
+      s.score -= points;
+      emit(s, 'bomb', { note: n, points });
+    } else if (s.out.L <= t && s.out.R <= t) {
+      s.cuts++;
+      s.out[k] = Math.min(t + HAND_OUT, s.chart.bossFrom);
+      emit(s, 'cut', { note: n, hand: k });
+    }
+  }
+
+  /** Clears every bubble on the screen. Bombs and knives fizzle out with no harm done, and lost gloves come back. */
   function bigClap(s, t) {
     s.meter = 0;
     s.moves.claps++;
     const seen = s.notes.filter((n) => n.state === 'wait' && n.t - t < FLIGHT * s.chart.beat && n.t - t > -s.chart.speed.late);
-    emit(s, 'bigClap', { count: seen.length });
-    for (const n of seen) pop(s, n, 0, 'clap');
+    emit(s, 'bigClap', { count: seen.filter((n) => !isTrap(n)).length });
+    for (const k of ['L', 'R']) if (s.out[k] > t) { s.out[k] = -9; emit(s, 'handBack', { hand: k }); }
+    for (const n of seen) {
+      if (isTrap(n)) { n.state = 'cleared'; emit(s, 'cleared', { note: n }); } else pop(s, n, 0, 'clap');
+    }
     if (s.boss.state === 'on') {
       s.boss.hp = Math.max(1, s.boss.hp - 8);
       emit(s, 'bossHit', { dmg: 8, hp: s.boss.hp });
@@ -235,6 +311,7 @@
   /** Moves the clock: bubbles nobody popped fizzle out, the Big Fizz comes and goes, the round ends. */
   function tick(s, t) {
     if (s.over) return;
+    for (const k of ['L', 'R']) if (s.out[k] > s.t && s.out[k] <= t) emit(s, 'handBack', { hand: k });
     s.prevT = s.t;
     s.t = t;
     // a camera picture is always a little late: a bubble is only missed once a picture from after its
@@ -244,6 +321,7 @@
     for (const n of s.notes) {
       if (n.state !== 'wait') continue;
       if (lookedAt - n.t <= grace) break;
+      if (isTrap(n)) { n.state = 'passed'; continue; }
       n.state = 'missed';
       s.misses++;
       if (s.combo >= 6) emit(s, 'comboLost', { combo: s.combo });
@@ -264,11 +342,11 @@
     return e;
   }
 
-  const share = (s) => (s.notes.length ? s.hits / s.notes.length : 0);
+  const share = (s) => (s.good ? s.hits / s.good : 0);
   const stars = (s) => { const f = share(s); return f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.3 ? 1 : 0; };
   /** Easier or busier next time, from how much was popped. */
   const nextEase = (s, ease) => { const f = share(s); return Math.max(-2, Math.min(2, (ease || 0) + (f < 0.5 ? -1 : f > 0.9 ? 1 : 0))); };
   const restAfter = (round) => (round % 3 === 0 ? LONG_REST : REST);
 
-  root.FizzEngine = { SPEEDS, COUNT_IN, BOSS_BEATS, FLIGHT, REST, LONG_REST, rng, makeRound, movesFor, createState, sense, tick, drain, bigClap, multiplier, share, stars, nextEase, restAfter };
+  root.FizzEngine = { SPEEDS, BOMB_COST, HAND_OUT, isTrap, COUNT_IN, BOSS_BEATS, FLIGHT, REST, LONG_REST, rng, makeRound, movesFor, createState, sense, tick, drain, bigClap, multiplier, share, stars, nextEase, restAfter };
 })(typeof window !== 'undefined' ? window : globalThis);

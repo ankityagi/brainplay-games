@@ -7,14 +7,14 @@ const DIR = resolve(__dirname, '../public/fizzquake');
 const read = (f: string) => readFileSync(resolve(DIR, f), 'utf8');
 
 interface Point { x: number; y: number; score: number }
-interface Note { id: number; t: number; beat: number; kind: 'hand' | 'jump' | 'duck'; lane: string; state: string }
+interface Note { id: number; t: number; beat: number; kind: 'hand' | 'jump' | 'duck' | 'bomb' | 'knife'; lane: string; state: string }
 interface Body {
   seen: boolean; unit: number; size: number; arm: number; ducking: boolean; inAir: boolean; handsUpFor: number;
-  anchor: { x: number; y: number }; events: { type: string }[];
+  anchor: { x: number; y: number }; events: { type: string }[]; fence: { x0: number; x1: number } | null;
 }
 interface State {
   chart: { beat: number; bossFrom: number; length: number; notes: Note[]; speed: { id: string } };
-  notes: Note[]; over: boolean; hits: number; misses: number; score: number; combo: number; meter: number;
+  notes: Note[]; good: number; bombs: number; cuts: number; out: { L: number; R: number }; over: boolean; hits: number; misses: number; score: number; combo: number; meter: number;
   moves: { swats: number; jumps: number; ducks: number; claps: number }; boss: { state: string };
 }
 interface View { x0: number; y0: number; x1: number; y1: number }
@@ -23,32 +23,43 @@ interface Fizz {
   FizzMoves: {
     createBody(): Body; update(b: Body, pts: Point[], t: number): Body; takeEvents(b: Body): { type: string }[];
     spot(b: Body, view: View, tall?: number): string; tooNear(b: Body, tall: number): number;
+    level(a: Body, b: Body, tall: number, was?: boolean): { ok: boolean; who: number; way: string; unit: number };
+    leaving(b: Body, view: View): string;
     padAt(b: Body, lane: string): { x: number; y: number }; NEAR: { start: number; nudge: number; stop: number };
   };
   FizzEngine: {
+    BOMB_COST: number; HAND_OUT: number; isTrap(n: Note): boolean;
     SPEEDS: Record<string, { beats: number }>; COUNT_IN: number; REST: number; LONG_REST: number;
     makeRound(speed: string, round: number, seed: number, ease: number, two?: boolean): State['chart'];
-    createState(speed: string, round: number, seed: number, ease: number): State;
+    createState(speed: string, round: number, seed: number, ease: number, carry?: null, two?: boolean): State;
     sense(s: State, b: Body, e: { type: string }[], t: number): void; tick(s: State, t: number): void;
     drain(s: State): { type: string; rating?: string }[]; stars(s: State): number; nextEase(s: State, e: number): number; restAfter(r: number): number;
+  };
+  FizzStream: {
+    fit(vw: number, vh: number, w: number, h: number): { k: number; h: number };
+    put(map: object, p: { x: number; y: number }): { x: number; y: number };
+    heights(map: object, b: Body[]): { up: number; r: number; low: number };
+    bossAt(map: object, b: Body, box: { x0: number; x1: number }, high: object): { x: number; y: number; r: number };
   };
   FizzDancer: { pose(t: number, notes: Note[], o: Pose): Point[]; place(p: Point[], x: number, y: number, u: number): Point[] };
   FizzTracker: { cropAround(p: Point[], w: number, h: number): { x: number; y: number; s: number }; wholeFrame(w: number, h: number): { x: number; y: number; s: number } };
   FizzMusic: { GROOVES: Record<string, string | number | number[][]>[] };
 }
 const win = {} as Fizz;
-for (const f of ['tracker.js', 'moves.js', 'engine.js', 'dancer.js', 'music.js']) new Function('window', read(f))(win);
-const { FizzMoves: M, FizzEngine: E, FizzDancer: D, FizzTracker: T, FizzMusic } = win;
+for (const f of ['tracker.js', 'moves.js', 'engine.js', 'dancer.js', 'music.js', 'art.js', 'stream.js']) new Function('window', read(f))(win);
+const { FizzMoves: M, FizzEngine: E, FizzDancer: D, FizzTracker: T, FizzMusic, FizzStream: V } = win;
 
 /** A pretend child plays a whole round through the same code as a real one. */
-function play(speed: string, round: number, o: { fps?: number; size?: number; still?: boolean; late?: number; claps?: boolean; skip?: boolean } = {}) {
-  const s = E.createState(speed, round, 7, 0);
+function play(speed: string, round: number, o: { fps?: number; size?: number; still?: boolean; late?: number; claps?: boolean; skip?: boolean; seed?: number; two?: boolean; greedy?: boolean } = {}) {
+  const s = E.createState(speed, round, o.seed ?? 7, 0, null, o.two);
+  // a greedy child swats at everything that flies in, bombs and knives too
+  const wanted = o.greedy ? s.notes.map((n) => (E.isTrap(n) ? { ...n, kind: 'hand' as const } : n)) : s.notes;
   const b = M.createBody();
   const seen: Record<string, number> = {};
   let clapAt: number | undefined;
   for (let t = -2; !s.over && t < 120; t += 1 / (o.fps ?? 20)) {
     if (o.claps && s.meter >= 1 && (clapAt === undefined || t > clapAt + 1)) clapAt = t + 0.4;
-    const pose = o.still ? D.pose(0, [], {}) : D.pose(t, s.notes, { beat: s.chart.beat, boss: s.boss.state === 'on', late: o.late, clapAt, skip: o.skip ? (n) => n.id % 2 === 0 : undefined });
+    const pose = o.still ? D.pose(0, [], {}) : D.pose(t, wanted, { beat: s.chart.beat, boss: s.boss.state === 'on', late: o.late, clapAt, skip: o.skip ? (n) => n.id % 2 === 0 : undefined });
     M.update(b, D.place(pose, 320, 200, o.size ?? 70), t);
     const moves = M.takeEvents(b);
     if (t <= 0) continue;
@@ -93,7 +104,7 @@ describe('Fizzquake', () => {
       const { s } = play(speed, round, { size });
       const at = `${speed} round ${round} size ${size}`;
       expect(s.over, at).toBe(true);
-      expect(s.hits / s.notes.length, at).toBeGreaterThan(0.93);
+      expect(s.hits / s.good, at).toBeGreaterThan(0.93);
       expect(s.boss.state, at).toBe('popped');
       expect(E.stars(s), at).toBe(3);
     }
@@ -101,11 +112,11 @@ describe('Fizzquake', () => {
 
   it('still works on a slow device and for a child who is a little late', () => {
     const { s } = play('slow', 3, { fps: 10, late: 0.22 });
-    expect(s.hits / s.notes.length).toBeGreaterThan(0.85);
+    expect(s.hits / s.good).toBeGreaterThan(0.85);
   });
 
   it('allows for pictures that are few and half a second old, and a still child still gets nothing', () => {
-    expect(play('slow', 1, { fps: 4, late: 0.5 }).s.hits).toBeGreaterThan(play('slow', 1).s.notes.length * 0.85);
+    expect(play('slow', 1, { fps: 4, late: 0.5 }).s.hits).toBeGreaterThan(play('slow', 1).s.good * 0.85);
     expect(play('slow', 1, { fps: 4, still: true }).s.score).toBe(0);
   });
 
@@ -131,7 +142,8 @@ describe('Fizzquake', () => {
 
   it('leaves time to land and stand up, and brings in moves one at a time', () => {
     for (const speed of Object.keys(E.SPEEDS)) for (let round = 1; round <= 9; round++) for (let seed = 1; seed <= 12; seed++) {
-      const { notes, bossFrom, length, beat } = E.makeRound(speed, round, seed, (seed % 5) - 2);
+      const { notes: all, bossFrom, length, beat } = E.makeRound(speed, round, seed, (seed % 5) - 2);
+      const notes = all.filter((n) => !E.isTrap(n));
       const at = `${speed} ${round} ${seed}`;
       expect(length, at).toBeLessThan(62);
       expect(notes[0].beat, at).toBe(E.COUNT_IN);
@@ -222,9 +234,94 @@ describe('Fizzquake', () => {
     for (const speed of Object.keys(E.SPEEDS)) for (let round = 1; round < 8; round++) {
       const a = E.makeRound(speed, round, 11, 0, true);
       expect(E.makeRound(speed, round, 11, 0, true).notes).toEqual(a.notes);
-      expect(new Set(a.notes.map((n) => n.t)).size, `${speed} ${round}`).toBe(a.notes.length);
+      const good = a.notes.filter((n) => !E.isTrap(n));
+      expect(new Set(good.map((n) => n.t)).size, `${speed} ${round}`).toBe(good.length);
     }
-    expect(E.makeRound('fast', 6, 11, 0).notes.length).toBeGreaterThan(new Set(E.makeRound('fast', 6, 11, 0).notes.map((n) => n.t)).size);
+    expect(E.makeRound('fast', 6, 11, 0).notes.some((n) => (n as { pair?: boolean }).pair)).toBe(true);
+  });
+
+  it('has bombs in every round and knives from the second, never where a child has to swat', () => {
+    for (const speed of Object.keys(E.SPEEDS)) for (let round = 1; round <= 8; round++) for (const two of [false, true]) {
+      let bombs = 0, knives = 0;
+      for (let seed = 1; seed <= 12; seed++) {
+        const { notes, bossFrom } = E.makeRound(speed, round, seed, 0, two);
+        for (const n of notes.filter(E.isTrap)) {
+          if (n.kind === 'bomb') bombs++; else { knives++; expect(bossFrom - n.t).toBeGreaterThan(E.HAND_OUT); }
+          expect(n.lane).toMatch(/^[HM][LR]$/);
+          for (const m of notes) if (m !== n && Math.abs(m.t - n.t) < 0.9) expect([m.kind, m.lane[1] !== n.lane[1]], `${speed} ${round} ${seed}`).toEqual(['hand', true]);
+        }
+      }
+      expect(bombs, `${speed} ${round}`).toBeGreaterThan(11);
+      if (round < 2) expect(knives).toBe(0); else expect(knives, `${speed} ${round}`).toBeGreaterThan(8);
+    }
+  });
+
+  it('never blames a child who only swats the bubbles', () => {
+    for (const speed of Object.keys(E.SPEEDS)) for (const round of [1, 3, 6]) for (let seed = 1; seed <= 8; seed++) for (const fps of [7, 24]) {
+      const { s } = play(speed, round, { seed, fps, two: seed % 2 === 0, late: seed % 3 ? 0 : 0.2 });
+      expect([s.bombs, s.cuts], `${speed} ${round} ${seed} ${fps}`).toEqual([0, 0]);
+    }
+  });
+
+  it('takes points for a bomb, and one hand for a few seconds for a knife', () => {
+    const good = play('mid', 3).s, greedy = play('mid', 3, { greedy: true });
+    expect(greedy.s.bombs).toBeGreaterThan(1);
+    expect(greedy.s.cuts).toBe(1);
+    expect(greedy.seen.handBack).toBe(1);
+    expect(greedy.s.hits).toBeLessThan(good.hits);
+    expect(greedy.s.score).toBeLessThan(good.score - E.BOMB_COST * greedy.s.bombs);
+    // never below nothing
+    expect(play('mid', 1, { greedy: true, skip: false }).s.score).toBeGreaterThanOrEqual(0);
+  });
+
+  it('asks the child who looks bigger to step back until both look the same size', () => {
+    const tall = stand(480, 180, 96), small = stand(160, 220, 66);
+    expect(M.level(small, tall, 480)).toMatchObject({ ok: false, who: 1, way: 'back', unit: small.unit });
+    expect(M.level(tall, small, 480)).toMatchObject({ ok: false, who: 0, way: 'back' });
+    expect(M.level(small, stand(480, 200, 71), 480).ok).toBe(true);
+    // already far away: the smaller one comes closer instead
+    expect(M.level(stand(160, 220, 48), stand(480, 200, 70), 480)).toMatchObject({ ok: false, who: 0, way: 'closer' });
+  });
+
+  it('makes a tall and a short child jump the same share of their own height', () => {
+    const least = (u: number) => {
+      for (let up = 0.02; up < 0.8; up += 0.01) {
+        const s = E.createState('mid', 1, 7, 0, null, true);
+        const jump = s.notes.find((n) => n.kind === 'jump')!;
+        const b = M.createBody();
+        for (let t = jump.t - 3; t < jump.t + 0.6; t += 0.04) {
+          const a = (t - jump.t + 0.2) / 0.5;
+          const lift = a > 0 && a < 1 ? up * 4 * a * (1 - a) : 0;
+          M.update(b, D.place(D.pose(0, [], {}), 320, 200 - lift * u, u), t);
+          E.sense(s, b, M.takeEvents(b), t);
+        }
+        if (jump.state === 'popped') return up;
+      }
+      return 9;
+    };
+    expect(least(100)).toBeCloseTo(least(60), 1);
+    expect(least(100)).toBeGreaterThan(0.14);
+
+    // on the screen as well: the same gap over both heads, though the tall one is near the top
+    const map = V.fit(640, 480, 1080, 752);
+    const kids = [stand(160, 230, 62), stand(480, 165, 92)];
+    const high = V.heights(map, kids);
+    const gaps = kids.map((b, i) => {
+      const at = V.bossAt(map, b, { x0: i * 540, x1: (i + 1) * 540 }, high);
+      return (V.put(map, b.anchor).y - at.y - at.r) / (b.unit * map.k);
+    });
+    expect(gaps[0]).toBeCloseTo(gaps[1], 5);
+    expect(gaps[1]).toBeGreaterThan(0.95); // over the head, not in front of the face
+  });
+
+  it('keeps every target inside a child\'s own half, and only then says they are leaving it', () => {
+    const b = stand(250, 200, 70);
+    expect(M.padAt(b, 'MR').x).toBeGreaterThan(320);
+    b.fence = { x0: 0, x1: 320 };
+    for (const lane of ['HR', 'MR', 'LR']) expect(M.padAt(b, lane).x, lane).toBeLessThan(320);
+    expect(M.padAt(b, 'ML').x).toBeGreaterThan(0);
+    expect(M.leaving(b, { x0: 0, y0: 0, x1: 320, y1: 480 })).toBe('');
+    expect(M.leaving(stand(285, 200, 70), { x0: 0, y0: 0, x1: 320, y1: 480 })).toBe('left');
   });
 
   it('looks closer around the body once it has found one', () => {

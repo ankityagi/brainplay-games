@@ -39,6 +39,26 @@
   }
   const put = (map, p) => ({ x: map.ox + p.x * map.k, y: map.oy + p.y * map.k });
 
+  /**
+   * How high over the shoulders the things to jump for hang, in torsos: the same for both children, so
+   * a taller one has as far to jump, even where the top of the screen leaves little room.
+   * `up`: the raft of a jump; `r` and `low`: the size of the Big Fizz and where its underside is.
+   */
+  function heights(map, bodies) {
+    const over = Math.min(9, ...bodies.filter((b) => b.seen && b.unit).map((b) => put(map, b.anchor).y / (b.unit * map.k)));
+    const tall = Math.min(9, ...bodies.filter((b) => b.seen && b.unit).map((b) => (put(map, b.anchor).y - map.h * 0.1) / (b.unit * map.k)));
+    const r = clamp((over - 1) / 2, 0.36, 0.62);
+    return { up: clamp(tall, 1.36, 1.62), r, low: clamp(over - 2 * r, 1, 1.3) };
+  }
+  /** The Big Fizz floats over the child's own head, never in front of their face. */
+  function bossAt(map, b, box, high) {
+    const w = box.x1 - box.x0, mid = (box.x0 + box.x1) / 2;
+    if (!b.anchor || !b.unit) return { x: mid, y: map.h * 0.2, r: map.h * 0.12 };
+    const u = b.unit * map.k, c = put(map, b.anchor);
+    const r = clamp(u * high.r, map.h * 0.07, Math.min(map.h * 0.155, w * 0.2));
+    return { x: clamp(c.x, box.x0 + r * 1.2, box.x1 - r * 1.2), y: c.y - high.low * u - r, r };
+  }
+
   function lanePath(lane, p, u, box) {
     const side = lane[1] === 'L' ? -1 : 1;
     const room = side < 0 ? p.x - box.x0 : box.x1 - p.x;
@@ -73,13 +93,13 @@
     for (const lane of lanes) {
       const p = pad(lane);
       const path = lanePath(lane, p, u, box);
-      const next = waiting.find((n) => n.lane === lane);
+      const next = waiting.find((n) => n.lane === lane && n.kind === 'hand');
       const near = next ? clamp(1 - Math.abs(next.t - t) / (beat * 1.2), 0, 1) : 0;
       if (path.hasStraw) {
         const puff = waiting.some((n) => n.lane === lane && span - (n.t - t) < 0.18) ? 1 : 0;
         A.straw(x, path.from.x, path.from.y, path.ang, u * 1.6, u * 0.34, colorOf(pl, lane), puff);
       }
-      A.pad(x, p.x, p.y, r * 1.12, colorOf(pl, lane), near, pulse);
+      if (!waiting.some((n) => E.isTrap(n) && n.lane === lane && n.t - t < beat * 2.6)) A.pad(x, p.x, p.y, r * 1.12, colorOf(pl, lane), near, pulse);
     }
 
     // far ones first, so the next one to pop is on top
@@ -87,7 +107,15 @@
       const n = waiting[i];
       const go = clamp(1 - (n.t - t) / span, 0, 1);
       const lateBy = t - n.t;
-      if (n.kind === 'hand') {
+      if (E.isTrap(n)) {
+        // the same straws blow them in; on the beat they fall away if nobody hits them
+        const p = pad(n.lane);
+        const { from } = lanePath(n.lane, p, u, box);
+        const grow = clamp(go * 7, 0.15, 1) * (0.85 + 0.2 * go);
+        const fall = Math.max(0, lateBy - 0.1);
+        if (n.t - t < beat * 2.6 && lateBy < 0.12) A.noEntry(x, p.x, p.y, r * 1.5, clock);
+        A[n.kind](x, from.x + (p.x - from.x) * go, from.y + (p.y - from.y) * go + fall * fall * h * 2.2, r * 0.98 * grow, clock + n.id);
+      } else if (n.kind === 'hand') {
         const p = pad(n.lane);
         const { from } = lanePath(n.lane, p, u, box);
         const grow = clamp(go * 7, 0.15, 1) * (0.8 + 0.2 * go);
@@ -96,7 +124,7 @@
         A.bubble(x, from.x + (p.x - from.x) * go, from.y + (p.y - from.y) * go + Math.sin(clock * 3 + n.id) * u * 0.02, r * grow * fade, colorOf(pl, n.lane), n.t - t < beat ? 3 : n.id % 3, clock + n.id, wob);
         A.timer(x, p.x, p.y, r * 1.1, colorOf(pl, n.lane), (n.t - t) / (beat * 1.6));
       } else if (n.kind === 'jump') {
-        const end = Math.max(c.y - 1.62 * u, h * 0.13);
+        const end = c.y - g.high.up * u;
         A.raft(x, c.x, -u * 0.5 + (end + u * 0.5) * go, u * 1.05, clock, go);
       } else {
         const y = c.y - 0.52 * u, len = Math.min(w * 0.7, u * 3);
@@ -109,8 +137,8 @@
 
     if (s.boss.state === 'on') {
       const k = clamp((t - s.chart.bossFrom) / 0.7, 0, 1);
-      const R = Math.min(h * 0.155, w * 0.17) * (0.72 + 0.28 * (s.boss.hp / s.boss.max));
-      A.bigFizz(x, cx, h * (g.players.length > 1 ? 0.24 : 0.2) - (1 - k) * h * 0.6, R, s.boss.hp / s.boss.max, clock, pl.bossHit || 0);
+      const at = bossAt(map, b, box, g.high);
+      A.bigFizz(x, at.x, at.y - (1 - k) * h * 0.6, at.r * (0.75 + 0.25 * (s.boss.hp / s.boss.max)), s.boss.hp / s.boss.max, clock, pl.bossHit || 0);
     }
 
     // gloves on the child's own hands
@@ -118,10 +146,12 @@
       const hd = b.hands[k];
       if (!hd) continue;
       const q = put(map, hd);
+      const size = clamp(u * 0.31, h * 0.034, h * 0.1);
+      if (s.out[k] > t) { A.lostGlove(x, q.x, q.y, size, (s.out[k] - t) / E.HAND_OUT, clock); continue; }
       const wr = b.raw && put(map, b.raw[k === 'L' ? 9 : 10]);
       const el = b.raw && put(map, b.raw[k === 'L' ? 7 : 8]);
       const ang = wr && el ? Math.atan2(wr.y - el.y, wr.x - el.x) + Math.PI / 2 : 0;
-      A.glove(x, q.x, q.y, ang, clamp(u * 0.31, h * 0.034, h * 0.1), k, clamp((hd.speed - 1) / 3, 0, 1), pl.kind);
+      A.glove(x, q.x, q.y, ang, size, k, clamp((hd.speed - 1) / 3, 0, 1), pl.kind);
     }
     if (pl.near === 1) A.stepBack(x, cx, h * 0.8, Math.min(h * 0.1, w * 0.1), clock);
     x.restore();
@@ -135,6 +165,7 @@
     const { map, t, clock, fx, players } = g;
     const { w, h } = map;
     const beat = players[0].state.chart.beat;
+    g.high = heights(map, players.map((pl) => pl.body));
     g.pulse = Math.pow(1 - (((t / beat) % 1) + 1) % 1, 2);
     x.save();
     if (g.quake > 0) x.translate(Math.sin(clock * 71) * g.quake * h * 0.012, Math.sin(clock * 57) * g.quake * h * 0.016);
@@ -159,12 +190,11 @@
       const bw = pl.box.x1 - pl.box.x0, cx = (pl.box.x0 + pl.box.x1) / 2;
       const mult = E.multiplier(s.combo);
       if (two) {
-        // the names and scores sit over each child, clear of the buttons in the corner
-        const color = A.KIND[pl.kind].a;
-        const px = pl.index ? cx - bw * 0.16 : cx;
-        A.words(x, pl.name, px, size * 0.5, size * 0.55, color, {});
-        A.words(x, String(s.score), px, size * 1.3, size, '#fff', {});
-        if (mult > 1) A.words(x, `×${mult}`, px + bw * 0.24, size * 1.3, size * (0.8 + 0.1 * pulse), MULT[mult], {});
+        // names and scores sit in the left corner of each half, clear of the children, the Big Fizz and the buttons
+        const px = pl.box.x0 + size * 0.42;
+        A.words(x, pl.name, px, size * 0.5, size * 0.55, A.KIND[pl.kind].a, { align: 'left' });
+        A.words(x, String(s.score), px, size * 1.3, size, '#fff', { align: 'left' });
+        if (mult > 1) A.words(x, `×${mult}`, px, size * 2.2, size * (0.8 + 0.1 * pulse), MULT[mult], { align: 'left' });
       } else {
         const left = Math.max(size * 0.45, g.safeLeft || 0);
         A.words(x, String(s.score), left, size * 0.72, size, '#fff', { align: 'left' });
@@ -180,7 +210,8 @@
     // big words for the big moves: both children get the same moves, so one set does for both
     const mid = Math.min(h * 0.14, w * 0.13);
     const count = Math.ceil((E.COUNT_IN * beat - t) / beat);
-    const big = players.map((pl) => pl.state.notes.find((n) => n.state === 'wait' && n.kind !== 'hand' && n.t - t < beat * 2.6 && t - n.t < 0.15)).find(Boolean);
+    const big = players.map((pl) => pl.state.notes.find((n) => n.state === 'wait' && (n.kind === 'jump' || n.kind === 'duck') && n.t - t < beat * 2.6 && t - n.t < 0.15)).find(Boolean);
+    const trap = players.some((pl) => pl.state.notes.some((n) => n.state === 'wait' && E.isTrap(n) && n.t - t < beat * 2.6 && t - n.t < 0.1));
     const boss = players.some((pl) => pl.state.boss.state === 'on');
     if (t < E.COUNT_IN * beat && t > -0.05) {
       const k = 1 - (((t / beat) % 1) + 1) % 1;
@@ -190,10 +221,12 @@
       const y = h * (two ? 0.8 : 0.72), color = jump ? A.C.lime : A.C.sun;
       A.words(x, jump ? 'JUMP!' : 'DUCK!', w / 2, y, mid * (1 + 0.12 * pulse), color);
       for (const s of [-1, 1]) A.chevrons(x, w / 2 + s * mid * 2, y, mid * 0.55, jump ? -1 : 1, clock, color);
+    } else if (trap) {
+      A.words(x, 'Don\'t touch!', w / 2, h * (two ? 0.8 : 0.76), mid * 0.8 * (1 + 0.08 * pulse), '#ff5a36', { max: w * 0.9 });
     } else if (boss) {
       A.words(x, t - chart.bossFrom < 2.2 ? (two ? 'Who can burst the Big Fizz first?' : 'The Big Fizz! Swing your arms!') : 'Swing! Jump!', w / 2, h * (two ? 0.82 : 0.76), mid * 0.62 * (1 + 0.08 * pulse), A.C.sun, { max: w * 0.94 });
     }
   }
 
-  root.FizzStream = { fit, follow, put, draw, lanePath };
+  root.FizzStream = { fit, follow, put, draw, lanePath, heights, bossAt };
 })(typeof window !== 'undefined' ? window : globalThis);

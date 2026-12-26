@@ -36,7 +36,7 @@
       rise: 0, riseV: 0, hop: false, inAir: false, landT: -9, jumpT: -9,
       drop: 0, ducking: false, duckT: -9,
       apartT: -9, clapT: -9, clapArmed: false,
-      handsUpFor: 0, head: null, raw: null, events: [],
+      fence: null, handsUpFor: 0, head: null, raw: null, events: [],
     };
   }
 
@@ -191,11 +191,22 @@
   }
 
   /** Where a target hangs for this child: PADS, pulled in toward the shoulder for shorter arms. */
-  function padAt(b, lane) {
+  function hang(b, lane) {
     const p = PADS[lane];
     const s = p.x < 0 ? -0.4 : 0.4;
     const k = clamp((b.arm || 1.1) / 1.25, lane[0] === 'L' ? 0.92 : 0.76, 1);
     return { x: b.anchor.x + (s + (p.x - s) * k) * b.unit, y: b.anchor.y + p.y * k * b.unit };
+  }
+  /** The same, kept inside the child's own part of the picture (`fence`), where the hand can be seen. */
+  function padAt(b, lane) {
+    const p = hang(b, lane);
+    if (b.fence) {
+      const way = lane[1] === 'L' ? -1 : 1;
+      const edge = way < 0 ? b.fence.x0 + 0.42 * b.unit : b.fence.x1 - 0.42 * b.unit;
+      const least = b.anchor.x + way * (lane[0] === 'M' ? 0.95 : 0.6) * b.unit;
+      if ((p.x - edge) * way > 0) p.x = (edge - least) * way > 0 ? edge : least;
+    }
+    return p;
   }
 
   /** Shortest distance from point p to the line a hand travelled since the last picture. */
@@ -209,15 +220,16 @@
   /**
    * Is the child standing in a good spot? view is the part of the picture that is theirs (the whole
    * shown picture, or one half of it for two players) and tall the height of the whole camera picture.
+   * `head` is the room wanted above the shoulders, in torsos.
    * Answers 'nobody', 'back', 'closer', 'left', 'right' (the way to step on the screen), 'lower' or
    * 'higher' (the way to tip the camera) or 'good'.
    */
-  function spot(b, view, tall) {
+  function spot(b, view, tall, head) {
     if (!b.seen || !b.unit) return 'nobody';
     const U = b.unit;
     const w = view.x1 - view.x0, h = view.y1 - view.y0;
-    const side = 0.32 + (padAt(b, 'MR').x - b.anchor.x) / U;
-    const top = b.anchor.y - 1.3 * U, bottom = b.anchor.y + 1.35 * U;
+    const side = 0.32 + (hang(b, 'MR').x - b.anchor.x) / U;
+    const top = b.anchor.y - (head || 1.3) * U, bottom = b.anchor.y + 1.35 * U;
     const left = b.anchor.x - side * U, right = b.anchor.x + side * U;
     if (Math.max(U, b.size) > NEAR.start * (tall || h) || U * 2.65 > h || U * side * 2 > w || !b.hipsSeen) return 'back';
     if (U < 0.08 * h) return 'closer';
@@ -233,5 +245,26 @@
     return b.size > NEAR.stop * tall ? 2 : b.size > NEAR.nudge * tall ? 1 : 0;
   }
 
-  root.FizzMoves = { PADS, createBody, update, takeEvents, padAt, sweep, spot, tooNear, NEAR, SURE };
+  /**
+   * Two children should look the same size, so that both have as far to jump and reach. The one who
+   * looks bigger steps back, or the smaller one comes closer when they are already far away.
+   * Answers { ok, ratio, who (0 or 1), way ('back' or 'closer'), unit (the size to match) }.
+   */
+  const SAME = { start: 1.13, keep: 1.2 };
+  function level(a, b, tall, was) {
+    const ratio = Math.max(a.unit, b.unit) / Math.max(1, Math.min(a.unit, b.unit));
+    const big = a.unit > b.unit ? 0 : 1;
+    const low = Math.min(a.unit, b.unit);
+    const closer = low < 0.12 * tall;
+    return { ok: ratio < (was ? SAME.keep : SAME.start), ratio, who: closer ? 1 - big : big, way: closer ? 'closer' : 'back', unit: closer ? Math.max(a.unit, b.unit) : low };
+  }
+  /** Is the child about to leave their part of the picture, or already half in someone else's? */
+  function leaving(b, view) {
+    if (!b.seen) return '';
+    if (b.anchor.x - view.x0 < 0.75 * b.unit) return 'right';
+    if (view.x1 - b.anchor.x < 0.75 * b.unit) return 'left';
+    return '';
+  }
+
+  root.FizzMoves = { PADS, createBody, update, takeEvents, padAt, sweep, spot, tooNear, level, leaving, NEAR, SURE };
 })(typeof window !== 'undefined' ? window : globalThis);

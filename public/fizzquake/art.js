@@ -127,6 +127,172 @@
     x.restore();
   }
 
+  // ---- things to keep away from ----------------------------------------------------------------
+  /** A spiky warning burst behind a bomb or a knife, so nothing about it looks like a bubble. */
+  function burst(x, r, t, a, b) {
+    x.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const q = (i / 24) * TAU + t * 0.8, d = r * (i % 2 ? 1.12 : 1.52 + 0.06 * Math.sin(t * 9 + i));
+      x.lineTo(Math.cos(q) * d, Math.sin(q) * d);
+    }
+    x.closePath();
+    x.lineJoin = 'round';
+    x.lineWidth = r * 0.16;
+    x.strokeStyle = C.ink;
+    x.stroke();
+    x.fillStyle = a;
+    x.fill();
+    x.fillStyle = b;
+    x.beginPath();
+    x.arc(0, 0, r * 1.08, 0, TAU);
+    x.fill();
+  }
+  function scowl(x, r) {
+    for (const s of [-1, 1]) {
+      x.fillStyle = '#fff';
+      x.beginPath();
+      x.ellipse(s * r * 0.33, -r * 0.02, r * 0.23, r * 0.25, 0, 0, TAU);
+      x.fill();
+      x.fillStyle = '#14091f';
+      x.beginPath();
+      x.arc(s * r * 0.28, r * 0.03, r * 0.12, 0, TAU);
+      x.fill();
+      x.strokeStyle = '#ff5a36';
+      x.lineCap = 'round';
+      x.lineWidth = r * 0.14;
+      x.beginPath();
+      x.moveTo(s * r * 0.58, -r * 0.42);
+      x.lineTo(s * r * 0.14, -r * 0.2);
+      x.stroke();
+    }
+  }
+  function bomb(x, px, py, r, t) {
+    if (r < 1) return;
+    x.save();
+    x.translate(px, py);
+    burst(x, r, t, '#ffd21f', '#ff3b1f');
+    x.rotate(Math.sin(t * 9) * 0.09);
+    // fuse with a spark
+    x.lineCap = 'round';
+    x.strokeStyle = C.cream;
+    x.lineWidth = r * 0.15;
+    x.beginPath();
+    x.moveTo(r * 0.36, -r * 0.72);
+    x.quadraticCurveTo(r * 0.55, -r * 1.2, r * 0.98, -r * 1.12);
+    x.stroke();
+    for (const [c, k] of [['#ff8a00', 0.42], ['#fff3a0', 0.24]]) {
+      x.fillStyle = c;
+      x.beginPath();
+      for (let i = 0; i < 10; i++) { const q = (i / 10) * TAU + t * 5, d = r * k * (i % 2 ? 0.5 : 1 + 0.25 * Math.sin(t * 31 + i)); x.lineTo(r * 1.02 + Math.cos(q) * d, -r * 1.12 + Math.sin(q) * d); }
+      x.fill();
+    }
+    x.fillStyle = '#14091f';
+    x.beginPath();
+    x.arc(0, 0, r * 0.92, 0, TAU);
+    x.fill();
+    x.save();
+    x.rotate(0.46);
+    x.fillStyle = '#4b3a63';
+    x.fillRect(-r * 0.22, -r * 1.02, r * 0.44, r * 0.24);
+    x.restore();
+    x.strokeStyle = 'rgba(255,255,255,0.55)';
+    x.lineWidth = r * 0.1;
+    x.beginPath();
+    x.arc(0, 0, r * 0.72, Math.PI * 1.08, Math.PI * 1.32);
+    x.stroke();
+    scowl(x, r);
+    x.strokeStyle = '#fff';
+    x.lineWidth = r * 0.1;
+    x.beginPath();
+    x.moveTo(-r * 0.3, r * 0.52);
+    for (let i = 1; i <= 4; i++) x.lineTo(-r * 0.3 + i * r * 0.15, r * (i % 2 ? 0.4 : 0.52));
+    x.stroke();
+    x.restore();
+  }
+  /** A cartoon kitchen knife, spinning. It only ever cuts the glove loose. */
+  function knife(x, px, py, r, t) {
+    if (r < 1) return;
+    x.save();
+    x.translate(px, py);
+    burst(x, r, -t, '#ff3b1f', '#ffd21f');
+    x.rotate(-0.78 + Math.sin(t * 5) * 0.5);
+    x.lineJoin = 'round';
+    x.lineWidth = r * 0.13;
+    x.strokeStyle = C.ink;
+    x.fillStyle = '#eef6ff';
+    x.beginPath();
+    x.moveTo(-r * 0.32, r * 0.3);
+    x.lineTo(r * 0.3, r * 0.3);
+    x.lineTo(r * 0.3, -r * 1.42);
+    x.quadraticCurveTo(-r * 0.34, -r * 0.95, -r * 0.32, r * 0.3);
+    x.closePath();
+    x.fill();
+    x.stroke();
+    x.fillStyle = '#a9c4de';
+    x.beginPath();
+    x.moveTo(r * 0.3, r * 0.24);
+    x.lineTo(r * 0.3, -r * 1.3);
+    x.lineTo(r * 0.12, -r * 1.02);
+    x.lineTo(r * 0.12, r * 0.24);
+    x.fill();
+    x.fillStyle = '#5a2bd0';
+    x.beginPath();
+    x.roundRect(-r * 0.27, r * 0.3, r * 0.56, r * 0.98, r * 0.2);
+    x.fill();
+    x.stroke();
+    x.fillStyle = C.cream;
+    for (const y of [0.55, 0.95]) { x.beginPath(); x.arc(0, r * y, r * 0.09, 0, TAU); x.fill(); }
+    x.translate(-r * 0.02, -r * 0.2);
+    scowl(x, r * 0.52);
+    x.restore();
+  }
+  /** The spot where a trap will be: a red "keep off" sign in place of a target. */
+  function noEntry(x, px, py, r, t) {
+    x.save();
+    x.translate(px, py);
+    const q = r * (1 + 0.07 * Math.sin(t * 10));
+    x.lineCap = 'round';
+    for (const [w, c] of [[0.36, C.ink], [0.22, '#ff3b1f']]) {
+      x.lineWidth = r * w;
+      x.strokeStyle = c;
+      x.beginPath();
+      x.arc(0, 0, q, 0, TAU);
+      x.moveTo(-q * 0.68, -q * 0.68);
+      x.lineTo(q * 0.68, q * 0.68);
+      x.stroke();
+    }
+    x.restore();
+  }
+  /** A hand without its glove: a grey outline with a ring that fills up until the glove is back. */
+  function lostGlove(x, px, py, s, left, t) {
+    x.save();
+    x.translate(px, py);
+    x.fillStyle = 'rgba(20,9,31,0.72)';
+    x.beginPath();
+    x.arc(0, 0, s * 1.15, 0, TAU);
+    x.fill();
+    x.lineCap = 'round';
+    x.lineWidth = s * 0.26;
+    x.strokeStyle = 'rgba(255,255,255,0.25)';
+    x.beginPath();
+    x.arc(0, 0, s * 1.15, 0, TAU);
+    x.stroke();
+    x.strokeStyle = C.sun;
+    x.beginPath();
+    x.arc(0, 0, s * 1.15, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - clamp(left, 0, 1)));
+    x.stroke();
+    x.lineWidth = s * 0.3;
+    x.strokeStyle = '#ff5a36';
+    const d = s * (0.42 + 0.03 * Math.sin(t * 9));
+    x.beginPath();
+    x.moveTo(-d, -d);
+    x.lineTo(d, d);
+    x.moveTo(d, -d);
+    x.lineTo(-d, d);
+    x.stroke();
+    x.restore();
+  }
+
   // ---- straws -------------------------------------------------------------------------------
   function straw(x, px, py, ang, len, w, kind, puff) {
     const k = KIND[kind];
@@ -343,7 +509,7 @@
   }
 
   /** Two shoes walking backward, with arrows: "step back", for children who can't read it. */
-  function stepBack(x, px, py, s, t) {
+  function stepBack(x, px, py, s, t, closer) {
     x.save();
     x.translate(px, py);
     x.fillStyle = C.sun;
@@ -365,7 +531,7 @@
       x.fill();
     }
     x.restore();
-    for (const k of [-1, 1]) chevrons(x, px + k * s * 1.65, py, s * 0.62, 1, t, C.cream);
+    for (const k of [-1, 1]) chevrons(x, px + k * s * 1.65, py, s * 0.62, closer ? -1 : 1, t, C.cream);
   }
 
   /**
@@ -457,7 +623,7 @@
 
   // ---- splashes -----------------------------------------------------------------------------
   function createFx() {
-    const drops = [], rings = [], texts = [];
+    const drops = [], rings = [], texts = [], gloves = [];
     const rand = (a, b) => a + Math.random() * (b - a);
     return {
       drops, rings, texts,
@@ -476,7 +642,9 @@
       },
       dud(px, py, r) { rings.push({ x: px, y: py, r: r * 0.7, t: 0, life: 0.5, color: KIND.dud.a }); },
       text(str, px, py, size, color, life) { texts.push({ str, x: px, y: py, size, color, t: 0, life: life || 0.8, turn: rand(-0.12, 0.12) }); if (texts.length > 14) texts.shift(); },
-      clear() { drops.length = rings.length = texts.length = 0; },
+      clear() { drops.length = rings.length = texts.length = gloves.length = 0; },
+      /** A glove that flies off and tumbles away. */
+      fling(px, py, s, side, kind, way) { gloves.push({ x: px, y: py, vx: way * s * 7, vy: -s * 15, s, side, kind, t: 0 }); },
       draw(x, dt) {
         for (let i = rings.length - 1; i >= 0; i--) {
           const o = rings[i];
@@ -509,6 +677,15 @@
           }
         }
         x.globalAlpha = 1;
+        for (let i = gloves.length - 1; i >= 0; i--) {
+          const o = gloves[i];
+          o.t += dt;
+          if (o.t > 1.5) { gloves.splice(i, 1); continue; }
+          o.vy += o.s * 34 * dt;
+          o.x += o.vx * dt;
+          o.y += o.vy * dt;
+          glove(x, o.x, o.y, o.t * 9, o.s, o.side, 0, o.kind);
+        }
         for (let i = texts.length - 1; i >= 0; i--) {
           const o = texts[i];
           o.t += dt;
@@ -819,5 +996,5 @@
     x.restore();
   }
 
-  root.FizzArt = { C, KIND, FONT, bubble, straw, pad, timer, chevrons, words, raft, beam, glove, bigFizz, createFx, foam, shade, volcano, gauge, dancer, pole, stepBack, fitShape };
+  root.FizzArt = { C, KIND, FONT, bubble, bomb, knife, noEntry, lostGlove, straw, pad, timer, chevrons, words, raft, beam, glove, bigFizz, createFx, foam, shade, volcano, gauge, dancer, pole, stepBack, fitShape };
 })(typeof window !== 'undefined' ? window : globalThis);

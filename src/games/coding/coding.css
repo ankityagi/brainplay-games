@@ -63,7 +63,7 @@ button.cq-arg { cursor: pointer; }
 .cq-cats button.is-on { transform: translateX(5px); box-shadow: 0 0 0 3px #fff; }
 .cq-cats .cq-all { background: #2c5b66; color: #fff; margin-top: auto; }
 .cq-cats .cq-all.is-on { background: #fff4d8; color: #2b1636; transform: none; box-shadow: none; }
-.cq-shelf { display: flex; flex-direction: column; align-items: flex-start; gap: 13px; padding: 12px 12px 26px; width: 244px; overflow: hidden auto; overscroll-behavior: contain; }
+.cq-shelf { display: flex; flex-direction: column; align-items: flex-start; gap: 13px; padding: 12px 8px 26px 12px; width: 256px; overflow: hidden auto; overscroll-behavior: contain; }
 .is-lesson .cq-shelf { width: 262px; }
 .cq-new { text-align: left; border-radius: 16px; touch-action: none !important; flex: none; max-width: 100%; }
 .cq-new .cq-b { pointer-events: none; font-size: 16px; }

@@ -75,6 +75,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
   const box = useRef<HTMLDivElement>(null);
   const ghost = useRef<HTMLDivElement>(null);
   const hand = useRef<HTMLDivElement>(null);
+  const shelf = useRef<HTMLDivElement>(null);
   const running = run > 0;
 
   // ---------- changing the game
@@ -143,7 +144,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
   };
 
   // ---------- dragging
-  const press = useRef<{ x: number; y: number; id: number; from: { block?: string; op?: Op }; el: HTMLElement; arg?: string } | null>(null);
+  const press = useRef<{ x: number; y: number; id: number; from: { block?: string; op?: Op }; el: HTMLElement; arg?: string; ox: number; oy: number; scroll?: { x: number; y: number } } | null>(null);
   const liftRef = useRef<Lift | null>(null);
   const target = useRef<Target>(null);
   const finger = useRef({ x: 0, y: 0 });
@@ -215,14 +216,13 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
 
   const beginLift = (e: ReactPointerEvent) => {
     const p = press.current!;
-    const from = p.el.getBoundingClientRect();
     let l: Lift | null = null;
     if (p.from.op) {
       const item = items.find((i) => i.op === p.from.op);
-      if (item) l = { blocks: [cloneBlock(item.block)], rest: stacks, isNew: true, dx: from.left - p.x, dy: from.top - p.y };
+      if (item) l = { blocks: [cloneBlock(item.block)], rest: stacks, isNew: true, dx: p.ox, dy: p.oy };
     } else if (p.from.block) {
       const t = take(stacks, p.from.block);
-      if (t.taken.length) l = { blocks: t.taken, rest: t.stacks, isNew: false, dx: from.left - p.x, dy: from.top - p.y };
+      if (t.taken.length) l = { blocks: t.taken, rest: t.stacks, isNew: false, dx: p.ox, dy: p.oy };
     }
     if (!l) return;
     // the page keeps the pointer, because the block under the finger is about to leave the board
@@ -246,13 +246,33 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       return;
     }
     if (running) stop();
-    press.current = { x: e.clientX, y: e.clientY, id: e.pointerId, from: op ? { op: op.dataset.new as Op } : { block: block!.dataset.b }, el: (op?.querySelector<HTMLElement>('.cq-b') ?? block)!, arg: t.closest<HTMLElement>('[data-arg]')?.dataset.arg };
+    const el = (op?.querySelector<HTMLElement>('.cq-b') ?? block)!;
+    const r = el.getBoundingClientRect();
+    press.current = { x: e.clientX, y: e.clientY, ox: r.left - e.clientX, oy: r.top - e.clientY, id: e.pointerId, from: op ? { op: op.dataset.new as Op } : { block: block!.dataset.b }, el, arg: t.closest<HTMLElement>('[data-arg]')?.dataset.arg };
   };
   const onMove = (e: ReactPointerEvent) => {
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
-    if (liftRef.current) track(e.clientX, e.clientY);
-    else if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 7) beginLift(e);
+    if (liftRef.current) {
+      track(e.clientX, e.clientY);
+      return;
+    }
+    const [dx, dy] = [e.clientX - p.x, e.clientY - p.y];
+    if (Math.hypot(dx, dy) < 7) return;
+    // a finger sliding along a full block box scrolls it; pulling a block out toward the board lifts it
+    const el = shelf.current;
+    if (p.from.op && el && e.pointerType === 'touch') {
+      const row = getComputedStyle(el).flexDirection === 'row';
+      const room = row ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+      const [along, out] = row ? [dx, dy] : [dy, dx];
+      if (room > 4 && (p.scroll ? Math.abs(out) < 34 : Math.abs(along) > Math.abs(out) * 1.3)) {
+        const was = p.scroll ?? { x: p.x, y: p.y };
+        el.scrollBy(row ? was.x - e.clientX : 0, row ? 0 : was.y - e.clientY);
+        p.scroll = { x: e.clientX, y: e.clientY };
+        return;
+      }
+    }
+    beginLift(e);
   };
   const letGo = () => {
     press.current = null;
@@ -268,6 +288,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     const l = liftRef.current;
     if (!l) {
       press.current = null;
+      if (p.scroll) return;
       if (p.from.op) {
         setAbout(p.from.op);
         play('pop');
@@ -517,20 +538,6 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
     setSheet(null);
   };
 
-  // the block box scrolls under a finger only when it has to; otherwise every drag lifts a block
-  const [scrolls, setScrolls] = useState(false);
-  const shelf = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = shelf.current;
-    if (!el) return;
-    const look = () => setScrolls(el.scrollHeight > el.clientHeight + 4 || el.scrollWidth > el.clientWidth + 4);
-    look();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(look);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [items]);
-
   const view = lift ? lift.rest : stacks;
   const wide = view.reduce((m, s) => Math.max(m, s.x), 0) + 330;
   const tall = view.reduce((m, s) => Math.max(m, s.y + stackHeight(s.blocks)), 0) + 140;
@@ -571,7 +578,7 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
               </button>
             </nav>
           )}
-          <div ref={shelf} className={`cq-shelf ${scrolls ? 'can-scroll' : ''}`}>
+          <div ref={shelf} className="cq-shelf">
             {items.map((i) => (
               <button key={i.op} type="button" className={`cq-new ${about === i.op ? 'is-on' : ''}`} data-new={i.op} aria-label={`${spoken(i.op)}. ${opSpec(i.op).help}`}>
                 <BlockView block={i.block} still />

@@ -36,6 +36,12 @@ for (const s of ['ipad', 'laptop']) {
     await press(p, p.locator('.cq-levels .is-add')); await press(p, p.locator('.cq-levels .is-on')); await press(p, p.locator('.cq-places button', { hasText: 'Moon' })); await press(p, p.locator('.cq-sheet button', { hasText: 'Done' })); await p.waitForTimeout(600); ok((await ops(p)).length === 2, 'two levels'); await pic(p, 'levels-' + s);
   });
 }
+for (const s of ['ipad', 'laptop', 'phone']) await t('every block fits in the box, and a full box scrolls under a finger', s, async (p) => {
+  await newGame(p); await all(p); const wide = [];
+  for (const c of ['Start', 'Move', 'Show', 'Logic', 'Ask', 'Game']) { await press(p, p.locator('.cq-cats button', { hasText: c })); await p.waitForTimeout(80); if (s !== 'phone') wide.push(...await p.evaluate(() => { const r = document.querySelector('.cq-shelf').getBoundingClientRect(); return [...document.querySelectorAll('.cq-shelf .cq-b')].filter((b) => b.getBoundingClientRect().right > r.right - 4 && b.parentElement.classList.contains('cq-new')).map((b) => b.innerText.replace(/\n/g, ' ') + ' +' + Math.round(b.getBoundingClientRect().right - r.right + 4)); })); }
+  ok(!wide.length, 'too wide: ' + wide.join(', '));
+  if (p.touch) { await press(p, p.locator('.cq-cats button', { hasText: 'Ask' })); const b = await box(p.locator('.cq-new').nth(s === 'phone' ? 1 : 5)); const row = s === 'phone'; const a = { x: b.x + 30, y: b.y + 24 }; await p.locator('.cq-shelf').evaluate((x) => x.scrollTo(0, 0)); await drag(p, a, row ? { x: a.x - 160, y: a.y + 5 } : { x: a.x + 5, y: a.y - 160 }); const top = await p.locator('.cq-shelf').evaluate((x) => x.scrollTop + x.scrollLeft); const room = await p.locator('.cq-shelf').evaluate((x) => x.scrollHeight - x.clientHeight + x.scrollWidth - x.clientWidth); ok(room < 5 || top > 0, `scrolled ${top} of ${room}`); eq(await code(p), 'start'); await pic(p, 'ask-' + s); }
+});
 await t('keyboard only: add, choose, change a number, delete, undo', 'laptop', async (p) => {
   await newGame(p); await p.locator('.cq-cats button', { hasText: 'Move' }).focus(); await p.keyboard.press('Enter'); await p.locator('[data-new="up"]').focus(); await p.keyboard.press('Enter'); await p.locator('.cq-about .is-go').focus(); await p.keyboard.press('Enter'); eq(await code(p), 'start up1');
   await p.locator('.cq-board [data-arg]').first().focus(); await p.keyboard.press('Enter'); await p.waitForSelector('.cq-num'); await p.keyboard.press('7'); await p.keyboard.press('Escape'); eq(await code(p), 'start up7');

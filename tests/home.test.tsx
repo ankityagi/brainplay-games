@@ -70,6 +70,18 @@ describe('home page', () => {
     expect(total).toBeLessThan(3200);
   });
 
+  it('opens Fizzquake with no play time and takes none, while other Play games still ask for a code', () => {
+    render('/fizzquake');
+    expect(host.querySelector('iframe')!.getAttribute('src')).toBe('/fizzquake/index.html');
+    expect(host.textContent).not.toContain('Play time needed');
+    expect(host.querySelector('header')!.textContent).not.toMatch(/left|Free play/);
+    act(() => root.unmount());
+    host.remove();
+    render('/leafleap');
+    expect(host.querySelector('iframe')).toBeNull();
+    expect(host.textContent).toContain('Play time needed');
+  });
+
   it('shows the stars earned on a card', () => {
     window.localStorage.setItem('brainplay:progress:math', JSON.stringify({ unlockedStage: 2, stages: { 1: { passed: true, stars: 3, bestScore: 10 } } }));
     render('/');

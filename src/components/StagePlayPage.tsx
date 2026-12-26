@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { getGameMeta } from '../lib/games';
+import { getGameMeta, usesPlayTime } from '../lib/games';
 import { recordStageCompletion } from '../lib/progress';
 import { EmbeddedGameId, GameId, TOTAL_STAGES } from '../lib/types';
 import { GAME_COMPONENTS } from '../lib/registry';
@@ -45,7 +45,7 @@ export default function StagePlayPage() {
     navigate(`/${game!.id}/stage/${nextStage}`);
   }
 
-  const gated = game.category === 'play';
+  const gated = usesPlayTime(game);
   const play = (
     <>
       <div className="flex-1 min-h-0 flex flex-col">

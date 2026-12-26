@@ -66,6 +66,8 @@ export interface GameMeta {
    * wrapped in PlayGate and doesn't use play time up.
    */
   parentOnly?: boolean;
+  /** A Play game that is always open: no coins needed, and it doesn't use play time up. */
+  alwaysFree?: boolean;
 }
 
 export const TOTAL_STAGES = 10;

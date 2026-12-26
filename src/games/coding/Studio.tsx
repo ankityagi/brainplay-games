@@ -271,8 +271,11 @@ export default function Studio({ project, onChange, onUndo, onRedo, onFull, less
       if (p.from.op) {
         setAbout(p.from.op);
         play('pop');
-      } else if (p.arg) openArg(p.arg);
-      else setChosen(p.from.block!);
+      } else {
+        setAbout(null);
+        if (p.arg) openArg(p.arg);
+        else setChosen(p.from.block!);
+      }
       return;
     }
     track(e.clientX, e.clientY);

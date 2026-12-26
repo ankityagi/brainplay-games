@@ -14,13 +14,14 @@ const DRIVE = {
 for (const n of only) await t(`lesson ${n}`, 'ipad', async (p) => {
   await p.addInitScript(() => { if (!localStorage.getItem('brainplay:progress:coding')) localStorage.setItem('brainplay:progress:coding', JSON.stringify({ unlockedStage: 10, stages: { 1: { passed: true, stars: 2, bestScore: 8 } } })); });
   await p.goto(`${S}/#/coding/stage/${n}`); await p.waitForSelector('.cq-stack, .cq-empty'); await p.waitForTimeout(500);
+  let nums = 0;
   for (let i = 0; i < 16; i++) {
     await press(p, p.locator('.cq-goal button', { hasText: 'Help' })); await p.waitForTimeout(250);
     const words = await p.locator('.cq-goal p').innerText(); if (words.includes('Press Play')) break;
     ok(i < 15, 'the hints never end: ' + words);
     if (words.startsWith('Tap the glowing')) {
       const arg = p.locator('.cq-board .is-hinted'); const kind = await arg.getAttribute('class'); await arg.tap(); await p.waitForSelector('.cq-sheet');
-      if (kind.includes('num')) { const want = { 1: 5, 2: [4, 11, 4], 5: 5, 9: 8 }[n]; const cur = Number(await p.locator('.cq-num output').innerText()); const v = Array.isArray(want) ? (words && (await p.evaluate(() => [...document.querySelectorAll('.cq-board .cq-arg-num')].findIndex((x) => x.classList.contains('is-hinted'))), want[p.k2 = (p.k2 ?? -1) + 1]) : want; void cur; for (const d of String(v)) await p.locator('.cq-digits button', { hasText: new RegExp(`^${d}$`) }).tap(); await p.locator('.cq-sheet button', { hasText: 'Done' }).tap(); }
+      if (kind.includes('num')) { const v = { 1: [5], 2: [4, 11, 4], 5: [5], 9: [8] }[n][nums++]; for (const d of String(v)) await p.locator('.cq-digits button', { hasText: new RegExp(`^${d}$`) }).tap(); await p.locator('.cq-sheet button', { hasText: 'Done' }).tap(); }
       else if (n === 4) await p.locator('.cq-opt').nth(1).tap(); else await p.locator('.cq-opt').first().tap();
       continue;
     }

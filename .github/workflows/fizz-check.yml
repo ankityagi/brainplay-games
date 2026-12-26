@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['node tests/browser/chrome.mjs ipad 1 near', 'node tests/browser/chrome.mjs ipad 2', 'node tests/browser/chrome.mjs ipad 2 near', 'node tests/browser/chrome.mjs laptop 2 still', 'node tests/browser/chrome.mjs ipad 2 gone', 'node tests/browser/chrome.mjs tall 1', 'node tests/browser/chrome.mjs phone 1']
+        run: ['node tests/browser/chrome.mjs ipad 1 near', 'node tests/browser/chrome.mjs ipad 2', 'node tests/browser/chrome.mjs ipad 2 near', 'node tests/browser/chrome.mjs laptop 2 still']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

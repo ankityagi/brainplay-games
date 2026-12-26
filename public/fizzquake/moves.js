@@ -12,6 +12,8 @@
   const JUMP_RISE = 0.17;
   const JUMP_SPEED = 0.7;
   const DUCK_DROP = 0.36;
+  /** How big a torso may be in the camera picture (1 = the picture's height): to start, in play, and at most. */
+  const NEAR = { start: 0.25, nudge: 0.275, stop: 0.31 };
 
   /**
    * Where the targets hang, in torsos from the middle of the shoulders. x grows to the right of the
@@ -29,7 +31,7 @@
   function createBody() {
     return {
       seen: false, lostFor: 0, lastT: null,
-      unit: 0, anchor: null, baseHip: null, baseNose: null,
+      unit: 0, size: 0, arm: 1.1, armWas: 0, anchor: null, baseHip: null, baseNose: null,
       hands: { L: null, R: null },
       rise: 0, riseV: 0, hop: false, inAir: false, landT: -9, jumpT: -9,
       drop: 0, ducking: false, duckT: -9,
@@ -61,8 +63,23 @@
     b.hands[side] = { x: nx, y: ny, px: old.x, py: old.y, vx, vy, speed: Math.hypot(vx, vy), t, fresh: true, dt };
   }
 
+  /**
+   * The model sometimes takes a child's front for their back and trades left for right, for a picture
+   * or two and not always for the whole body. That would look like very fast hands. Players face the
+   * screen, so shoulders, hips and elbows go back to their own sides, and each hand to its nearer elbow.
+   */
+  function facing(pts) {
+    const out = pts.slice();
+    const swap = (i) => { [out[i], out[i + 1]] = [out[i + 1], out[i]]; };
+    for (const i of [1, 3, 5, 7, 11, 13, 15]) if (out[i].x > out[i + 1].x) swap(i);
+    const gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+    if (gap(out[9], out[7]) + gap(out[10], out[8]) > gap(out[10], out[7]) + gap(out[9], out[8])) swap(9);
+    return out;
+  }
+
   /** Takes the 17 points of one picture (already mirrored, any pixel size) seen at time t. */
-  function update(b, pts, t) {
+  function update(b, seen, t) {
+    const pts = facing(seen);
     const dt = b.lastT === null ? 0.033 : clamp(t - b.lastT, 0.001, 0.25);
     b.lastT = t;
     b.raw = pts;
@@ -85,11 +102,13 @@
     size = Math.max(size, width * 0.95);
     if (!b.seen || !b.unit || b.lostFor > 1.5) {
       // someone just stepped in: measure afresh
-      Object.assign(b, { unit: size, anchor: { x: S.x, y: S.y }, baseHip: H ? H.y : null, baseNose: nose.score > SURE ? nose.y : null, inAir: false, ducking: false, rise: 0, drop: 0 });
+      Object.assign(b, { unit: size, size, arm: 1.1, armWas: 0, anchor: { x: S.x, y: S.y }, baseHip: H ? H.y : null, baseNose: nose.score > SURE ? nose.y : null, inAir: false, ducking: false, rise: 0, drop: 0 });
       b.seen = true;
     }
     b.lostFor = 0;
     b.hipsSeen = hipsSeen;
+    // how near the child is right now; `unit` is the same thing, but calmer
+    if (!b.ducking && !b.inAir) b.size += (size - b.size) * ease(dt, 0.25);
 
     const U = b.unit;
     const upS = (b.anchor.y - S.y) / U;
@@ -130,11 +149,23 @@
     b.anchor.y += (S.y - b.anchor.y) * ease(dt, tauY);
     if (H) b.baseHip = b.baseHip === null ? H.y : b.baseHip + (H.y - b.baseHip) * ease(dt, tauY);
     if (nose.score > SURE) b.baseNose = b.baseNose === null ? nose.y : b.baseNose + (nose.y - b.baseNose) * ease(dt, tauY);
-    if (hipsSeen && !b.ducking) b.unit += (size - b.unit) * ease(dt, still ? 0.8 : 5);
+    if (hipsSeen && !b.ducking) b.unit += (size - b.unit) * ease(dt, still ? 0.7 : 1.6);
     b.head = nose.score > SURE ? { x: nose.x, y: nose.y } : { x: S.x, y: S.y - 0.6 * U };
 
-    smoothHand(b, 'L', pts[9], pts[7], t, dt);
-    smoothHand(b, 'R', pts[10], pts[8], t, dt);
+    // shoulders on top of each other: the model is in two minds, or the child has turned. Don't trust the hands.
+    const muddled = width < 0.3 * b.unit;
+    const gone = { x: 0, y: 0, score: 0 };
+    smoothHand(b, 'L', muddled ? gone : pts[9], pts[7], t, dt);
+    smoothHand(b, 'R', muddled ? gone : pts[10], pts[8], t, dt);
+
+    // how far this child can reach: short arms get nearer bubbles, so nobody has to walk to them
+    for (const [h, s, w, e] of [[b.hands.L, sL, 9, 7], [b.hands.R, sR, 10, 8]]) {
+      if (!h || !h.fresh || pts[w].score < 0.3 || pts[e].score < 0.3) continue;
+      const far = Math.min(1.6, Math.hypot(h.x - s.x, h.y - s.y) / b.unit);
+      if (Math.min(far, b.armWas) > b.arm) b.arm += (Math.min(far, b.armWas) - b.arm) * 0.5;
+      b.armWas = far;
+    }
+    b.arm += (0.95 - b.arm) * ease(dt, 90);
 
     // a clap: hands wide apart, then together
     const { L, R } = b.hands;
@@ -159,7 +190,13 @@
     return e;
   }
 
-  const padAt = (b, lane) => ({ x: b.anchor.x + PADS[lane].x * b.unit, y: b.anchor.y + PADS[lane].y * b.unit });
+  /** Where a target hangs for this child: PADS, pulled in toward the shoulder for shorter arms. */
+  function padAt(b, lane) {
+    const p = PADS[lane];
+    const s = p.x < 0 ? -0.4 : 0.4;
+    const k = clamp((b.arm || 1.1) / 1.25, lane[0] === 'L' ? 0.92 : 0.76, 1);
+    return { x: b.anchor.x + (s + (p.x - s) * k) * b.unit, y: b.anchor.y + p.y * k * b.unit };
+  }
 
   /** Shortest distance from point p to the line a hand travelled since the last picture. */
   function sweep(h, p) {
@@ -170,26 +207,31 @@
   }
 
   /**
-   * Is the child standing in a good spot? view is the part of the picture shown on the screen.
+   * Is the child standing in a good spot? view is the part of the picture that is theirs (the whole
+   * shown picture, or one half of it for two players) and tall the height of the whole camera picture.
    * Answers 'nobody', 'back', 'closer', 'left', 'right' (the way to step on the screen), 'lower' or
    * 'higher' (the way to tip the camera) or 'good'.
    */
-  function spot(b, view) {
+  function spot(b, view, tall) {
     if (!b.seen || !b.unit) return 'nobody';
     const U = b.unit;
     const w = view.x1 - view.x0, h = view.y1 - view.y0;
-    const top = b.anchor.y - 1.4 * U, bottom = b.anchor.y + 1.4 * U;
-    const left = b.anchor.x - 1.8 * U, right = b.anchor.x + 1.8 * U;
-    if (U * 2.8 > h || U * 3.6 > w || !b.hipsSeen) return 'back';
-    if (U < 0.095 * h) return 'closer';
+    const side = 0.32 + (padAt(b, 'MR').x - b.anchor.x) / U;
+    const top = b.anchor.y - 1.3 * U, bottom = b.anchor.y + 1.35 * U;
+    const left = b.anchor.x - side * U, right = b.anchor.x + side * U;
+    if (Math.max(U, b.size) > NEAR.start * (tall || h) || U * 2.65 > h || U * side * 2 > w || !b.hipsSeen) return 'back';
+    if (U < 0.08 * h) return 'closer';
     if (left < view.x0) return 'right';
     if (right > view.x1) return 'left';
-    if (top < view.y0) return U > 0.22 * h ? 'back' : 'higher';
-    if (bottom > view.y1) return U > 0.22 * h ? 'back' : 'lower';
+    if (top < view.y0) return 'higher';
+    if (bottom > view.y1) return 'lower';
     return 'good';
   }
-  /** So near the camera that a swing could hit it. */
-  const tooClose = (b, view) => b.seen && b.unit > 0.5 * (view.y1 - view.y0);
+  /** 0 when far enough back, 1 when it is time for a nudge, 2 when the game has to wait. */
+  function tooNear(b, tall) {
+    if (!b.seen) return 0;
+    return b.size > NEAR.stop * tall ? 2 : b.size > NEAR.nudge * tall ? 1 : 0;
+  }
 
-  root.FizzMoves = { PADS, createBody, update, takeEvents, padAt, sweep, spot, tooClose, SURE };
+  root.FizzMoves = { PADS, createBody, update, takeEvents, padAt, sweep, spot, tooNear, NEAR, SURE };
 })(typeof window !== 'undefined' ? window : globalThis);

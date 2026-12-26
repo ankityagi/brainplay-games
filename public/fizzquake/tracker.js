@@ -129,31 +129,41 @@
     api.ms = best.ms;
     onStep(1);
 
-    const canvas = opts.canvas || document.createElement('canvas');
-    canvas.width = canvas.height = SIZE;
-    const ctx = canvas.getContext('2d', { willReadFrequently: backend !== 'webgl' });
-    let crop = null;
-    let lastW = 0;
-    let lastH = 0;
+    /** One pair of eyes for one child. Each keeps its own place in the picture. */
+    function eye() {
+      const canvas = opts.canvas ? opts.canvas() : document.createElement('canvas');
+      canvas.width = canvas.height = SIZE;
+      const ctx = canvas.getContext('2d', { willReadFrequently: backend !== 'webgl' });
+      let crop = null;
+      let lastW = 0;
+      let lastH = 0;
 
-    /** Body points in one picture: x and y in picture pixels, score 0 to 1. */
-    async function find(video, w, h) {
-      if (!crop || w !== lastW || h !== lastH) crop = wholeFrame(w, h);
-      lastW = w; lastH = h;
-      const c = crop;
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, SIZE, SIZE);
-      // only the part inside the picture is copied: Safari draws nothing when the source hangs over the edge
-      const x0 = Math.max(0, c.x), y0 = Math.max(0, c.y), x1 = Math.min(w, c.x + c.s), y1 = Math.min(h, c.y + c.s);
-      const k = SIZE / c.s;
-      if (x1 > x0 && y1 > y0) ctx.drawImage(video, x0, y0, x1 - x0, y1 - y0, (x0 - c.x) * k, (y0 - c.y) * k, (x1 - x0) * k, (y1 - y0) * k);
-      const a = await run(opts.readPixels ? { data: new Uint8Array(ctx.getImageData(0, 0, SIZE, SIZE).data), width: SIZE, height: SIZE } : canvas);
-      const pts = [];
-      for (let i = 0; i < 17; i++) pts.push({ x: c.x + a[i * 3 + 1] * c.s, y: c.y + a[i * 3] * c.s, score: a[i * 3 + 2] });
-      crop = cropAround(pts, w, h);
-      return pts;
+      /**
+       * Body points in one picture: x and y in picture pixels, score 0 to 1. `from` and `to` (picture
+       * pixels across) shut out everything else, so the child on the other side can't be picked up.
+       */
+      async function find(video, fullW, h, from, to) {
+        const off = from || 0;
+        const w = (to || fullW) - off;
+        if (!crop || w !== lastW || h !== lastH) crop = wholeFrame(w, h);
+        lastW = w; lastH = h;
+        const c = crop;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, SIZE, SIZE);
+        // only the part inside the picture is copied: Safari draws nothing when the source hangs over the edge
+        const x0 = Math.max(0, c.x), y0 = Math.max(0, c.y), x1 = Math.min(w, c.x + c.s), y1 = Math.min(h, c.y + c.s);
+        const k = SIZE / c.s;
+        if (x1 > x0 && y1 > y0) ctx.drawImage(video, off + x0, y0, x1 - x0, y1 - y0, (x0 - c.x) * k, (y0 - c.y) * k, (x1 - x0) * k, (y1 - y0) * k);
+        const a = await run(opts.readPixels ? { data: new Uint8Array(ctx.getImageData(0, 0, SIZE, SIZE).data), width: SIZE, height: SIZE } : canvas);
+        const pts = [];
+        for (let i = 0; i < 17; i++) pts.push({ x: c.x + a[i * 3 + 1] * c.s, y: c.y + a[i * 3] * c.s, score: a[i * 3 + 2] });
+        crop = cropAround(pts, w, h);
+        for (const p of pts) p.x += off;
+        return pts;
+      }
+      return { find, forget: () => { crop = null; } };
     }
-    Object.assign(api, { find, backend, notes, forget: () => { crop = null; } });
+    Object.assign(api, { eye, backend, notes });
     return api;
   }
   const api = {};

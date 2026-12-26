@@ -35,13 +35,16 @@
   /**
    * One round's bubbles: [{ id, t, beat, kind: 'hand' | 'jump' | 'duck', lane, step }].
    * `ease` (-2 to 2) comes from how the last round went: below 0 leaves longer gaps.
+   * For two players both get the same round, so their arms always swing the same way and never meet
+   * in the middle; `two` also leaves out the bubbles that need both arms wide.
    */
-  function makeRound(speedId, round, seed, ease) {
+  function makeRound(speedId, round, seed, ease, two) {
     const sp = SPEEDS[speedId];
     const rand = rng((seed || 1) * 7919 + round * 104729);
     const bpm = Math.min(sp.bpm + 24, sp.bpm + (round - 1) * 4);
     const beat = 60 / bpm;
     const can = movesFor(round);
+    if (two) can.pairs = false;
     const notes = [];
     const end = COUNT_IN + sp.beats;
     const hands = ['HL', 'HR', 'ML', 'MR'].concat(can.low ? ['LL', 'LR'] : []);
@@ -96,8 +99,8 @@
     return { speed: sp, round, bpm, beat, notes, bossFrom, bossTo: bossFrom + BOSS_BEATS * beat, length: bossFrom + (BOSS_BEATS + 2) * beat };
   }
 
-  function createState(speedId, round, seed, ease, carry) {
-    const chart = makeRound(speedId, round, seed, ease);
+  function createState(speedId, round, seed, ease, carry, two) {
+    const chart = makeRound(speedId, round, seed, ease, two);
     const bossHp = chart.speed.boss + Math.min(8, round * 2);
     return {
       chart, round, t: 0, prevT: 0,
@@ -107,7 +110,7 @@
       combo: 0, bestCombo: 0, meter: carry ? carry.meter : 0,
       hits: 0, misses: 0, supers: 0,
       moves: { swats: 0, jumps: 0, ducks: 0, claps: 0 },
-      boss: { hp: bossHp, max: bossHp, state: 'wait', lastHit: { L: -9, R: -9 }, dir: { L: 0, R: 0 } },
+      boss: { hp: bossHp, max: bossHp, state: 'wait', lastHit: { L: -9, R: -9 }, at: { L: null, R: null } },
       inPad: {}, events: [], sensedT: -9, endAt: 0, over: false,
     };
   }
@@ -187,10 +190,12 @@
     if (s.boss.state === 'on') {
       let dmg = jumped ? 3 : 0;
       for (const [k, h] of hands) {
-        const dir = Math.abs(h.vx) > Math.abs(h.vy) ? Math.sign(h.vx) : 2 * Math.sign(h.vy);
-        if (h.fresh && h.speed > 2 && t - s.boss.lastHit[k] > 0.16 && dir !== s.boss.dir[k]) {
+        // a swing has to go somewhere: trembling on the spot doesn't count
+        const at = s.boss.at[k];
+        if (!at) { s.boss.at[k] = { x: h.x, y: h.y }; continue; }
+        if (h.fresh && h.speed > 1.8 && t - s.boss.lastHit[k] > 0.16 && Math.hypot(h.x - at.x, h.y - at.y) > 0.6 * body.unit) {
           s.boss.lastHit[k] = t;
-          s.boss.dir[k] = dir;
+          s.boss.at[k] = { x: h.x, y: h.y };
           s.moves.swats++;
           dmg++;
         }

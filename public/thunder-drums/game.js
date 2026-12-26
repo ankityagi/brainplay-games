@@ -501,10 +501,12 @@
     const wide = W > H && window.innerWidth > 760;
     const still = calm.matches;
     A.night(ctx, W, H, clock, still);
-    const h = wide ? H : Math.max(H * 0.3, sideTop || H * 0.5);
-    const cx = W * (wide ? 0.745 : 0.5), u = Math.min(h * (wide ? 0.235 : 0.27), W * (wide ? 0.13 : 0.19)), cy = h * (wide ? 0.5 : 0.52);
+    const h = wide ? H : sideTop || H * 0.4;
+    const cx = W * (wide ? 0.755 : 0.5), u = Math.min(h * 0.235, W * (wide ? 0.118 : 0.19)), cy = h * 0.5;
     const low = h * (wide ? 0.2 : 0.24), r = u * 0.44;
-    const at = { splash: [-1.38, -0.2], boom: [-0.62, 0.86], crack: [0.62, 0.86], crash: [1.38, -0.2] };
+    // a small phone has no room for the drums above the title
+    if (!wide && h < H * 0.2) { A.clouds(ctx, W, H * 0.09, clock, 0); return; }
+    const at = { splash: [-1.38, -0.2], boom: [-0.68, 0.86], crack: [0.68, 0.86], crash: [1.38, -0.2] };
     const t = still ? 3.3 : clock % demo.length;
     const pad = (id) => ({ x: cx + at[id][0] * u, y: cy + at[id][1] * u, way: at[id][0] < 0 ? -1 : 1, high: at[id][1] < 0 });
     for (const n of demo.notes) if (t >= n.t && demo.last < n.t && !still) { const p = pad(n.lane); demo.hit[n.lane] = 1; fx.splash(p.x, p.y, r, n.lane, false); if (n.lane === 'crash') fx.bolt(p.x + u * 0.2, low * 0.8, p.x, p.y, H * 0.005); }

@@ -295,20 +295,24 @@
   };
   const spoken = (spot) => (spot === 'left' || spot === 'right' ? 'Step to the middle' : SPOT_SAY[spot]);
   let apart = null; // how the two children's sizes compare, while they still differ
+  let triedAt = 0;
   let tried = 0; // how long they have been trying to match
   let matched = false;
   const PATIENCE = 14;
   /** Do both children look the same size? In a small room they may not manage: after a while it is good enough. */
-  function sameSize(dt) {
+  function sameSize() {
+    const now = performance.now() / 1000;
     const lv = M.level(kids[0].body, kids[1].body, tall(), matched);
     matched = lv.ok;
-    if (!lv.ok) tried += dt;
+    if (!lv.ok) tried += Math.min(1, now - triedAt);
+    triedAt = now;
     apart = lv.ok || tried > PATIENCE ? null : lv;
     return !apart;
   }
   function startCheck() {
     apart = null;
     tried = 0;
+    triedAt = performance.now() / 1000;
     matched = false;
     for (const kid of kids) { kid.goodFor = 0; kid.body.handsUpFor = 0; }
     music.play({ tune: 0, beat: 0.8, calm: true });
@@ -325,7 +329,7 @@
       // stepping back also gets a taller child's head into the picture, so sizes come before tipping the screen
       const placed = (kid) => kid.spot === 'good' || kid.spot === 'higher' || kid.spot === 'lower';
       if (!two || !kids.every(placed)) apart = null;
-      else if (!sameSize(dt)) kids[apart.who].spot = `match ${apart.way}`;
+      else if (!sameSize()) kids[apart.who].spot = `match ${apart.way}`;
       for (const kid of kids) {
         const good = kid.spot === 'good';
         // small wobbles out of the good spot are forgiven once the hands are up

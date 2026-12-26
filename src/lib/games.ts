@@ -4,19 +4,6 @@ import { GameMeta } from './types';
 export const GAMES: GameMeta[] = [
   // Camera games: played by moving in front of the camera. The shelf alone makes them free (usesPlayTime).
   {
-    id: 'fizzquake',
-    title: 'Fizzquake',
-    tagline: 'Swat, jump and clap in front of the camera to pop soda bubbles',
-    emoji: '🌋',
-    category: 'play',
-    shelf: 'camera',
-    tint: '#ff9a6b',
-    pictures: 'live',
-    sticker: 'New',
-    embedSrc: '/fizzquake/index.html',
-    levelsLabel: '1 or 2 players',
-  },
-  {
     id: 'thunderdrums',
     title: 'Thunder Drums',
     tagline: 'Drum in the air in front of the camera, or start a band of two',
@@ -25,8 +12,21 @@ export const GAMES: GameMeta[] = [
     shelf: 'camera',
     tint: '#ffd84a',
     pictures: 'live',
+    sticker: 'New',
     embedSrc: '/thunder-drums/index.html',
     levelsLabel: '5 songs, 1 or 2 players',
+  },
+  {
+    id: 'fizzquake',
+    title: 'Fizzquake',
+    tagline: 'Swat, jump and clap in front of the camera to pop soda bubbles',
+    emoji: '🌋',
+    category: 'play',
+    shelf: 'camera',
+    tint: '#ff9a6b',
+    pictures: 'live',
+    embedSrc: '/fizzquake/index.html',
+    levelsLabel: '1 or 2 players',
   },
   // Big games: the newest and fullest first. The first card is the large one.
   {

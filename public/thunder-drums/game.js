@@ -555,7 +555,7 @@
   /** One hand held up picks what comes next, so nobody has to walk to the screen. */
   function runDone(dt) {
     if (!stream) return;
-    const up = (side) => ps.some((pl) => { const b = pl.body, h = b.hands[side]; return b.seen && !!h && h.y < b.anchor.y - 0.5 * b.unit; });
+    const up = (side) => ps.some((pl) => { const b = pl.body, h = b.hands[side]; return b.seen && !!h && h.y < b.anchor.y - 0.25 * b.unit; });
     const L = up('L'), R = up('R');
     if (performance.now() - picks.at < 1800) return;
     // hands have to come down once after the last hit

@@ -140,17 +140,19 @@ export function LogicArt() {
 }
 
 export function CodingArt() {
-  const Block = ({ y, w, fill, label, x = 22 }: { y: number; w: number; fill: string; label: string; x?: number }) => (
-    <g transform={`translate(${x} ${y})`}>
-      <path d={`M0 8A8 8 0 0 1 8 0H20L25 7H39L44 0H${w - 8}A8 8 0 0 1 ${w} 8V30A8 8 0 0 1 ${w - 8} 38H44L39 45H25L20 38H8A8 8 0 0 1 0 30Z`} fill={fill} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-      <text x="14" y="28" fontSize="19" fill={INK} style={display}>{label}</text>
+  const Block = ({ y, w, fill, label, x = 22, top }: { y: number; w: number; fill: string; label: string; x?: number; top?: boolean }) => (
+    <g transform={`translate(${x} ${y})`} stroke={INK} strokeWidth="4">
+      <path d="M16 36V41A5 5 0 0 0 21 46H35A5 5 0 0 0 40 41V36Z" fill={fill} strokeLinejoin="round" />
+      <rect width={w} height="38" rx={top ? 18 : 10} fill={fill} />
+      <circle cx="21" cy="19" r="10" fill={CREAM} strokeWidth="3" />
+      <text x="38" y="26" fontSize="18" fill={INK} stroke="none" style={display}>{label}</text>
     </g>
   );
   return (
     <Frame bg="#7a3fc4">
-      <Block y={36} w={142} fill="#ffd23f" label="repeat 3" />
-      <Block y={82} w={108} fill="#ff9ecb" label="jump" x={44} />
-      <Block y={128} w={130} fill="#7ddc5a" label="get the star" />
+      <Block y={110} w={146} fill="#c3b0ff" label="You win!" />
+      <Block y={74} w={124} fill="#7cc8ff" label="Jump 3" />
+      <Block y={38} w={158} fill="#ffd23f" label="When I start" top />
       <path d="M190 164H306" stroke={INK} strokeWidth="6" strokeLinecap="round" />
       <path className="la-twinkle" d="M286 44L292 58L307 59L295 69L299 84L286 76L273 84L277 69L265 59L280 58Z" fill="#ffd23f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
       <g transform="translate(216 160)">

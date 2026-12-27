@@ -153,14 +153,16 @@
     const best = clamp(at(s.you.y + YOU.best), first, last);
     return { first, last, best, at: ballAt(s.ball, best) };
   }
-  /** Which way the child has to step to reach this ball: '', 'left', 'right', 'closer' or 'back'. */
+  /** Which way the child has to step to reach this ball: '', 'left', 'right', 'closer' or 'back'.
+   *  s.near: the game says that the child is close to the screen already. */
   function stepTo(s) {
     const p = passing(s);
     if (!p) return '';
-    if (p.gone) return p.gone === 'short' ? 'closer' : 'back';
+    const closer = s.near ? '' : 'closer'; // never send a child who is near the screen nearer
+    if (p.gone) return p.gone === 'short' ? closer : 'back';
     const off = p.at.x - s.you.x;
     if (Math.abs(off) > 1.15) return off > 0 ? 'right' : 'left';
-    return p.at.z < 0.42 && s.you.y < s.coming.stand.y - 0.4 ? 'closer' : '';
+    return p.at.z < 0.42 && s.you.y < s.coming.stand.y - 0.4 ? closer : '';
   }
 
   /** How far a point is from a line between two points. Answers also how far along the line (0 to 1). */

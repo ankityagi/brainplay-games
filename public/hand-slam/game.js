@@ -363,6 +363,7 @@
     if (match.over) { endMatch(); return; }
     const near = M.tooNear(body, cam.h);
     nearFor = near ? nearFor + dt : Math.max(0, nearFor - dt * 2);
+    match.near = near > 0;
     stopFor = near === 2 ? stopFor + dt : 0;
     if (stopFor > 0.45) { stepBack(); return; }
     if (nearFor > 0.4 && nearFor - dt <= 0.4) { snd.warn(); say('Step back'); }

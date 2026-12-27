@@ -112,6 +112,13 @@ describe('Hand Slam and the child in front of the camera', () => {
     expect(to(480, 105).y).toBeLessThan(-0.6);
   });
 
+  it('does not take a raised arm, which lifts the shoulders, for a step', () => {
+    // the arm goes up at the start, which is when the court is laid out, and later once more
+    const up = (t: number) => (t > 0.7 && t < 1.6) || (t > 2.5 && t < 3.2);
+    const at = (secs: number) => walk((t) => ({ cx: 480, unit: up(t) ? 133 : 120 }), secs, (t) => [{ x: -0.55, y: 0.6 }, up(t) ? { x: 0.4, y: -1.1 } : { x: 0.55, y: 0.6 }]).place;
+    for (const secs of [2.4, 3.1, 4]) expect(Math.abs(at(secs).y), `${secs} s`).toBeLessThan(0.2);
+  });
+
   it('takes the raised hand for the racquet hand, and neither when both go up', () => {
     const lift = (L: P2, R: P2) => { const b = M.createBody(); for (let t = 0; t < 1.5; t += 1 / 30) M.update(b, person(120, L, R), t); return b.up; };
     const down = 0.5, up = -1.1;

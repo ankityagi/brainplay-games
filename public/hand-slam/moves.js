@@ -29,7 +29,7 @@
     return {
       seen: false, lostFor: 0, lastT: null, unit: 0, size: 0, anchor: null, hipsSeen: false, raw: null,
       hands: { L: newHand(-0.6), R: newHand(0.6) }, up: { L: 0, R: 0 }, grip: 'R', swapped: 0,
-      cx: 0, sizes: [], every: 0.04, home: null, busyT: -9, mixedT: -9, runs: 0, events: [],
+      cx: 0, sizes: [], calm: 0, every: 0.04, home: null, busyT: -9, mixedT: -9, runs: 0, events: [],
     };
   }
 
@@ -160,15 +160,18 @@
     if (H) size = gap(S, H); else if (b.unit) size = Math.max(size, b.unit);
     size = Math.max(size, width * 0.95);
     const middle = H ? (S.x + H.x) / 2 : S.x;
-    if (!b.seen || !b.unit || b.lostFor > 1.5) Object.assign(b, { unit: size, size, anchor: { x: S.x, y: S.y }, at: { x: S.x, y: S.y }, cx: middle, sizes: [], seen: true, hands: { L: newHand(-0.6), R: newHand(0.6) } });
+    if (!b.seen || !b.unit || b.lostFor > 1.5) Object.assign(b, { unit: size, size, anchor: { x: S.x, y: S.y }, at: { x: S.x, y: S.y }, cx: middle, sizes: [], calm: 0, seen: true, hands: { L: newHand(-0.6), R: newHand(0.6) } });
     b.lostFor = 0;
     // a lean or a turn makes the back look shorter for a moment: take the middle one of the last few
     b.sizes.push(size);
     if (b.sizes.length > 5) b.sizes.shift();
     const typical = b.sizes.slice().sort((p, q) => p - q)[b.sizes.length >> 1];
-    if (b.hands.L.speed > 5 || b.hands.R.speed > 5) b.busyT = t;
+    // a swing bends the back and a raised arm lifts the shoulder, which is no step forward: wait till it's over
+    const lifted = b.up.L > 0 || b.up.R > 0 || [b.hands.L, b.hands.R].some((h) => t - h.t < 0.3 && h.y < -0.35);
+    if (lifted || b.hands.L.speed > 5 || b.hands.R.speed > 5) b.busyT = t;
     const busy = t - b.busyT < 0.25;
-    b.size += (typical - b.size) * ease(dt, busy ? 0.8 : 0.16);
+    if (!busy) b.calm = b.sizes.length > 4 ? b.size : b.calm;
+    b.size += (typical - b.size) * ease(dt, busy ? 2.5 : 0.16);
     if (b.hipsSeen) b.unit += (typical - b.unit) * ease(dt, busy ? 1.2 : 0.3);
     b.cx += (middle - b.cx) * ease(dt, 0.07);
     b.anchor.x += (S.x - b.anchor.x) * ease(dt, 0.18);
@@ -204,7 +207,14 @@
   }
 
   /** The spot where the child stands now becomes the middle of their end of the court. */
-  function setHome(b, w, h) { b.home = { side: (b.cx - w / 2) / b.size, away: (LENS * h) / b.size }; }
+  function setHome(b, w, h) {
+    const size = b.calm || b.size;
+    b.home = { side: (b.cx - w / 2) / size, away: (LENS * h) / size };
+  }
+  /** Between the points, home slowly moves (forward or back only) to where the child has settled. */
+  function settle(b, w, h, dt) {
+    if (b.home && b.seen && b.lostFor === 0 && b.lastT - b.busyT > 0.3) b.home.away += ((LENS * h) / b.size - b.home.away) * ease(dt, 3);
+  }
   /**
    * Where the child is, in torsos from home: x to the right of the screen, y toward the camera. How far
    * away they are is read from how big they look, so it is a little slower and rougher than x.
@@ -259,5 +269,5 @@
     return '';
   }
 
-  root.SlamMoves = { SURE, NEAR, SWING, LENS, createBody, update, takeEvents, setHome, place, space, pointing, spot, tooNear, leaving, facing };
+  root.SlamMoves = { SURE, NEAR, SWING, LENS, createBody, update, takeEvents, setHome, settle, place, space, pointing, spot, tooNear, leaving, facing };
 })(typeof window !== 'undefined' ? window : globalThis);

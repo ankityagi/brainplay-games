@@ -357,6 +357,7 @@
     moveYou();
     E.tick(match, dt);
     react();
+    if (match.phase === 'point' || match.phase === 'ready' || match.phase === 'serve') M.settle(body, cam.w, cam.h, dt);
     const step = E.stepTo(match);
     if (step && !stepSaid && match.t - match.coming.t0 > 0.3) { stepSaid = step; if (played < 2) say(STEP_SAY[step], true); }
     if (match.over) { endMatch(); return; }

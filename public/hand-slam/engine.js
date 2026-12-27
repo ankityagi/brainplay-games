@@ -265,7 +265,7 @@
     if (sw.id !== s.lastSwing) { s.lastSwing = sw.id; s.tally.swings++; emit(s, 'whoosh', {}); }
     if (s.phase === 'serve') { serve(s, sw); return; }
     if (s.phase !== 'in') return;
-    const c = s.coming, z = zone(s), size = 0.27 + softOf(s);
+    const c = s.coming, z = zone(s), size = 0.27 + softOf(s) + (sw.blind ? 0.12 : 0); // kinder where the camera couldn't see it all
     const m = meets(s, sw, (t, r) => {
       if (t < c.t0 + 0.2) return null;
       const b = ballAt(s.ball, t), deep = b.y - s.you.y;

@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const { blob, box } = root.SlamCourt;
-  const Court = root.SlamCourt, P = root.SlamPlayers, E = root.SlamEngine;
+  const Court = root.SlamCourt, P = root.SlamPlayers, E = root.SlamEngine, M = root.SlamMoves;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, k) => a + (b - a) * k;
   const TAU = Math.PI * 2;
@@ -45,12 +45,12 @@
   }
 
   // ---- the child's arms, out of the camera's points ------------------------------------------------
-  /** Joints for the player on the screen: a calm copy of the child's own. `was` is the last answer. */
+  /** Joints for the player on the screen: the child's own, with the shivers taken out. `was` is the last answer. */
   function joints(body, hand, clock, dt, was) {
     const rest = P.readyPose(clock, hand);
     const J = {};
     const live = body && body.seen && body.raw && body.unit;
-    const of = (i) => { const p = body.raw[i]; return p.score > 0.2 ? { x: (p.x - body.anchor.x) / body.unit, y: (p.y - body.anchor.y) / body.unit } : null; };
+    const of = (i) => { const p = body.raw[i]; return p.score > 0.2 ? { x: (p.x - body.at.x) / body.unit, y: (p.y - body.at.y) / body.unit } : null; };
     const put = (key, p, reach) => {
       let q = p || rest[key];
       const d = Math.hypot(q.x, q.y);
@@ -58,53 +58,71 @@
       const old = was && was[key];
       if (!old) { J[key] = { x: q.x, y: q.y }; return; }
       const far = Math.hypot(q.x - old.x, q.y - old.y);
-      const k = 1 - Math.exp(-dt / (p ? (far > 0.3 ? 0.03 : 0.07) : 0.2)); // quick for real moves, calm for shivers
+      const k = 1 - Math.exp(-dt / (p ? (far > 0.25 ? 0.016 : 0.05) : 0.2)); // at once for real moves, calm for shivers
       J[key] = { x: lerp(old.x, q.x, k), y: lerp(old.y, q.y, k) };
     };
     const L = live && of(5), R = live && of(6), n = live && of(0);
     put('sL', L && { x: clamp(L.x, -0.5, -0.24), y: clamp(L.y, -0.2, 0.2) });
     put('sR', R && { x: clamp(R.x, 0.24, 0.5), y: clamp(R.y, -0.2, 0.2) });
     put('head', n && { x: clamp(n.x, -0.35, 0.35), y: clamp(n.y, -0.75, -0.45) });
-    put('eL', live && of(7), 1.15); put('eR', live && of(8), 1.15);
-    for (const k of ['L', 'R']) { const h = live && body.hands[k]; put(`h${k}`, h && (h.seen || body.lastT - h.t < 0.25) ? h : null, 1.75); }
+    for (const k of ['L', 'R']) {
+      const h = live && body.hands[k];
+      put(`h${k}`, h && (h.seen || body.lastT - h.t < 0.25) ? h : null, 1.75);
+      // an elbow that can't belong to this hand is put where it has to be
+      const e = live && of(k === 'L' ? 7 : 8), a = J[`s${k}`], b = J[`h${k}`];
+      const fits = e && Math.hypot(e.x - a.x, e.y - a.y) < 0.95 && Math.hypot(e.x - b.x, e.y - b.y) < 1.1;
+      put(`e${k}`, fits ? e : P.bend(a, b, k === 'L' ? 1 : -1), 1.15);
+    }
     return J;
   }
 
   // ---- marks that help the child -------------------------------------------------------------------
-  /** The target beside the player: a ring that closes in on the ball's meeting point. */
-  function target(x, L, s, clock, hint) {
+  const ARROW = { left: Math.PI, right: 0, closer: -Math.PI / 2, back: Math.PI / 2 };
+  function arrow(x, px, py, r, way) {
+    x.save(); x.translate(px, py); x.rotate(way);
+    x.beginPath(); x.moveTo(r, 0); x.lineTo(0, -r * 0.85); x.lineTo(0, -r * 0.36); x.lineTo(-r * 0.9, -r * 0.36); x.lineTo(-r * 0.9, r * 0.36); x.lineTo(0, r * 0.36); x.lineTo(0, r * 0.85); x.closePath();
+    x.lineJoin = 'round'; x.strokeStyle = INK; x.lineWidth = r * 0.32; x.stroke(); x.fillStyle = LIME; x.fill();
+    x.restore();
+  }
+  /** On the ground: the spot to stand on for this ball, and the way there when it is out of reach. */
+  function ground(x, L, s, clock) {
     const c = s.coming;
     if (!c) return;
-    const p = L.put(c.at.x, c.at.y, c.at.z), r = 0.3 * p.k;
-    const left = c.tHit - s.t, w = E.windowOf(s);
-    if (left < -w) return;
-    const now = Math.abs(left) < w * 0.75;
+    const p = L.put(c.stand.x, c.stand.y, 0), q = L.put(c.stand.x, c.stand.y + 0.3, 0), step = E.stepTo(s);
+    const rx = 0.52 * p.k, ry = Math.max(3, Math.abs(p.y - q.y) * 1.7), old = clamp((s.t - c.t0) * 4, 0, 1);
+    x.save();
+    x.globalAlpha = old * (step ? 0.95 : 0.5);
+    x.lineWidth = 0.09 * p.k; x.strokeStyle = step ? LIME : '#fff';
+    blob(x, p.x, p.y, rx, ry, step ? 'rgba(217,242,46,.35)' : 'rgba(255,255,255,.16)');
+    x.beginPath(); x.ellipse(p.x, p.y, rx, ry, 0, 0, TAU); x.stroke();
+    if (step) {
+      const me = L.put(s.you.x, s.you.y, 0), k = 0.5 + 0.5 * Math.sin(clock * 9), r = 0.3 * me.k;
+      const sx = step === 'right' ? 1 : step === 'left' ? -1 : 0, sy = step === 'closer' ? -1 : step === 'back' ? 1 : 0;
+      arrow(x, me.x + sx * (1.15 + 0.15 * k) * me.k, me.y + (sy < 0 ? -0.35 - 0.12 * k : sy > 0 ? 0.3 : -0.12) * me.k, r, ARROW[step]);
+    }
+    x.restore();
+  }
+  /** Where the ball can be met: a ring that closes in as the ball gets there, bright when it is in reach. */
+  function target(x, L, s) {
+    const c = s.coming, w = E.passing(s);
+    if (!c || !w || w.gone || E.stepTo(s)) return;
+    const p = L.put(w.at.x, w.at.y, w.at.z), r = 0.3 * p.k, left = w.best - s.t;
+    if (s.t > w.last) return;
+    const now = s.t > w.first;
     x.save();
     blob(x, p.x, p.y, r, r, now ? 'rgba(217,242,46,.42)' : 'rgba(255,255,255,.2)');
     x.strokeStyle = now ? LIME : '#fff'; x.lineWidth = r * 0.17;
     x.beginPath(); x.arc(p.x, p.y, r, 0, TAU); x.stroke();
-    if (left > 0) { x.globalAlpha = clamp((c.tHit - c.t0 - left) * 2, 0, 0.95); x.beginPath(); x.arc(p.x, p.y, r * (1 + clamp(left, 0, 1.3) * 2), 0, TAU); x.strokeStyle = INK; x.lineWidth = r * 0.38; x.stroke(); x.strokeStyle = now ? LIME : '#fff'; x.lineWidth = r * 0.22; x.stroke(); x.globalAlpha = 1; }
-    if (hint && left > 0.15) {
-      // which way to swing
-      const k = (clock * 1.5) % 1, way = -c.side;
-      x.fillStyle = LIME; x.strokeStyle = INK; x.lineJoin = 'round';
-      for (let i = 0; i < 3; i++) {
-        const q = (k + i) / 3, a = Math.sin(q * Math.PI);
-        x.globalAlpha = a;
-        const ax = c.high ? p.x : p.x + way * (q - 0.5) * r * 5, ay = c.high ? p.y + (q - 0.3) * r * 4 : p.y - r * 1.75;
-        x.save(); x.translate(ax, ay); x.rotate(c.high ? Math.PI / 2 : way > 0 ? 0 : Math.PI);
-        x.beginPath(); x.moveTo(r * 0.45, 0); x.lineTo(-r * 0.3, -r * 0.45); x.lineTo(-r * 0.05, 0); x.lineTo(-r * 0.3, r * 0.45); x.closePath();
-        x.lineWidth = r * 0.22; x.stroke(); x.fill(); x.restore();
-      }
-    }
+    if (left > 0) { x.globalAlpha = clamp((w.best - c.t0 - left) * 2, 0, 0.95); x.beginPath(); x.arc(p.x, p.y, r * (1 + clamp(left, 0, 1.3) * 2), 0, TAU); x.strokeStyle = INK; x.lineWidth = r * 0.38; x.stroke(); x.strokeStyle = now ? LIME : '#fff'; x.lineWidth = r * 0.22; x.stroke(); }
     x.restore();
   }
 
-  const STROKE = { fore: 'Forehand!', back: 'Backhand!', smash: 'Smash it!' };
+  const STROKE = { fore: 'Forehand!', back: 'Backhand!', smash: 'Smash!' };
+  const STEP = { left: 'Step left!', right: 'Step right!', closer: 'Step closer!', back: 'Step back!' };
 
   /**
    * g: { L (lens), bg, net, s (match), body, hand, kit, clock, dt, fx, J (joints), swing: { k, stroke,
-   * side, from } or null, mood (the opponent's), shake, hud (false on the title screen), hints }
+   * side, from } or null (only for the player who isn't a child), mood (the opponent's), shake, hud (false on the title screen), hints }
    */
   function draw(x, g) {
     const { L, s, clock, fx } = g;
@@ -131,15 +149,33 @@
     if (far) drawBall(b);
     x.drawImage(g.net.picture, 0, g.net.y);
 
-    const me = L.put(s.you.x, 0, 0);
-    let J = g.J, ang = null;
-    if (g.swing) { const sp = P.swingPose(J, g.hand, g.swing.stroke, g.swing.side, g.swing.k, g.swing.from); J = sp.J; ang = sp.ang; }
+    if (g.hud !== false) ground(x, L, s, clock);
+    const me = L.put(s.you.x, s.you.y, 0), lead = g.hand === 'R' ? 'hR' : 'hL';
+    let J = g.J, ang;
+    if (g.swing) { const sp = P.swingPose(J, g.hand, g.swing.stroke, g.swing.side, g.swing.k, g.swing.from); J = sp.J; ang = sp.ang; } else {
+      // the racquet is drawn just where the rules have it
+      const way = M.pointing(J[lead], g.hand);
+      ang = Math.atan2(way.y, way.x);
+      if (g.trail) smear(x, me, g.trail, clock);
+    }
     P.hero(x, me.x, me.y, me.k, J, { kit: g.kit, clock, run: s.you.running || 0, hand: g.hand, ang });
-    if (g.hud !== false) target(x, L, s, clock, g.hints);
+    if (g.hud !== false) target(x, L, s);
     if (b && !far) drawBall(b);
     fx.draw(x, g.dt);
     if (g.hud !== false) hud(x, g);
     x.restore();
+  }
+
+  /** A bright streak behind a fast racquet. trail: [{ x, y, t }] the last places of its head, in torsos. */
+  function smear(x, me, trail, clock) {
+    const q = me.k * P.T;
+    x.lineCap = 'round';
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i - 1], b = trail[i], k = 1 - (clock - b.t) / 0.22;
+      if (k <= 0 || Math.hypot(b.x - a.x, b.y - a.y) < 0.08) continue;
+      x.strokeStyle = `rgba(255,255,255,${(0.5 * k).toFixed(2)})`; x.lineWidth = 0.36 * me.k * k;
+      x.beginPath(); x.moveTo(me.x + a.x * q, me.y + (a.y - 2.5) * q); x.lineTo(me.x + b.x * q, me.y + (b.y - 2.5) * q); x.stroke();
+    }
   }
 
   function board(x, s, w, h) {
@@ -166,10 +202,10 @@
     } else board(x, s, w, h);
     const big = Math.min(h * 0.105, w * 0.095), beat = 1 + 0.05 * Math.sin(clock * 9);
     if (s.phase === 'in' && s.coming) {
-      const c = s.coming, p = g.L.put(c.at.x, c.at.y, c.at.z);
-      const old = s.t - c.t0;
-      if (old < 1.15 || g.hints) words(x, STROKE[c.stroke], clamp(p.x, big * 2.4, w - big * 2.4), h * 0.5, big * 0.85 * Math.min(1, 0.5 + old * 3), c.stroke === 'fore' ? LIME : c.stroke === 'back' ? '#7de3ff' : '#ffd23f');
-    } else if (s.phase === 'serve') words(x, 'Reach up and swing down!', w / 2, h * 0.52, big * 0.85 * beat, LIME, { max: w * 0.92 });
+      const step = E.stepTo(s), old = s.t - s.coming.t0;
+      if (step && old > 0.25) words(x, STEP[step], w / 2, h * 0.455, big * 0.9 * beat, LIME, { max: w * 0.8 });
+      else if (s.coming.high && old < 1.3) words(x, 'High ball!', w / 2, h * 0.455, big * 0.85, '#ffd23f');
+    } else if (s.phase === 'serve') words(x, 'Reach up and swing down!', w / 2, h * 0.47, big * 0.8 * beat, LIME, { max: w * 0.92 });
     else if (s.phase === 'ready' && s.shots === 0 && !s.said) words(x, 'Ready?', w / 2, h * 0.5, big * 1.3, CREAM);
     if (g.near) words(x, 'Step back!', w / 2, h * 0.86, big * 1.2 * beat, CORAL);
     else if (g.drift) words(x, g.drift === 'left' ? '⬅ This way' : 'This way ➡', w / 2, h * 0.86, big * beat, CORAL);

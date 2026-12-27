@@ -15,7 +15,7 @@
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const RALLY = E.FOES.length; // the last choice on the title screen
 
-  let save = { stars: {}, pick: 0, kit: 0, best: 0, ease: {}, muted: false, learned: {} };
+  let save = { stars: {}, pick: 0, kit: 0, best: 0, ease: {}, muted: false };
   try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch { /* starts fresh */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private window */ } };
   const open = (i) => i === 0 || i === RALLY || !!save.stars[E.FOES[i - 1].id];
@@ -36,7 +36,7 @@
   let match = null;
   let hand = 'R';
   let J = null;
-  let swing = null; // the swing being drawn: { t, stroke, side, from }
+  let trail = []; // where the racquet's head has just been
   let mood = '', moodFor = 0;
   let shake = 0;
   let pausedFor = '';
@@ -188,8 +188,9 @@
       const now = performance.now();
       rate.late += (now / 1000 - takenAt - rate.late) * 0.1;
       for (const e of M.takeEvents(body)) if (screen === 'play' && match) {
-        // the match runs on: say when the swing was, not when it was noticed
-        E.swing(match, Object.assign({}, e, { t: match.t - (now / 1000 - e.t) }));
+        // the match runs on: say when the hand was where, not when it was noticed
+        moveYou();
+        E.swing(match, Object.assign({}, e, { pts: e.pts.map((p) => ({ x: p.x, y: p.y, t: match.t - (now / 1000 - p.t) })) }));
         react();
       }
       rate.n++;
@@ -284,7 +285,9 @@
     const id = foe === 'machine' ? 'machine' : foe.id;
     match = E.createMatch({ foe, seed: (Date.now() % 100000) + 1, hand, ease: save.ease[id] || 0 });
     J = null;
-    swing = null;
+    trail = [];
+    body.grip = hand;
+    M.setHome(body, cam.w, cam.h);
     mood = '';
     pausedFor = '';
     fx.clear();
@@ -294,10 +297,19 @@
     say(foe === 'machine' ? 'Keep the ball going!' : `You against ${match.foe.name}, ${match.foe.kind}!`, true);
   }
 
+  /** The player on the court goes where the child goes: left, right, forward and back. */
+  function moveYou() {
+    if (!body.seen || body.lostFor > 0) return;
+    const p = M.place(body, cam.w, cam.h);
+    E.place(match, p.x, p.y);
+    match.room = M.space(body, cam.w, cam.h);
+  }
+
   const setMood = (m, secs) => { mood = m; moodFor = secs; };
   const NICE = { super: ['Super shot!', '#d9f22e'], good: ['Nice!', '#fffbe9'], weak: ['Just got it!', '#ffb41f'] };
   const spot = (at) => L.put(at.x, at.y, at.z);
-  let whooshAt = 0;
+  const MISS = { early: 'Too early!', late: 'Too late!', high: 'Swing higher!', low: 'Swing lower!', by: 'Just missed!', serve: 'Swing down through the ball!' };
+  let whooshAt = 0, stepSaid = '';
   /** Turns what happened in the match into sounds, sparks and words. */
   function react() {
     const s = match;
@@ -306,19 +318,17 @@
     const big = Math.min(H * 0.1, W * 0.09);
     for (const e of E.drain(s)) {
       if (e.type === 'hit') {
-        const p = spot(e.at), hk = body.hands[hand];
-        swing = { t: 0, stroke: e.stroke, side: e.side, from: hk.seen ? { x: hk.x, y: hk.y } : { x: e.side, y: 0.2 } };
+        const p = spot(e.at);
         snd.hit(e.grade === 'super' ? 1 : e.grade === 'good' ? 0.5 : 0.15);
         fx.ring(p.x, p.y, 0.32 * p.k, e.grade === 'super' ? '#d9f22e' : '#fff');
         fx.burst(p.x, p.y, 0.32 * p.k, ['#d9f22e', '#fff', '#ffd23f'], e.grade === 'super' ? 22 : 9);
         if (e.grade === 'super') shake = 0.8;
-        if (e.stroke !== 'serve') { const [t, c] = NICE[e.grade]; fx.text(t, p.x, p.y - 0.75 * p.k, big * (e.grade === 'super' ? 0.95 : 0.7), c, 0.8); save.learned[e.stroke] = Math.min(9, (save.learned[e.stroke] || 0) + 1); }
+        if (e.stroke !== 'serve') { const [t, c] = NICE[e.grade]; fx.text(e.grade === 'good' ? S.STROKE[e.stroke] : t, p.x, p.y - 0.75 * p.k, big * (e.grade === 'super' ? 0.95 : 0.7), c, 0.8); }
       } else if (e.type === 'foeHit') snd.foeHit();
-      else if (e.type === 'coming') { snd.cue(e.high); if ((save.learned[e.stroke] || 0) < 3) say(e.stroke === 'smash' ? 'Reach up and smash!' : e.stroke === 'back' ? 'Backhand!' : 'Forehand!', true); }
+      else if (e.type === 'coming') { stepSaid = ''; snd.cue(e.high); if (e.high && s.tally.smash < 2) say('High ball! Reach up!', true); }
       else if (e.type === 'bounce') { snd.bounce(); const p = L.put(e.at.x, e.at.y, 0); fx.dust(p.x, p.y, 0.2 * p.k, '#fff'); }
       else if (e.type === 'whoosh') whoosh();
-      else if (e.type === 'tooEarly') { whoosh(); if (!quiet) fx.text('Wait for it...', W / 2, H * 0.6, big * 0.8, '#ffb41f', 0.7); }
-      else if (e.type === 'wrongSide') { whoosh(); fx.text('Other side!', W / 2, H * 0.6, big * 0.8, '#ffb41f', 0.7); }
+      else if (e.type === 'miss') { const t = e.step ? '' : MISS[e.why]; if (t) fx.text(t, W / 2, H * 0.6, big * 0.8, '#ffb41f', 0.9); }
       else if (e.type === 'yourServe') { if (s.tally.serves < 2) say('Your serve! Reach up and swing down!'); }
       else if (e.type === 'foeMiss') { setMood(e.gets ? 'sad' : 'wow', 2.4); }
       else if (e.type === 'point') point(e, big);
@@ -340,11 +350,15 @@
     say(call ? `${mine ? 'Point!' : ''} ${call}` : head, true);
   }
 
+  const STEP_SAY = { left: 'Step left!', right: 'Step right!', closer: 'Step closer!', back: 'Step back!' };
   let nearFor = 0, stopFor = 0, driftFor = 0;
   function playFrame(dt) {
     match.wait = Math.min(0.5, Math.max(0.16, rate.late + 0.1));
+    moveYou();
     E.tick(match, dt);
     react();
+    const step = E.stepTo(match);
+    if (step && !stepSaid && match.t - match.coming.t0 > 0.3) { stepSaid = step; if (played < 2) say(STEP_SAY[step], true); }
     if (match.over) { endMatch(); return; }
     const near = M.tooNear(body, cam.h);
     nearFor = near ? nearFor + dt : Math.max(0, nearFor - dt * 2);
@@ -475,15 +489,24 @@
     const foe = foeNow();
     const id = foe === 'machine' ? 'machine' : foe.id;
     if (!demo || demo.id !== id) {
-      demo = { id, s: E.createMatch({ foe: Object.assign({}, foe === 'machine' ? E.MACHINE : foe, { slip: 0, run: 9, reach: 9, lob: 0 }), seed: 11, hand: 'R' }), J: null, swing: null };
+      demo = { id, s: E.createMatch({ foe: Object.assign({}, foe === 'machine' ? E.MACHINE : foe, { slip: 0, run: 9, reach: 9, lob: 0 }), seed: 11, hand: 'R' }), J: null, swing: null, x: 0, y: E.YOU.home, n: 0 };
       demo.s.server = 'foe';
       demo.s.until = 0.4;
     }
     const s = demo.s;
+    // steps to every ball and swings when it is there
+    const c = s.coming, go = c ? c.stand : { x: s.you.x * 0.5, y: E.YOU.home }, walk = 1 - Math.exp(-dt / 0.22);
+    demo.x += (go.x - demo.x) * walk;
+    demo.y += (go.y - demo.y) * walk;
+    E.place(s, demo.x / E.YOU.step, (demo.y - E.YOU.home) / E.YOU.stride);
     if (!calm.matches || s.t < 2.6) E.tick(s, dt);
-    if (s.phase === 'in' && s.t >= s.coming.tHit) E.swing(s, { t: s.t + (Math.sin(s.shots * 2.4) * 0.12), dx: -s.coming.side, dy: 0, speed: 8, from: { x: s.coming.side, y: 0.1 } });
+    if (s.phase === 'in' && s.t >= s.coming.tHit) {
+      const q = E.ballAt(s.ball, s.t), at = { x: (q.x - s.you.x) / E.YOU.torso, y: (E.YOU.shoulder - q.z) / E.YOU.torso }, way = -Math.sign(at.x) || -1;
+      const from = { x: at.x - way * 0.6, y: at.y }, to = { x: at.x + way * 0.5 * (1 + Math.sin(s.shots * 2.4)), y: at.y };
+      E.swing(s, { id: ++demo.n, speed: 10, done: true, pts: [{ t: s.t - 0.06, x: from.x, y: from.y }, { t: s.t, x: to.x, y: to.y }] });
+    }
     s.shots = Math.min(s.shots, 6);
-    for (const e of E.drain(s)) if (e.type === 'hit') demo.swing = { t: 0, stroke: e.stroke, side: e.side, from: { x: e.side, y: 0.2 } };
+    for (const e of E.drain(s)) if (e.type === 'hit') { const side = Math.sign(e.at.x - s.you.x) || 1; demo.swing = { t: 0, stroke: e.stroke, side, from: { x: side, y: 0.2 } }; }
     demo.J = S.joints(null, 'R', clock, dt, demo.J);
     const sw = demo.swing;
     if (sw) { sw.t += dt; sw.k = sw.t / 0.42; if (sw.k > 1) demo.swing = null; }
@@ -495,11 +518,12 @@
     const s = match;
     const { bg, net } = courtOf(s.foe.place);
     J = S.joints(body, hand, clock, dt, J);
-    if (swing) { swing.t += dt; swing.k = swing.t / 0.42; if (swing.k > 1) swing = null; }
-    const c = s.coming;
+    const h = J[hand === 'R' ? 'hR' : 'hL'], way = M.pointing(h, hand), far = 0.5 / P.T;
+    if (dt > 0) trail.push({ x: h.x + way.x * far, y: h.y + way.y * far, t: clock });
+    while (trail.length && clock - trail[0].t > 0.22) trail.shift();
     S.draw(ctx, {
-      L, bg, net, s, hand, kit: P.KITS[save.kit], clock, dt: pausedFor ? 0 : dt, fx, J, swing, mood, shake: calm.matches ? 0 : shake,
-      hints: !!c && (save.learned[c.stroke] || 0) < 5, near: nearFor > 0.4, drift: driftFor > 1 ? M.leaving(body, whole()) : '',
+      L, bg, net, s, hand, kit: P.KITS[save.kit], clock, dt: pausedFor ? 0 : dt, fx, J, trail, mood, shake: calm.matches ? 0 : shake,
+      near: nearFor > 0.4, drift: driftFor > 1 ? M.leaving(body, whole()) : '',
     });
   }
 

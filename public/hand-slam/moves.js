@@ -214,7 +214,7 @@
     return { x: (b.cx - w / 2) / b.size - b.home.side, y: b.home.away - (LENS * h) / b.size };
   }
   /** How far the child can step each way (torsos) and still be seen whole, and not too close. */
-  function space(b, w, h) {
+  function space(b, w) {
     const half = w / 2 / b.size, side = b.home ? b.home.side : 0;
     return { left: Math.max(0, half + side - 1.25), right: Math.max(0, half - side - 1.25), forward: Math.max(0, (b.home ? b.home.away : 5) - LENS / NEAR.nudge) };
   }

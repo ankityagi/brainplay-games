@@ -302,7 +302,7 @@
     if (!body.seen || body.lostFor > 0) return;
     const p = M.place(body, cam.w, cam.h);
     E.place(match, p.x, p.y);
-    match.room = M.space(body, cam.w, cam.h);
+    match.room = M.space(body, cam.w);
   }
 
   const setMood = (m, secs) => { mood = m; moodFor = secs; };
@@ -353,7 +353,7 @@
   const STEP_SAY = { left: 'Step left!', right: 'Step right!', closer: 'Step closer!', back: 'Step back!' };
   let nearFor = 0, stopFor = 0, driftFor = 0;
   function playFrame(dt) {
-    match.wait = Math.min(0.5, Math.max(0.16, rate.late + 0.1));
+    match.wait = Math.min(0.6, Math.max(0.2, rate.late + 0.06 + 2 / Math.max(8, rate.fps || 24)));
     moveYou();
     E.tick(match, dt);
     react();

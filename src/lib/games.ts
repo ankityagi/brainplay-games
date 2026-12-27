@@ -2,20 +2,19 @@ import { GameMeta } from './types';
 
 /** In the order they appear on the home page. */
 export const GAMES: GameMeta[] = [
-  // Big games: the newest and fullest first. The first card is the large one.
+  // Camera games: played by moving in front of the camera. The shelf alone makes them free (usesPlayTime).
   {
     id: 'handslam',
     title: 'Hand Slam',
-    tagline: 'Tennis with your hand as the racquet, played in front of the camera',
+    tagline: 'Tennis in front of the camera: step to the ball and swing your hand',
     emoji: '🎾',
     category: 'play',
-    shelf: 'big',
+    shelf: 'camera',
     tint: '#cfe84a',
     pictures: 'live',
     sticker: 'New',
     embedSrc: '/hand-slam/index.html',
-    levelsLabel: '5 matches + rally, always free',
-    alwaysFree: true,
+    levelsLabel: '5 matches + rally',
   },
   {
     id: 'fizzquake',
@@ -23,14 +22,13 @@ export const GAMES: GameMeta[] = [
     tagline: 'Swat, jump and clap in front of the camera to pop soda bubbles',
     emoji: '🌋',
     category: 'play',
-    shelf: 'big',
+    shelf: 'camera',
     tint: '#ff9a6b',
     pictures: 'live',
-    sticker: 'New',
     embedSrc: '/fizzquake/index.html',
-    levelsLabel: '1 or 2 players, always free',
-    alwaysFree: true,
+    levelsLabel: '1 or 2 players',
   },
+  // Big games: the newest and fullest first. The first card is the large one.
   {
     id: 'leafleap',
     title: 'Leaf Leap',
@@ -155,11 +153,12 @@ export const GAMES: GameMeta[] = [
   {
     id: 'coding',
     title: 'Code Quest',
-    tagline: 'Think like a programmer',
+    tagline: 'Snap blocks together and make your own games',
     emoji: '💻',
     category: 'learn',
     shelf: 'learn',
     tint: '#ff9ad5',
+    levelsLabel: '10 lessons + game maker',
   },
   {
     id: 'sudoku',
@@ -236,8 +235,8 @@ export const GAMES: GameMeta[] = [
   },
 ];
 
-/** Does this game need play time, and use it up? */
-export const usesPlayTime = (g: GameMeta): boolean => g.category === 'play' && !g.parentOnly && !g.alwaysFree;
+/** Does this game need play time, and use it up? Learn games, camera games and the grown-ups' game don't. */
+export const usesPlayTime = (g: GameMeta): boolean => g.category === 'play' && g.shelf !== 'camera' && !g.parentOnly;
 
 export function getGameMeta(id: string): GameMeta | undefined {
   return GAMES.find((g) => g.id === id);

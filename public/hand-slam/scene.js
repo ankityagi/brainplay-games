@@ -126,7 +126,7 @@
    */
   function draw(x, g) {
     const { L, s, clock, fx } = g;
-    const { w, h } = L;
+    const { h } = L;
     x.save();
     if (g.shake > 0) x.translate(Math.sin(clock * 70) * g.shake * h * 0.008, Math.cos(clock * 61) * g.shake * h * 0.008);
     x.drawImage(g.bg, 0, 0);

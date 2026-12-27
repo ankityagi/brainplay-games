@@ -17,8 +17,8 @@ export type GameId =
   | 'jellyjam'
   | 'basketball'
   | 'leafleap'
-  | 'handslam'
   | 'fizzquake'
+  | 'handslam'
   | 'dinoconvoy';
 
 /** Games that ship as their own static page (GameMeta.embedSrc) instead of a stage component. */
@@ -30,14 +30,14 @@ export type EmbeddedGameId =
   | 'jellyjam'
   | 'basketball'
   | 'leafleap'
-  | 'handslam'
   | 'fizzquake'
+  | 'handslam'
   | 'dinoconvoy';
 
 export type GameCategory = 'learn' | 'play';
 
-/** Where a game sits on the home page, from the top down. */
-export type Shelf = 'big' | 'learn' | 'classic' | 'grownups';
+/** Where a game sits on the home page, from the top down. Games on the `camera` shelf are always free. */
+export type Shelf = 'camera' | 'big' | 'learn' | 'classic' | 'grownups';
 
 export interface GameMeta {
   id: GameId;
@@ -68,8 +68,6 @@ export interface GameMeta {
    * wrapped in PlayGate and doesn't use play time up.
    */
   parentOnly?: boolean;
-  /** A Play game that is always open: no coins needed, and it doesn't use play time up. */
-  alwaysFree?: boolean;
 }
 
 export const TOTAL_STAGES = 10;
@@ -92,7 +90,17 @@ export interface StageCompletion {
   score: number;
 }
 
+export interface StageResult {
+  passed: boolean;
+  stars: 0 | 1 | 2 | 3;
+  score: number;
+  /** Shown in place of the score, e.g. what the stage taught. */
+  note?: string;
+  /** One more thing to do from the result window. */
+  extra?: { label: string; onClick: () => void };
+}
+
 export interface GameComponentProps {
   stage: number;
-  onFinish: (result: { passed: boolean; stars: 0 | 1 | 2 | 3; score: number }) => void;
+  onFinish: (result: StageResult) => void;
 }

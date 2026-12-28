@@ -7,10 +7,10 @@
   const C = { GOLD: '#ffd23f', LIME: '#b9f24a', RED: '#ff4f5e', SKY: '#7fe3ff', CREAM: '#fff6e5' };
 
   /** How big a tile is on this screen, and where the ground goes. */
-  function layout(W, H) {
+  function layout(W, H, corner) {
     const tall = H > W * 1.05;
     const T = tall ? Math.min(W / 8.6, H / 9) : Math.min(H / 7.7, W / 12.4);
-    return { W, H, T, tall, ground: H * (tall ? 0.62 : 0.72), hud: Math.min(H * 0.062, W * 0.055) };
+    return { W, H, T, tall, ground: H * (tall ? 0.62 : 0.72), hud: Math.min(H * 0.062, W * 0.055), corner: corner || 0 };
   }
   const newView = () => ({ x: 0, y: 0, zoom: 1, set: false, lead: 0 });
   /** The camera runs a little ahead of the hero, more so when they run, and comes closer in a fight. */
@@ -19,7 +19,7 @@
     v.lead += ((box ? 0.36 : lerp(0.3, 0.2, clamp(p.vx / 6, 0, 1))) - v.lead) * (v.set ? 1 - Math.exp(-dt * 2.2) : 1);
     const f = s.fight >= 0 ? s.foes[s.fight] : null, zoom = f ? (f.big ? 1.02 : 1.16) : s.phase === 'won' ? 1.1 : 1;
     v.zoom += (zoom - v.zoom) * (v.set ? 1 - Math.exp(-dt * 3) : 1);
-    const tx = p.x - (wide / v.zoom) * (L.tall ? v.lead * 0.9 : v.lead), base = p.ground || p.hang > 0 ? p.h : Math.max(Math.min(p.h, v.h ?? 0), (v.h ?? 0) - 0.01);
+    const tx = p.x - (wide / v.zoom) * (L.at || (L.tall ? v.lead * 0.9 : v.lead)), base = p.ground || p.hang > 0 ? p.h : Math.max(Math.min(p.h, v.h ?? 0), (v.h ?? 0) - 0.01);
     if (p.ground || p.hang > 0) v.h = p.h; else if (v.h === undefined) v.h = 0;
     v.x = v.set ? v.x + (tx - v.x) * (1 - Math.exp(-dt * (s.phase === 'play' ? 7 : 4))) : tx;
     const high = Math.max(0, p.h - (v.h || 0) - 2.2); // only a really high jump lifts the picture
@@ -159,7 +159,8 @@
     x.save(); x.translate(bx + u * 0.68, by + u * 0.62); const pop = 1 + 0.35 * clamp(1 - (clock - g.bellAt) * 5, 0, 1); x.scale(pop, pop); A.bell(x, 0, u * 0.34, { flat: true }); x.restore();
     words(x, String(s.got), bx + u * 1.25, by + u * 0.62, u * 0.78, '#fff', { align: 'left', edge: '' });
     // how far along
-    const pw = L.tall ? W * 0.5 : Math.min(W * 0.36, u * 11), px = L.tall ? W - pw - gap * 2.4 : Math.max(W / 2 - pw / 2, bx + u * 3.5), py = L.tall ? by + u * 0.62 : gap + u * 0.62, at = clamp((s.hero.x - s.lv.start) / (s.lv.goal - s.lv.start), 0, 1);
+    const px0 = bx + u * 4.1, room = W - L.corner - u * 0.9 - px0; // clear of the round buttons in the corner
+    const pw = L.tall ? room : Math.min(W * 0.36, u * 11, room), px = L.tall ? px0 : clamp(W / 2 - pw / 2, px0, px0 + room - pw), py = L.tall ? by + u * 0.62 : gap + u * 0.62, at = clamp((s.hero.x - s.lv.start) / (s.lv.goal - s.lv.start), 0, 1);
     pill(x, px - u * 0.2, py - u * 0.26, pw + u * 0.4, u * 0.52, u);
     x.fillStyle = C.LIME; x.beginPath(); x.roundRect(px - u * 0.08, py - u * 0.14, Math.max(u * 0.28, pw * at + u * 0.16), u * 0.28, u * 0.14); x.fill();
     const spot = (q) => px + pw * clamp((q - s.lv.start) / (s.lv.goal - s.lv.start), 0, 1);

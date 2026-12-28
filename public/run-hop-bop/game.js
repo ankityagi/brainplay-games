@@ -24,7 +24,7 @@
   if (!(save.pick >= 1 && save.pick <= LAST) || !open(save.pick)) save.pick = 1;
 
   let screen = 'home';
-  let W = 0, H = 0, L = null;
+  let W = 0, H = 0, L = null, menuL = null;
   let sharp = 1; // drops on a device that can't keep up
   let slowFor = 0;
   let scenery = null;
@@ -48,7 +48,9 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1.9e6 / Math.max(1, cssW * cssH))) * sharp;
     W = canvas.width = Math.max(1, Math.round(cssW * dpr));
     H = canvas.height = Math.max(1, Math.round(cssH * dpr));
-    L = S.layout(W, H);
+    L = S.layout(W, H, 140 * dpr); // the two round buttons in the corner
+    // behind the menus the hero runs where the cards leave room
+    menuL = L.tall ? L : { ...L, ground: H * 0.5, at: 0.7 };
     scenery = null;
     view.set = false;
   }
@@ -526,14 +528,14 @@
   }
 
   // ---- drawing ----------------------------------------------------------------------------------
-  function easeView(s, dt) {
-    S.follow(view, L, s, dt);
+  function easeView(s, dt, at) {
+    S.follow(view, at || L, s, dt);
     g.fast += (Math.max(0, (s.hero.vx - 4.4) / 1.6) - g.fast) * (1 - Math.exp(-dt * 6));
     g.live.land = Math.max(0, g.live.land - dt * 5);
     g.shake = Math.max(0, g.shake - dt * 3.5);
   }
-  function paint(s, dt, hud) {
-    Object.assign(g, { L, W: sceneryOf(s.lv.place), s, dt, calm: calm.matches, marks: s.n <= 2 || s.easy > 0 ? 1 : (save.know.gap || 0) < 14 ? 0.8 : 0 });
+  function paint(s, dt, hud, at) {
+    Object.assign(g, { L: at || L, W: sceneryOf(s.lv.place), s, dt, calm: calm.matches, marks: s.n <= 2 || s.easy > 0 ? 1 : (save.know.gap || 0) < 14 ? 0.8 : 0 });
     S.drawStage(ctx, g);
     if (!hud) return;
     S.drawHud(ctx, g);
@@ -561,8 +563,8 @@
       E.tick(s, dt);
     }
     for (const e of E.drain(s)) { if (e.type === 'hit' || e.type === 'break') fx.bang(e.x - (e.big ? 1.05 : 0.6), -e.h - 0.95, 0.7, '#ffd23f', 'Bop!'); if (e.type === 'down') fx.foe(e.x, -e.h, e.kind, e.big); if (e.type === 'plank') fx.plank(e.x, -e.h); if (e.type === 'land') g.live.land = 1; if (e.type === 'bell') fx.burst(e.x, -e.h, 5, ['#ffd23f', '#fff'], { k: 'star', v: 3, g: 4, r: 0.06, life: 0.4 }); if (e.type === 'jump' && e.pad) g.padHit = { x: e.x, t: g.clock }; }
-    easeView(s, dt);
-    paint(s, dt, false);
+    easeView(s, dt, menuL);
+    paint(s, dt, false, menuL);
   }
 
   /** The dashed shape to stand in, and the hero who does what the child does. */

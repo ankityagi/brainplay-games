@@ -2,7 +2,7 @@
 
 ## Overview
 
-BrainPlay Games is a client-side collection of **19 free browser games** for kids (6 **Learn**, 13 **Play**), deployed to GitHub Pages at `https://games.ankityagi.online` (`public/CNAME`). There is no backend and no authentication; all progress, question rotation, and coin-gate state live in `localStorage`. The site is designed to work **fully offline** (e.g. on flights) after a single online visit.
+BrainPlay Games is a client-side collection of **20 free browser games** for kids (6 **Learn**, 14 **Play**), deployed to GitHub Pages at `https://games.ankityagi.online` (`public/CNAME`). There is no backend and no authentication; all progress, question rotation, and coin-gate state live in `localStorage`. The site is designed to work **fully offline** (e.g. on flights) after a single online visit.
 
 ## Tech Stack & Tooling
 
@@ -41,7 +41,7 @@ Routes (`src/App.tsx`, using `HashRouter`):
 
 ## Two Game Architectures
 
-All 19 games are declared in `src/lib/games.ts` (`GAMES`) and typed in `src/lib/types.ts` (`GameId`).
+All 20 games are declared in `src/lib/games.ts` (`GAMES`) and typed in `src/lib/types.ts` (`GameId`).
 
 ### 1. React 10-Stage Games (11 games)
 Live under `src/games/<id>/` and registered via `React.lazy` in `src/lib/registry.tsx` (`GAME_COMPONENTS`). Each default-exported component implements `GameComponentProps` (`{ stage: number; onFinish: ({ passed, stars, score }) => void }`).
@@ -75,7 +75,7 @@ Children build games by connecting blocks. Three kinds of page: `#/coding` (`Gam
 - Saved games: `localStorage` `brainplay:coding:game:<id>`, one entry each, checked by `clean()` in `store.ts` when read. Keep old block names and character ids working, or children's games lose parts.
 - `art.ts` / `places.ts`: characters and backgrounds as SVG text (valid XML: no repeated attributes). Everything is our own drawing. Don't copy other block-coding products' characters, block shapes, icons or names, and don't name them on the site.
 
-### 2. Standalone Embedded Static Games (9 games, all `play`)
+### 2. Standalone Embedded Static Games (10 games, all `play`)
 Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGame.tsx` (full-height `<iframe>`, auto-focused on load for keyboard controls). They manage their own levels/menus/canvas/WebGL instead of the 10-stage React shell, declare `embedSrc` and `levelsLabel` in `src/lib/games.ts`, and are listed in `EmbeddedGameId` in `src/lib/types.ts` (excluded from `GAME_COMPONENTS`).
 
 - `racing` — **Zoom Valley** (`/zoom-valley/index.html`, 4 levels, local `three.min.js`, 2 tracks, 5 cars, 2P split screen)
@@ -87,6 +87,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 - `dinoconvoy` — **Dino Convoy** (`/dino-convoy/index.html`, 6 missions, 1P or gunner + driver, local `three.min.js`). `engine.js` holds the rules, `controls.js` keyboard/touch/mouse, `game.js` menus, HUD and loop, `dinos.js` / `world.js` / `truck.js` / `fx.js` only draw. Models and textures in `/dino-convoy/assets/` and the sounds are built by the Python scripts in `tools/dino-convoy/` (see its README); sources and licences are in `assets/CREDITS.md`, which must be kept up to date
 - `leafleap` — **Leaf Leap** (`/leaf-leap/index.html` + `/leaf-leap/engine.js` rules + `/leaf-leap/art.js` canvas drawing + `/leaf-leap/game.js` menus/controls/loop, 10 side-scrolling platformer stages in 4 worlds built from ASCII stage pieces in `engine.js`; plain-object state with `cloneState` so `tests/games-registry.test.ts` can search every stage and prove the Bloom Gate is reachable without damage — rerun that test after changing any stage piece or physics constant)
 - `fizzquake` — **Fizzquake** (`/fizzquake/index.html`, 3 speeds, endless rounds with rests, 1 or 2 players): the camera follows the child, who swats, jumps, ducks and claps to pop bubbles in time with the music. `tracker.js` runs MoveNet on the device (`vendor/`, see `vendor/CREDITS.md`), `moves.js` turns body points into moves (all sizes in torsos), `engine.js` makes the rounds and keeps score, `dancer.js` is a make-believe body for the start screen and the tests, `music.js` all sound, `art.js` and `stream.js` only draw, `game.js` screens, camera and loop. Two players: each child has an `eye()` that only sees their half of the picture, so the two can't be mixed up, and both get the same round so their arms never swing toward each other. Fair for any height: `level()` asks the child who looks bigger to step back (or the smaller to come closer) before a round, `heights()` in `stream.js` hangs the jump raft and the Big Fizz equally far over both heads, and a jump is measured against the child's own body. `padAt` keeps targets inside a child's own half (`fence`). Traps (`bomb`, `knife`; `setTraps` in `engine.js`) are placed only where a child who swats just the bubbles never meets them, and go off only for a hand that swings into them; keep that test green. Distance: `NEAR` in `moves.js` (torso size as a share of the picture) nudges, then stops the music until the child has walked back; `follow` in `stream.js` zooms so coming closer never makes things bigger. **The camera picture must never be saved, uploaded or drawn into anything that is**; a test checks that no file here can send data. `getUserMedia` needs HTTPS (or localhost) and `camera` in the `allow` list of `EmbeddedGame.tsx`
+- `runhopbop` — **Run Hop Bop** (`/run-hop-bop/index.html`, 10 stages, one child, camera): a side-scroller moved only by the child's body. `moves.js` turns body points into steps, jumps and punches; `engine.js` holds the rules and the stages (`STAGES[].map`, a row of pieces explained above it); `art.js` the hero, the Snaggles and things; `world.js` the ten sceneries (`PLACES`, three far layers painted once, ground, pits); `scene.js` view, signs and score; `sound.js`; `game.js` screens, camera and loop. The body tracker and the fonts are **Fizzquake's** (`/fizzquake/`): changing those changes both games. Steps are read from the *difference* in height between the two legs, so bobbing, bending, jumping and a shaky camera are never steps; a jump needs the body *and both feet* to go up; an arm that swings while the legs run is no punch unless it points at the camera. Keep the tests for those mix-ups green. The camera is always a little late, so the rules forgive just that much: the hero runs on air for `PHYS.hang` + `lag` past an edge, a run-up counts for `runUp` seconds while a child gathers for a jump, legs that stop also stop the hero at an edge, and a hit waits for a jump that is still on its way (`pending`). After changing `STAGES` or `PHYS`, rerun `tests/runhopbop.test.ts`: a made-up child plays every stage to the end by jogging, jumping and punching only, and can't get far without jumping or without punching
 
 ## Coin Gate, Play Codes & Offline Support
 

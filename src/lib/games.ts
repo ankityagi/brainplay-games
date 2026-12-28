@@ -4,6 +4,19 @@ import { GameMeta } from './types';
 export const GAMES: GameMeta[] = [
   // Camera games: played by moving in front of the camera. The shelf alone makes them free (usesPlayTime).
   {
+    id: 'runhopbop',
+    title: 'Run Hop Bop',
+    tagline: 'Jog, jump and box in front of the camera to run through ten stages',
+    emoji: '🐐',
+    category: 'play',
+    shelf: 'camera',
+    tint: '#7fd6f5',
+    pictures: 'live',
+    sticker: 'New',
+    embedSrc: '/run-hop-bop/index.html',
+    levelsLabel: '10 stages',
+  },
+  {
     id: 'fizzquake',
     title: 'Fizzquake',
     tagline: 'Swat, jump and clap in front of the camera to pop soda bubbles',
@@ -12,7 +25,6 @@ export const GAMES: GameMeta[] = [
     shelf: 'camera',
     tint: '#ff9a6b',
     pictures: 'live',
-    sticker: 'New',
     embedSrc: '/fizzquake/index.html',
     levelsLabel: '1 or 2 players',
   },

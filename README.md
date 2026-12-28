@@ -1,6 +1,6 @@
 # BrainPlay Games
 
-19 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
+20 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
 Progress and play-time state are saved per-browser in `localStorage`, and the whole site works offline once visited online.
 
 ## Games
@@ -22,6 +22,7 @@ Played by moving in front of the camera, in their own area at the top of the hom
 
 | Game | Levels / Stages | Description |
 | --- | --- | --- |
+| 🐐 Run Hop Bop (`runhopbop`) | 10 stages (embedded) | A side-scrolling adventure played with the whole body: Bramble the goat kid walks when the child jogs slowly on the spot, runs when they run, stops when they stand still and jumps when they really jump. Gaps and things in the way have to be jumped, and Snaggles in the way have to be boxed. Ten sceneries, from Buttercup Hills to Ember Mountain, with rolling things, spouts to wait for, bridges that fall down behind the hero and two big fights. The game stops when the child, or anybody else, comes too close. The camera picture is handled on the device only, never saved or sent |
 | 🌋 Fizzquake (`fizzquake`) | 3 speeds, endless rounds (embedded) | Get moving! The camera follows the child, who swats, jumps, ducks and claps to pop soda bubbles in time with the music, with a Big Fizz to burst at the end of each round and rests in between. One player, or two side by side with a score each. Bombs cost points and knives take a glove for a few seconds, so hands stay off those. Two players of different heights are asked to stand so they look the same size. The game stops until a child who comes too close has stepped back. The camera picture is handled on the device only, never saved or sent |
 
 ### Play (uses play time when coin gate is on)

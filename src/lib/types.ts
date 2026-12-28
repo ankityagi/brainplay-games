@@ -17,6 +17,7 @@ export type GameId =
   | 'jellyjam'
   | 'basketball'
   | 'leafleap'
+  | 'runhopbop'
   | 'fizzquake'
   | 'dinoconvoy';
 
@@ -29,6 +30,7 @@ export type EmbeddedGameId =
   | 'jellyjam'
   | 'basketball'
   | 'leafleap'
+  | 'runhopbop'
   | 'fizzquake'
   | 'dinoconvoy';
 

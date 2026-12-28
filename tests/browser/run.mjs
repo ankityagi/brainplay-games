@@ -1,0 +1,38 @@
+import { chromium, webkit } from 'playwright'; import { readFileSync } from 'node:fs';
+const [size = 'ipad', eng = 'chrome', stage = '1', style = 'jog', guard = 'jog'] = process.argv.slice(2); const V = { ipad: [1080, 752], tall: [810, 1000], laptop: [1440, 800], phone: [390, 760], tv: [1920, 1080] }[size], N = +stage;
+const b = eng === 'webkit' ? await webkit.launch() : await chromium.launch({ channel: 'chrome', args: eng === 'nogl' ? ['--autoplay-policy=no-user-gesture-required', '--disable-3d-apis'] : ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const c = await b.newContext({ viewport: { width: V[0], height: V[1] }, deviceScaleFactor: 1, hasTouch: true }); const p = await c.newPage(); const T0 = Date.now(), at = () => ((Date.now() - T0) / 1000).toFixed(0) + 's'; let froze = false; const tag = `${eng}-${size}-${N}`;
+p.on('console', (m) => { const t = m.text(); if (t.startsWith('CAMERA FROZE')) { froze = true; console.log(t); } if (['error', 'warning'].includes(m.type())) console.log('CONSOLE', m.type(), t.slice(0, 300)); }); p.on('pageerror', (e) => console.log('PAGEERROR', e.message, (e.stack || '').slice(0, 300)));
+const shot = async (n) => { const buf = await p.screenshot({ type: 'jpeg', quality: 62, timeout: 60000 }); console.log(`\nIMG ${tag}-${n} ${buf.toString('base64')}\n`); };
+p.on('response', (r) => { if (r.status() >= 400) console.log('RESULT missing', r.url()); });
+const save = { stars: {}, pick: N, know: { gap: 0, block: 0, step: 0, roller: 0, lift: 0, vent: 0, wide: 0, bridge: 0, foe: 0 } }; for (let i = 1; i < N; i++) save.stars[i] = 1 + (i % 3);
+await p.goto('http://localhost:4173/run-hop-bop/index.html'); if (N > 1) { await p.evaluate((s) => localStorage.setItem('runhopbop.v1', JSON.stringify(s)), save); await p.reload(); } await p.waitForTimeout(3500); await shot('1home');
+await p.evaluate(`window.__kid = ${JSON.stringify({ style, guard, seed: N * 3 + 1 })}; (()=>{${['child', 'jogger', 'kidbot', 'puppet'].map((f) => readFileSync(`tests/browser/${f}.js`, 'utf8')).join('\n')}})()`);
+const until = (f, ms, a) => p.waitForFunction(f, a, { timeout: ms, polling: 60 }).then(() => true, () => false);
+const back = () => { process.exitCode = 1; console.log('RESULT never started: camera froze', froze); if (froze) process.exitCode = 75; };
+await p.click('#playBtn'); await p.waitForTimeout(700); await shot('2setup');
+if (size === 'laptop') { await p.evaluate(() => { __pup.deny = 'NotAllowedError'; }); await p.click('#camBtn'); await p.waitForSelector('#oops:not([hidden])'); await p.waitForTimeout(400); await shot('2refused'); await p.evaluate(() => { __pup.deny = ''; }); await p.click('#oopsAgain'); } else await p.click('#camBtn');
+await p.waitForSelector('#check:not([hidden])', { timeout: 90000 }); await until(() => document.getElementById('checkSay').textContent.startsWith('Jog'), 25000); await p.waitForTimeout(1500); await shot('3check');
+console.log('RESULT standing still starts nothing', await p.evaluate(() => __pup.seen.step || 0), 'steps', await p.textContent('#checkSay'), '|', await p.textContent('#speedNote')); await p.evaluate(() => { __pup.start = true; });
+await until(() => document.getElementById('checkSay').textContent.startsWith('Punch'), 40000); await shot('3punch');
+if (!(await until(() => !document.getElementById('pauseBtn').hidden, 40000))) { console.log('RESULT stuck at', await p.textContent('#checkSay')); await shot('3stuck'); back(); }
+else {
+  const info = () => p.evaluate(() => { const s = __pup.s, k = __pup; return s && { stage: s.lv.name, phase: s.phase, t: +s.t.toFixed(0), at: +s.hero.x.toFixed(0), of: +s.lv.goal.toFixed(0), hearts: s.hearts, lost: s.lost, bells: `${s.got}/${s.total}`, stars: s.stars, made: k.made, seen: k.seen, strayJumps: k.stray || 0, late: k.delays.slice(-6), slow: +k.kid.slow.toFixed(2), fps: Math.round(k.fps), tally: k.tally }; });
+  await p.waitForTimeout(1500); await shot('4start'); console.log('RESULT waits while the child stands', at());
+  if (size === 'ipad' && N === 1) {
+    await p.evaluate(() => { __pup.hold = true; }); await p.waitForTimeout(1500); const x0 = await p.evaluate(() => __pup.s.hero.x); const trail = []; for (let i = 0; i < 10; i++) { await p.waitForTimeout(250); trail.push(await p.evaluate(() => [+__pup.s.hero.x.toFixed(2), __pup.s.legs.want, +__pup.body.cadence.toFixed(1), +__pup.kid.amp.toFixed(2), +__pup.kid.t.toFixed(1), !document.getElementById('pauseBtn').hidden])); } console.log('RESULT standing trail', JSON.stringify(trail)); console.log('RESULT hero stands when the child stands', (await p.evaluate(() => __pup.s.hero.x)) - x0 < 0.05); await shot('4still'); await p.evaluate(() => { __pup.hold = false; });
+  }
+  const done = () => !document.getElementById('done').hidden;
+  const watch = [['5gap', () => __pup.log.includes('jump') && !__pup.s.hero.ground], ['6fight', () => __pup.s.fight >= 0 && __pup.log.includes('hit')], ['7down', () => __pup.log.includes('down')]];
+  if (N === 5 || N === 10) watch.push(['8boss', () => __pup.s.fight >= 0 && __pup.s.foes[__pup.s.fight].big]);
+  for (const [n, f] of watch) { if (await until(f, 100000)) { await shot(n); } else console.log('RESULT not met', n, false); if (await p.evaluate(done)) break; }
+  if (size === 'ipad' && N === 1) {
+    await p.evaluate(() => { __pup.near = true; }); console.log('RESULT stop when close', await until(() => document.getElementById('pauseBtn').hidden, 20000), at()); await p.waitForTimeout(900); await shot('7close'); await p.evaluate(() => { __pup.near = false; }); console.log('RESULT goes on', await until(() => !document.getElementById('pauseBtn').hidden, 20000));
+    await p.waitForTimeout(1200); await p.evaluate(() => { __pup.hold = true; __pup.friend = true; }); console.log('RESULT stop when a second person stands beside', await until(() => document.getElementById('pauseBtn').hidden, 20000), at()); await p.waitForTimeout(600); await shot('7crowd'); await p.evaluate(() => { __pup.friend = false; __pup.hold = false; }); console.log('RESULT goes on alone', await until(() => !document.getElementById('pauseBtn').hidden, 20000));
+    await p.evaluate(() => { __pup.mode = 'gone'; }); console.log('RESULT lost', await until(() => !document.getElementById('pause').hidden, 20000)); await p.waitForTimeout(300); await shot('7lost'); await p.evaluate(() => { __pup.mode = 'play'; }); console.log('RESULT came back', await until(() => !document.getElementById('pauseBtn').hidden, 20000));
+  }
+  const over = await until(() => !document.getElementById('done').hidden, 230000); console.log('RESULT stage ended', over, at(), JSON.stringify(await info())); await p.waitForTimeout(900); await shot('9done');
+  if (over && size !== 'phone') { await p.evaluate(() => { __pup.next = true; }); console.log('RESULT a jump opens the next stage', await until(() => !document.getElementById('pauseBtn').hidden, 60000)); await p.waitForTimeout(3000); await shot('10next'); await p.click('#pauseBtn'); await p.waitForTimeout(400); await shot('11pause'); await p.click('#pauseStop'); } else if (over) await p.click('#doneHome'); else { process.exitCode = 1; await p.evaluate(() => document.getElementById('pauseBtn').click()); await p.waitForTimeout(300); await p.click('#pauseStop').catch(() => {}); }
+  await p.waitForTimeout(900); await shot('12home'); console.log('RESULT camera off after play:', await p.evaluate(() => __pup.stream.getTracks().every((t) => t.readyState === 'ended')), await p.evaluate(() => __pup.asked)); if (froze) process.exitCode = 75;
+}
+await b.close();

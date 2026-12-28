@@ -1,0 +1,40 @@
+name: Run Hop Bop check
+on:
+  push:
+    branches: [claude/run-hop-bop-check]
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    # test branch: a miss shows as a red job and in the run's summary, but the run ends green, so no failure e-mail goes out
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['ipad nogl 1', 'tv nogl 10 knees', 'tv webkit 3 march', 'laptop nogl 5 knees box', 'laptop webkit 4', 'phone nogl 2', 'preview ipad webkit 6', 'preview ipad nogl 1', 'site']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright@latest
+      - if: contains(matrix.run, 'webkit')
+        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD= npx playwright install --with-deps webkit > /dev/null
+      - shell: bash
+        env: { RUN: '${{ matrix.run }}' }
+        run: |
+          {
+            python3 -m http.server 4173 -d dist > /dev/null 2>&1 &
+            sleep 1
+            again() { for k in 1 2 3; do code=0; timeout 420 "$@" || code=$?; [ $code = 75 ] || return $code; echo "starting over: the pretend camera froze"; done; return 1; }
+            case "$RUN" in
+              preview*) rm -rf dist/run-hop-bop dist/fizzquake; python3 tests/browser/preview.py dist/run-hop-bop/; again node tests/browser/run.mjs ${RUN#preview } ;;
+              site) node tests/browser/site.mjs ;;
+              *) again node tests/browser/run.mjs $RUN ;;
+            esac
+          } 2>&1 | tee /tmp/check.log
+      - if: always()
+        run: bash tests/browser/report.sh '${{ matrix.run }}' '${{ job.status }}'

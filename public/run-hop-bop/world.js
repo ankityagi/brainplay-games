@@ -157,7 +157,7 @@
     x.save();
     x.beginPath(); x.roundRect(g.x0, y, w, deep + 1, [r, r, 0, 0]); x.clip();
     const n = 6, from = Math.floor(g.x0 / n) * n;
-    for (let q = from; q < g.x1; q += n) x.drawImage(S.ground, q, y, n + 0.02, 5);
+    for (let q = from; q < g.x1; q += n) x.drawImage(S.ground, q, y, n + 0.08, 5);
     if (deep > 5) { x.fillStyle = P.soil[1]; x.fillRect(g.x0, y + 4.98, w, deep); }
     x.fillStyle = fade(x, g.x0, 0, g.x0 + 0.5, 0, ['rgba(255,255,255,.25)', 'rgba(255,255,255,0)']); x.fillRect(g.x0, y, 0.5, deep);
     x.fillStyle = fade(x, g.x1 - 0.6, 0, g.x1, 0, ['rgba(20,0,40,0)', 'rgba(20,0,40,.32)']); x.fillRect(g.x1 - 0.6, y, 0.6, deep);

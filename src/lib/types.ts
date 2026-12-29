@@ -18,6 +18,7 @@ export type GameId =
   | 'basketball'
   | 'leafleap'
   | 'fizzquake'
+  | 'thunderdrums'
   | 'pawsup'
   | 'handslam'
   | 'dinoconvoy';
@@ -32,6 +33,7 @@ export type EmbeddedGameId =
   | 'basketball'
   | 'leafleap'
   | 'fizzquake'
+  | 'thunderdrums'
   | 'pawsup'
   | 'handslam'
   | 'dinoconvoy';

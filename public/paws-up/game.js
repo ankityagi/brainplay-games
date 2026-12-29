@@ -351,8 +351,8 @@
         const d = s.slip.side, moved = s.t - s.slip.t0 > 0.05 || s.act.kind === 'dance';
         live.miss[e.hand] = { x: head.x - d * u * (moved ? 0.75 : 0.25), y: head.y - u * (s.slip.low ? (moved ? 0.8 : 0.45) : 0) }; // over the head, or past the ear
         fx.dust(head.x, L.feet, u * 0.3, 3);
-        if (s.tally.slipped % 3 === 1) fx.text(s.tally.slipped % 9 === 4 ? 'Dodge first, then punch!' : ['Too quick!', 'Missed!', 'Nope!'][s.tally.slipped % 4 % 3], W / 2, H * 0.56, big * 0.66, '#fff', 0.9);
-      } else if (e.type === 'dance') { snd.swish(); fx.dust(head.x, L.feet, u * 0.4, 6); fx.text('Watch out!', W / 2, H * 0.56, big * 0.8, '#ffb21f', 0.8); } else if (e.type === 'whiff') snd.swish();
+        if (s.tally.slipped % 3 === 1) fx.text(s.tally.slipped % 9 === 4 ? 'Dodge first, then punch!' : ['Too quick!', 'Missed!', 'Nope!'][s.tally.slipped % 4 % 3], W / 2, H * 0.68, big * 0.66, '#fff', 0.9);
+      } else if (e.type === 'dance') { snd.swish(); fx.dust(head.x, L.feet, u * 0.4, 6); fx.text('Watch out!', W / 2, H * 0.68, big * 0.8, '#ffb21f', 0.8); } else if (e.type === 'whiff') snd.swish();
       else if (e.type === 'wind') { snd.wind(e.dodge); if ((save.learned[e.dodge] || 0) < 6 && !(e.dodge === 'any' && save.learned.any > 2)) say(CALL[e.dodge], true); } else if (e.type === 'waiting') say(WAIT[e.dodge], true);
       else if (e.type === 'strike') snd.strike();
       else if (e.type === 'dodged') { snd.dodge(e.streak); for (const k of Object.keys(save.learned)) save.learned[k] = Math.min(9, s.learned[k]); if (e.streak > 1 || e.last) fx.text(e.streak > 1 ? `${e.streak} dodges!` : 'Nice dodge!', W / 2, H * 0.3, big * 0.7, S.C.LIME, 0.8); } else if (e.type === 'charged') { snd.charged(); fx.text('Super punch ready!', W / 2, H * 0.4, big * 0.9, S.C.GOLD, 1.2); say('Super punch!', true); } else if (e.type === 'hurt') {

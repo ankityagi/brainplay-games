@@ -12,10 +12,10 @@ interface Punch { type: string; hand: 'L' | 'R'; t: number }
 interface Body { seen: boolean; unit: number; size: number; anchor: P2; duck: number; lean: number }
 interface Side { power: number; wins: number; down: boolean; scars: number }
 interface Act { kind: string; t0: number; t1: number; type?: string; dodge?: string; guard?: string; side?: number; held?: number }
-interface Foe { id: string; name: string; place: string; wind: number; moves: Record<string, number> }
+interface Foe { id: string; name: string; place: string; wind: number; slip: number; nerve: number; moves: Record<string, number> }
 interface Fight {
-  t: number; phase: string; until: number; clock: number; round: number; over: boolean; won: boolean; you: Side; them: Side; act: Act; streak: number; charged: boolean; wait: number;
-  tally: { taken: number; dodged: number; landed: number; grazed: number; supers: number };
+  foe: Foe; t: number; phase: string; until: number; clock: number; round: number; over: boolean; won: boolean; you: Side; them: Side; act: Act; streak: number; charged: boolean; wait: number;
+  tally: { taken: number; dodged: number; landed: number; grazed: number; supers: number; slipped: number };
 }
 interface Ev { type: string; who?: string; why?: string; dodge?: string; kind?: string; graze?: boolean }
 interface View { x0: number; y0: number; x1: number; y1: number }
@@ -146,8 +146,8 @@ describe('Paws Up fights', () => {
     for (const f of E.FOES) expect(wins(f, GOOD), f.name).toBeGreaterThan(0.85);
   });
 
-  it('can not be won by waving the arms about, later on, nor by standing still, ever', () => {
-    for (const f of E.FOES.slice(3)) expect(wins(f, { dodge: 0, right: 1, rate: 3 }), f.name).toBe(0);
+  it('can not be won by waving the arms about, from the third animal on, nor by standing still, ever', () => {
+    for (const f of E.FOES.slice(2)) expect(wins(f, { dodge: 0, right: 1, rate: 3 }), f.name).toBe(0);
     for (const f of E.FOES) expect(wins(f, { dodge: 0, right: 1, rate: 0.01 }), f.name).toBe(0);
   });
 
@@ -171,6 +171,50 @@ describe('Paws Up fights', () => {
     }
     const slow = box(E.FOES[0], 4, { dodge: 1, right: 1, rate: 0.2 });
     expect(slow.seen.some((e) => e.type === 'roundOver' && e.why === 'time')).toBe(true);
+  });
+
+  /** Between two attacks, with nothing covered. */
+  function between(foe: Foe, seed: number, ease = 0) {
+    const s = E.createFight({ foe, seed, ease });
+    while (s.phase !== 'fight') E.tick(s, 1 / 60);
+    s.act = { kind: 'ready', t0: s.t, t1: s.t + 9, guard: '', felt: 0 } as never;
+    return s;
+  }
+  const slips = (foe: Foe, ease = 0) => seeds.filter((n) => E.punch(between(foe, n * 31, ease), { t: 0, hand: 'L' }) === 'slipped').length;
+
+  it('has nimble animals: they slip punches, and more so from stage to stage', () => {
+    for (let i = 1; i < 6; i++) expect(E.FOES[i].slip).toBeGreaterThan(E.FOES[i - 1].slip);
+    expect(slips(E.FOES[5])).toBeGreaterThan(slips(E.FOES[0]));
+    expect(slips(E.FOES[5], 1)).toBeLessThan(slips(E.FOES[5]));
+    const s = between(E.FOES[5], 31 * seeds.find((n) => E.punch(between(E.FOES[5], n * 31), { t: 0, hand: 'L' }) === 'slipped')!), power = s.them.power;
+    expect([E.punch(s, { t: s.t, hand: 'L' }), E.punch(s, { t: s.t, hand: 'R' })]).toEqual(['slipped', 'slipped']);
+    expect(s.them.power).toBe(power);
+    // one who has just missed is dizzy, and a super punch finds everybody
+    s.act = { kind: 'open', t0: s.t, t1: s.t + 9 };
+    for (let i = 0; i < 12; i++) expect(E.punch(s, { t: s.t, hand: 'L' })).toBe('open');
+    for (const n of seeds) { const q = between(E.FOES[5], n); q.charged = true; expect(E.punch(q, { t: q.t, hand: 'L' })).toBe('super'); }
+  });
+
+  it('lets only so many punches land before it hops away and answers', () => {
+    for (const foe of E.FOES) {
+      const s = between(foe, 5);
+      let landed = 0;
+      for (let i = 0; i < 200 && s.act.kind === 'ready'; i++) { if (E.punch(s, { t: s.t, hand: 'L' }) === 'hit') landed++; for (let k = 0; k < 24 && s.act.kind === 'ready'; k++) E.tick(s, 1 / 60); if (s.act.kind === 'ready') s.act.t1 = s.t + 9; }
+      expect([landed, s.act.kind], foe.name).toEqual([foe.nerve, 'dance']);
+      expect(E.punch(s, { t: s.t, hand: 'R' })).toBe('slipped');
+      while (s.act.kind === 'dance') E.tick(s, 1 / 60);
+      expect(s.act.kind).toBe('wind');
+    }
+  });
+
+  it('always gives time to dodge, and gets quicker for a child who keeps winning with three stars', () => {
+    const f = E.FOES[5], best = box(E.FOES[0], 2, GOOD).s;
+    let e = 0;
+    for (let i = 0; i < 6; i++) e = E.nextEase(best, e);
+    expect(e).toBe(-0.75);
+    for (const n of seeds) { const s = E.createFight({ foe: f, seed: n, ease: e, learned: { any: 1, duck: 1, lean: 1 } }); let was: Act | null = null; while (!s.over && s.t < 60) { E.tick(s, 1 / 60); if (s.act?.kind === 'wind' && s.act !== was) { was = s.act; expect(was.t1 - was.t0).toBeGreaterThan(0.65); } } }
+    expect(wins(f, GOOD, e)).toBeGreaterThan(0.8);
+    expect(E.nextEase(box(f, 2, { dodge: 0, right: 1, rate: 1 }).s, e)).toBeGreaterThan(0.2); // and gentle again after a defeat
   });
 
   /** A fight that is about to be hit by the given kind of punch. */
@@ -231,6 +275,7 @@ describe('Paws Up fights', () => {
     const s = E.createFight({ foe: E.FOES[5], seed: 2 });
     while (s.phase !== 'fight') E.tick(s, 1 / 60);
     s.act = { kind: 'ready', t0: s.t, t1: s.t + 9, guard: 'both' };
+    s.foe = { ...s.foe, slip: 0 };
     expect(E.punch(s, { t: s.t, hand: 'L' })).toBe('blocked');
     s.act.guard = 'L';
     expect([E.punch(s, { t: s.t, hand: 'L' }), E.punch(s, { t: s.t, hand: 'R' })]).toEqual(['blocked', 'hit']);

@@ -72,16 +72,24 @@
     const age = s.t - a.t0, k = clamp(age / Math.max(0.01, a.t1 - a.t0), 0, 1);
     // blows shake the head, whatever else is going on
     const since = s.t - them.hurtAt, jolt = since >= 0 && since < 0.26 ? 1 - since / 0.26 : 0;
+    // light on their feet between attacks: long steps to the side and quick little ones on top
+    const roam = s.phase === 'fight' ? (0.72 * Math.sin(clock * pace * 0.36) + 0.28 * Math.sin(clock * pace * 0.93 + 1)) * (f.feet || 0.14) : Math.sin(clock * pace * 0.31) * 0.12;
+    const still = 1 - smooth(age / 0.2); // where they were standing when something else began
 
     if (a.kind === 'ready') {
       const on = smooth(age / 0.25);
-      p.rise = hop * (f.id === 'noodle' ? 0.02 : 0.07); p.crouch = (1 - hop) * 0.12; p.dx = Math.sin(clock * pace * 0.31) * (c.legs === 'crab' ? 0.34 : 0.14); p.step = Math.sin(clock * pace * 0.5);
-      p.lean = Math.sin(clock * pace * 0.31) * 0.05;
+      p.rise = hop * (f.id === 'noodle' ? 0.02 : 0.07); p.crouch = (1 - hop) * 0.12; p.dx = roam * on; p.step = Math.sin(clock * pace * 0.5);
+      p.lean = roam * 0.22 * on;
       p.face.mood = s.phase === 'fight' && f.id !== 'noodle' ? 'mad' : 'calm';
       const bob = (q, i) => ({ x: q.x, y: q.y + Math.sin(clock * pace + i) * 0.05, s: q.s });
       p.L = bob(rest.L, 0); p.R = bob(rest.R, 1.4);
       for (const q of ['L', 'R']) if (a.guard === 'both' || a.guard === q) p[q] = mixArm(p[q], guard[q], on);
       if (a.guard === 'L' || a.guard === 'R') { const o = other(a.guard); p[o] = mixArm(p[o], { x: rest[o].x * 1.12, y: rest[o].y + 0.5, s: 0.95 }, on); }
+    } else if (a.kind === 'dance') { // hops out of reach with a grin, and comes straight back in
+      const out = smooth(age / 0.16) * (1 - smooth((k - 0.72) / 0.28)), j = Math.abs(Math.sin(age * 15));
+      p.zoom = 1 - 0.27 * out; p.rise = 0.24 * j * out; p.crouch = (1 - j) * 0.14; p.dx = roam * still + a.side * 0.62 * out; p.step = Math.sin(age * 15); p.lean = -a.side * 0.12 * out;
+      p.face.mood = k > 0.7 ? 'mad' : 'happy';
+      for (const q of ['L', 'R']) p[q] = mixArm(rest[q], { x: guard[q].x * 1.35, y: guard[q].y + 0.35 + 0.08 * Math.sin(age * 15 + (q === 'L' ? 0 : 2)), s: 1 }, out);
     } else if (a.kind === 'wind' || a.kind === 'strike') {
       const strike = a.kind === 'strike', me = a.side < 0 ? 'L' : 'R', sg = a.side;
       const w = strike ? 1 : smooth(k * 2.4), quake = strike ? 0 : Math.sin(clock * 42) * 0.018 * clamp(k * 1.6 - 0.4, 0, 1);
@@ -110,6 +118,7 @@
       }
       if (a.type !== 'charge') { p[me] = mixArm(mixArm(rest[me], { x: from.x + quake, y: from.y + quake, s: from.s, a: from.a, up: from.up, out: from.out }, w), to, hit); if (back) p[me] = mixArm(p[me], rest[me], back); }
       p.lean = strike ? lerp(lean, lean2, hit) * (1 - back) : lean * w;
+      if (!strike) p.dx += roam * still;
       p.face.look = { x: 0, y: 0.4 };
     } else if (a.kind === 'open') {
       const sway = Math.sin(clock * 4.2);
@@ -129,6 +138,14 @@
       for (const v of ['L', 'R']) { const d = v === 'L' ? -1 : 1; p[v] = { x: d * (c.sh + 0.24), y: top + 1.1, s: 0.95, out: 0.3 }; }
     } else { // getting back into guard
       p.L = rest.L; p.R = rest.R; p.face.mood = 'mad';
+    }
+    // a punch slipped: the head goes down or to the side, and the glove finds nothing
+    const gone = s.slip ? (s.t - s.slip.t0) / E.SLIP : 9;
+    if (gone < 1.25 && (a.kind === 'ready' || a.kind === 'dance')) {
+      const q = smooth(gone * 5) * (1 - smooth((gone - 0.75) * 2)), sd = s.slip.side;
+      p.face.mood = 'happy'; p.crouch = Math.max(p.crouch, (s.slip.low ? 0.95 : 0.3) * q);
+      p.dx += sd * (s.slip.low ? 0.18 : 0.6) * q; p.lean += sd * (s.slip.low ? 0.08 : 0.36) * q;
+      p.head = { x: p.head.x + sd * 0.12 * q, y: p.head.y + (s.slip.low ? 0.12 : 0.04) * q, a: p.head.a + sd * 0.2 * q };
     }
     if (jolt && a.kind !== 'fallen') { p.head = { x: p.head.x + them.side * 0.24 * jolt, y: p.head.y - 0.05 * jolt, a: p.head.a + them.side * 0.42 * jolt }; p.lean += them.side * 0.09 * jolt; if (a.kind !== 'strike' && a.kind !== 'wind') { if (a.kind !== 'open') p.face.mood = 'hit'; p.crouch = Math.max(p.crouch, jolt * 0.15); } }
     return p;
@@ -193,7 +210,8 @@
     for (const k of ['L', 'R'].sort((a, b) => live.punch[b] - live.punch[a]).reverse()) {
       const d = k === 'L' ? -1 : 1, q = smooth(live.punch[k]), out = live.out ? clamp(live.out[k], 0, 0.6) * 0.25 : 0;
       const bx = w / 2 + d * gap, by = h * 0.965 + Math.sin(clock * 3 + d) * h * 0.008 + clamp(live.duck, 0, 1.4) * h * 0.035;
-      const gx = lerp(bx, target.x + d * r * 0.35, Math.max(q, out)), gy = lerp(by, target.y, Math.max(q, out)), g = r * lerp(1, 0.72, q);
+      const aim = (live.miss && live.miss[k]) || target; // a punch that missed flies to where the head was
+      const gx = lerp(bx, aim.x + d * r * 0.35, Math.max(q, out)), gy = lerp(by, aim.y, Math.max(q, out)), g = r * lerp(1, 0.72, q);
       x.save();
       const arm = c.limbs || c.fur, ax = w / 2 + d * gap * 1.35, ay = h * 1.16;
       solid(x, limb([ax, ay], [gx, gy + g * 0.5], r * 1.5, g * 0.95), arm, { line: r * 0.075, shade: r * 0.16 });

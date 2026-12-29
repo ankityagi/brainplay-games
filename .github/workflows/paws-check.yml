@@ -1,0 +1,46 @@
+name: Paws Up check
+on:
+  push:
+    branches: [claude/animal-boxing-check]
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    # test branch: a miss shows as a red job and in the run's summary, but the run ends green, so no failure e-mail goes out
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['run.mjs ipad', 'run.mjs ipad webkit', 'run.mjs phone', 'run.mjs laptop', 'run.mjs tv', 'preview ipad']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright@latest
+      - if: contains(matrix.run, 'webkit')
+        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD= npx playwright install --with-deps webkit > /dev/null
+      - if: contains(matrix.run, 'films') || matrix.run == 'site'
+        run: |
+          sudo apt-get install -y -q ffmpeg > /dev/null
+          mkdir -p /tmp/raw dist/films
+          curl -sSL -A 'boxing-check/1.0' "https://commons.wikimedia.org/wiki/Special:FilePath/Jumping_jack_movimiento.ogg" -o /tmp/raw/jack
+          ffmpeg -v error -y -stream_loop 3 -i /tmp/raw/jack -t 20 -an -vf "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:-1:-1,fps=30" -pix_fmt yuv420p /tmp/cam.y4m || true
+      - shell: bash
+        env: { RUN: '${{ matrix.run }}' }
+        run: |
+          {
+            python3 -m http.server 4173 -d dist > /dev/null 2>&1 &
+            sleep 1
+            case "${{ matrix.run }}" in
+              films*) python3 tests/browser/films.py ${RUN#films }; node tests/browser/real.mjs 0 1 ;;
+              preview*) rm -rf dist/paws-up dist/fizzquake; python3 tests/browser/preview-build.py; node tests/browser/run.mjs ipad ;;
+              site) node tests/browser/site.mjs ;;
+              *) node tests/browser/$RUN ;;
+            esac
+          } 2>&1 | tee /tmp/check.log
+      - if: always()
+        run: bash tests/browser/report.sh '${{ matrix.run }}' '${{ job.status }}'

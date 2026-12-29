@@ -1,6 +1,6 @@
 # BrainPlay Games
 
-20 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
+23 free browser games with no sign-up required, hosted at `games.ankityagi.online`.
 Progress and play-time state are saved per-browser in `localStorage`, and the whole site works offline once visited online.
 
 ## Games

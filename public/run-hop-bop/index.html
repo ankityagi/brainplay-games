@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Run Hop Bop</title>
+<style>
+/* Run Hop Bop: an adventure played in front of the camera. One canvas draws the game; the camera picture
+   is a plain mirrored <video>, large while the child finds their place and small in play. */
+@font-face { font-family: "Lilita One"; src: url("/fizzquake/lilita-one.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Nunito"; src: url("/fizzquake/nunito.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+:root {
+  --ink: #2a1f3d; --gold: #ffd52e; --red: #ff4f5e; --lime: #b8f23a; --cream: #fff6e5;
+  --display: "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ink); color: var(--cream); font: 800 17px/1.4 var(--body); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#cam { position: fixed; left: 0; top: 0; max-width: none; transform-origin: 0 0; opacity: 0; }
+#cam.on { opacity: 1; }
+#cam.mini { z-index: 2; border-radius: 16px; outline: 4px solid var(--cream); }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; touch-action: manipulation; }
+button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+h1, h2, p, ol { margin: 0; }
+h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1; }
+
+.btn { font-family: var(--display); font-size: 24px; line-height: 1; padding: 16px 28px 19px; border-radius: 18px; background: var(--cream); color: var(--ink); box-shadow: 0 6px 0 #c0a98a; transition: transform 0.08s, box-shadow 0.08s; }
+.btn:active { transform: translateY(5px); box-shadow: 0 1px 0 #c0a98a; }
+.btn.go { background: var(--gold); box-shadow: 0 6px 0 #b98300; }
+.btn.go:active { box-shadow: 0 1px 0 #b98300; }
+.btn.quiet { background: rgba(255, 255, 255, 0.16); color: var(--cream); box-shadow: 0 6px 0 rgba(0, 0, 0, 0.28); }
+
+.screen { position: fixed; inset: 0; z-index: 3; overflow-y: auto; display: flex; padding: max(18px, env(safe-area-inset-top, 0px)) max(22px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(22px, env(safe-area-inset-left, 0px)); }
+.screen > * { margin: auto; }
+
+#home > div { width: 100%; max-width: 1240px; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+#home h1 { font-size: clamp(56px, 10.5vw, 124px); color: var(--gold); text-shadow: 0 5px 0 var(--ink), 0 10px 0 rgba(42, 31, 61, 0.35); -webkit-text-stroke: 0.1em var(--ink); paint-order: stroke fill; rotate: -2deg; width: fit-content; }
+#home h1 span:nth-child(2) { color: #7fe3ff; }
+#home h1 span:nth-child(3) { color: #ff7b8a; }
+#home .say { font-size: clamp(17px, 2vw, 23px); line-height: 1.3; max-width: min(46vw, 21em); margin-top: 12px; background: rgba(42, 31, 61, 0.86); border-radius: 14px; padding: 9px 14px; width: fit-content; text-wrap: balance; }
+#home .low { display: grid; gap: 12px; }
+.stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.stage { position: relative; border-radius: 16px; overflow: hidden; background: var(--ink); border: 5px solid var(--ink); display: grid; text-align: center; }
+.stage canvas { display: block; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; object-position: 50% 78%; }
+.stage b { font-family: var(--display); font-weight: 400; font-size: clamp(15px, 1.75vw, 20px); line-height: 1.1; padding: 6px 4px 0; }
+.stage small { font-size: 14px; line-height: 1.2; padding: 1px 4px 6px; color: #d9cfea; }
+.stage small.gold { color: var(--gold); letter-spacing: 2px; }
+.stage[aria-checked="true"] { border-color: var(--gold); }
+.stage[aria-checked="true"] b { color: var(--gold); }
+.stage[disabled] { cursor: default; }
+.stage[disabled] canvas { filter: brightness(0.42) saturate(0.45); }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.row.mid { justify-content: center; }
+#playBtn { font-size: clamp(30px, 4vw, 46px); padding: 18px 50px 23px; border-radius: 24px; }
+#home .note { font-size: 15px; font-weight: 700; background: rgba(42, 31, 61, 0.86); border-radius: 12px; padding: 7px 12px; max-width: 21em; }
+
+.card { width: min(1120px, 100%); background: rgba(42, 31, 61, 0.95); border-radius: 28px; padding: 26px 28px 30px; display: grid; gap: 20px; }
+.card h2 { font-size: clamp(32px, 4.8vw, 54px); color: #fff; text-align: center; text-wrap: balance; }
+.steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.steps li { border-radius: 20px; overflow: hidden; background: var(--cream); color: var(--ink); }
+.steps canvas { display: block; width: 100%; aspect-ratio: 8 / 5; }
+.steps div { padding: 12px 16px 16px; font-weight: 700; font-size: 16px; line-height: 1.35; }
+.steps b { display: block; font-family: var(--display); font-weight: 400; font-size: 23px; line-height: 1.1; margin-bottom: 4px; }
+.fine { text-align: center; font-size: 16px; font-weight: 700; color: #e6def3; text-wrap: balance; }
+.bar { height: 26px; border-radius: 13px; background: #171027; overflow: hidden; border: 4px solid var(--cream); }
+.bar i { display: block; height: 100%; width: 4%; border-radius: 9px; background: var(--gold); transition: width 0.4s; }
+
+#check { pointer-events: none; }
+#check button { pointer-events: auto; }
+#check > div { margin: auto 0 0; width: 100%; display: grid; gap: 12px; justify-items: center; }
+#checkSay { font-family: var(--display); font-size: clamp(38px, 7.4vw, 86px); line-height: 1.02; text-align: center; color: #fff; -webkit-text-stroke: 0.2em var(--ink); paint-order: stroke fill; text-wrap: balance; }
+#checkDots { display: flex; gap: 12px; }
+#checkDots i { width: 22px; height: 22px; border-radius: 50%; background: rgba(42, 31, 61, 0.8); border: 4px solid #fff; }
+#checkDots i.on { background: var(--lime); }
+#speedNote { background: rgba(42, 31, 61, 0.88); border-radius: 12px; padding: 7px 13px; font-size: 15px; font-weight: 700; }
+
+#done .card, #oops .card { width: min(820px, 100%); text-align: center; }
+#done .card { background: rgba(42, 31, 61, 0.9); }
+.stars { display: flex; justify-content: center; gap: 12px; }
+.stars svg { width: clamp(58px, 9vw, 96px); fill: rgba(255, 255, 255, 0.16); }
+.stars svg.on { fill: var(--gold); }
+.tally { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tally div { border-radius: 18px; padding: 12px 6px; background: rgba(255, 255, 255, 0.1); font-size: 16px; line-height: 1.2; }
+.tally b { display: block; font-family: var(--display); font-weight: 400; font-size: clamp(32px, 5vw, 50px); line-height: 1.05; color: #fff; }
+#doneSay { font-family: var(--display); font-size: clamp(24px, 3.6vw, 38px); line-height: 1.12; color: var(--gold); text-wrap: balance; }
+
+#corner { position: fixed; z-index: 5; top: max(12px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 10px; }
+#corner button { width: 52px; height: 52px; border-radius: 50%; background: rgba(42, 31, 61, 0.88); display: grid; place-items: center; }
+#corner svg { width: 26px; height: 26px; fill: none; stroke: var(--cream); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (max-width: 760px) {
+  #home h1 { font-size: clamp(38px, 12.8vw, 72px); }
+  #home .say { max-width: 25em; }
+  .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #playBtn { width: 100%; padding: 14px 20px 18px; }
+  .steps { grid-template-columns: 1fr; }
+  .steps li { display: grid; grid-template-columns: 38% 1fr; align-items: center; }
+  .tally { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { padding: 20px 16px 24px; border-radius: 24px; }
+}
+@media (max-height: 640px) and (orientation: landscape) {
+  #home h1 { font-size: 56px; }
+  #home .say { font-size: 16px; margin-top: 6px; padding: 5px 11px; }
+  #home .low, .card { gap: 11px; }
+  .stage canvas { aspect-ratio: 3 / 1; }
+  #playBtn { font-size: 28px; padding: 12px 32px 16px; }
+  .card { padding: 16px 22px 22px; }
+  .steps canvas { aspect-ratio: 2 / 1; }
+  .btn { font-size: 21px; padding: 12px 24px 15px; }
+}
+@media (max-width: 1000px) and (min-width: 761px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .steps canvas { aspect-ratio: 2 / 1; } }
+/* A TV or a big screen: read from across the room. */
+@media (min-width: 1500px) and (min-height: 800px) {
+  #home > div { max-width: 1680px; }
+  #home h1 { font-size: 160px; }
+  #home .say { font-size: 34px; max-width: 23em; padding: 14px 22px; }
+  .stages { gap: 16px; }
+  .stage b { font-size: 31px; } .stage small { font-size: 23px; padding-bottom: 9px; }
+  #playBtn { font-size: 68px; padding: 26px 80px 34px; }
+  #home .note { font-size: 24px; padding: 11px 18px; }
+  .card { width: min(1640px, 100%); padding: 34px 40px 40px; gap: 26px; }
+  .card h2 { font-size: 78px; }
+  .steps b { font-size: 36px; } .steps div { font-size: 27px; line-height: 1.3; padding: 14px 20px 20px; } .steps canvas { aspect-ratio: 2 / 1; }
+  .fine, #speedNote { font-size: 26px; }
+  .btn { font-size: 38px; padding: 24px 42px 29px; }
+  #done .card, #oops .card { width: min(1180px, 100%); }
+  .tally div { font-size: 26px; } .tally b { font-size: 76px; } #doneSay { font-size: 52px; }
+  #checkSay { font-size: 124px; }
+  #checkDots i { width: 34px; height: 34px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card { animation: up 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+  @keyframes up { from { translate: 0 26px; opacity: 0; } }
+}
+</style>
+<body>
+<video id="cam" playsinline muted autoplay aria-hidden="true"></video>
+<canvas id="view"></canvas>
+
+<section id="home" class="screen">
+  <div>
+    <div>
+      <h1><span>Run</span> <span>Hop</span> <span>Bop</span></h1>
+      <p class="say">The Snaggles took the bells! Jog on the spot to run, jump to jump, and box your way through ten stages.</p>
+    </div>
+    <div class="low">
+      <div class="row">
+        <button type="button" class="btn go" id="playBtn">Go!</button>
+        <p class="note">The camera picture stays on this device. It is never saved or sent.</p>
+      </div>
+      <div class="stages" id="stages" role="radiogroup" aria-label="Choose a stage"></div>
+    </div>
+  </div>
+</section>
+
+<section id="setup" class="screen" hidden>
+  <div class="card">
+    <h2>Your body runs the game</h2>
+    <ol class="steps">
+      <li><canvas data-pic="space"></canvas><div><b>Room to move</b>Three or four big steps back, so the camera sees you from head to feet. Nothing and nobody close enough to touch.</div></li>
+      <li><canvas data-pic="jog"></canvas><div><b>Jog on the spot</b>Slow steps walk, quick steps run. Stand still to stop.</div></li>
+      <li><canvas data-pic="jump"></canvas><div><b>Really jump</b>Jump over gaps and things in the way. No jump, and you fall! A run-up jumps farther.</div></li>
+      <li><canvas data-pic="box"></canvas><div><b>Punch the air</b>A Snaggle in the way? Stretch each arm all the way out, one after the other. Empty hands. Never hit a person or the screen.</div></li>
+    </ol>
+    <div class="row mid"><button type="button" class="btn quiet" id="setupBack">Back</button><button type="button" class="btn go" id="camBtn">Turn on the camera</button></div>
+    <p class="fine">Shoes or bare feet, no socks on a slippery floor. Your browser will ask to use the camera: choose Allow. The picture is only looked at here on this device: nothing is saved or sent.</p>
+  </div>
+</section>
+
+<section id="load" class="screen" hidden>
+  <div class="card">
+    <h2>Tying our boots</h2>
+    <div class="bar"><i id="loadBar"></i></div>
+    <p class="fine" id="loadNote">If the browser asks to use the camera, choose Allow.</p>
+    <div class="row mid"><button type="button" class="btn quiet" id="loadBack">Back</button></div>
+  </div>
+</section>
+
+<section id="check" class="screen" hidden>
+  <div>
+    <p id="checkSay" role="status"></p>
+    <p id="checkDots" aria-hidden="true"><i></i><i></i><i></i></p>
+    <p id="speedNote"></p>
+    <button type="button" class="btn" id="checkBack">Back</button>
+  </div>
+</section>
+
+<section id="done" class="screen" hidden>
+  <div class="card">
+    <h2 id="doneTitle"></h2>
+    <div class="stars" id="doneStars"></div>
+    <div class="tally" id="doneTally"></div>
+    <p id="doneSay" role="status"></p>
+    <div class="row mid"><button type="button" class="btn quiet" id="doneHome">Choose a stage</button><button type="button" class="btn go" id="doneGo"></button></div>
+  </div>
+</section>
+
+<section id="oops" class="screen" hidden>
+  <div class="card">
+    <h2 id="oopsTitle"></h2>
+    <p class="fine" id="oopsSay" style="font-size:19px"></p>
+    <div class="row mid"><button type="button" class="btn quiet" id="oopsBack">Back</button><button type="button" class="btn go" id="oopsAgain">Try again</button></div>
+  </div>
+</section>
+
+<section id="pause" class="screen" hidden>
+  <div class="card" style="width:min(560px,100%)">
+    <h2 id="pauseTitle">Paused</h2>
+    <p class="fine" id="pauseSay" style="font-size:20px"></p>
+    <div class="row mid"><button type="button" class="btn quiet" id="pauseStop">Stop playing</button><button type="button" class="btn go" id="pauseGo">Keep going</button></div>
+  </div>
+</section>
+
+<div id="corner">
+  <button type="button" id="pauseBtn" aria-label="Pause" hidden><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <button type="button" id="soundBtn" aria-label="Sound on"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path id="soundWaves" d="M15.500 9a4.200 4.200 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11"/></svg></button>
+</div>
+
+<script src="/fizzquake/tracker.js"></script>
+<script src="/run-hop-bop/art.js"></script>
+<script src="/run-hop-bop/moves.js"></script>
+<script src="/run-hop-bop/engine.js"></script>
+<script src="/run-hop-bop/world.js"></script>
+<script src="/run-hop-bop/scene.js"></script>
+<script src="/run-hop-bop/sound.js"></script>
+<script src="/run-hop-bop/game.js"></script>
+</body>
+</html>

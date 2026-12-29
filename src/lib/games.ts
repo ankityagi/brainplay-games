@@ -4,6 +4,19 @@ import { GameMeta } from './types';
 export const GAMES: GameMeta[] = [
   // Camera games: played by moving in front of the camera. The shelf alone makes them free (usesPlayTime).
   {
+    id: 'pawsup',
+    title: 'Paws Up',
+    tagline: 'Box six animals in front of the camera: punch, duck and lean',
+    emoji: '🥊',
+    category: 'play',
+    shelf: 'camera',
+    tint: '#ffd45a',
+    pictures: 'live',
+    sticker: 'New',
+    embedSrc: '/paws-up/index.html',
+    levelsLabel: '6 fights',
+  },
+  {
     id: 'handslam',
     title: 'Hand Slam',
     tagline: 'Tennis in front of the camera: step to the ball and swing your hand',
@@ -12,7 +25,6 @@ export const GAMES: GameMeta[] = [
     shelf: 'camera',
     tint: '#cfe84a',
     pictures: 'live',
-    sticker: 'New',
     embedSrc: '/hand-slam/index.html',
     levelsLabel: '5 matches + rally',
   },

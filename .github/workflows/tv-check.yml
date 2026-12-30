@@ -1,0 +1,34 @@
+name: TV and phone check
+on:
+  push:
+    branches: [claude/tv-phone-check]
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+jobs:
+  look:
+    runs-on: ${{ startsWith(matrix.run, 'webkit 1 mac') && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    # test branch: a miss shows as a red job and in the run's summary, but the run ends green, so no failure e-mail goes out
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['nogl 2 hd drop', 'webkit 2 hd drop']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run build && npm i --no-save playwright@latest
+      - if: contains(matrix.run, 'webkit')
+        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD= npx playwright install --with-deps webkit > /dev/null
+      - shell: bash
+        env: { RUN: '${{ matrix.run }}', SPY: '1' }
+        run: |
+          {
+            set -- $RUN
+            if [ "$1" = saved ]; then node tests/browser/saved.mjs; else node tests/browser/run.mjs "$@"; fi
+          } 2>&1 | tee /tmp/check.log
+      - if: always()
+        run: bash tests/browser/report.sh '${{ matrix.run }}' '${{ job.status }}'

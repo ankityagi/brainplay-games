@@ -18,12 +18,14 @@ function precacheList(): Plugin {
     },
     closeBundle() {
       const skip = new Set(['sw.js', 'precache.json', 'CNAME']);
+      // playing on a TV needs the internet anyway: never saved, so a TV and a phone always get the newest pages
+      const online = /^(tv|cam)\.html$|^tv-link\//;
       const files: string[] = [];
       const walk = (dir: string) => {
         for (const name of readdirSync(dir)) {
           const p = join(dir, name);
           if (statSync(p).isDirectory()) walk(p);
-          else if (!skip.has(relative(outDir, p))) files.push(p);
+          else if (!skip.has(relative(outDir, p)) && !online.test(relative(outDir, p))) files.push(p);
         }
       };
       walk(outDir);

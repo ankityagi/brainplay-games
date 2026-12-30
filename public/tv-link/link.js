@@ -164,7 +164,7 @@
     const { name, key } = await keysOf(code);
     let now = null, found = false, wanted = false, trying = 0, tries = 0;
     const spot = meet(`${name}p${secret().replace(/\W/g, '0').slice(0, 8)}`, key, {
-      open: () => { on.state('looking'); hello(); if (wanted) attempt(); },
+      open: () => { if (now) return; on.state('looking'); hello(); if (wanted) attempt(); }, // already joined: nothing changes
       down: () => { if (!now) on.state('offline'); },
       missed: () => { if (!now && !found) on.state('looking'); },
       async note(note) {

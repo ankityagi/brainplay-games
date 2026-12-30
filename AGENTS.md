@@ -99,6 +99,7 @@ Self-contained HTML/JS pages under `public/<slug>/` rendered inside `EmbeddedGam
 - The phone connects only **after** its camera is on: until then browsers hide its network address.
 - `qr.js` makes the code on the TV itself. `phone.js` is also a remote: it shows the TV's visible buttons.
 - **TV browsers are old** (Samsung: Chrome 69 on 2020 sets, 85 on 2022, 108 on 2024): in `tv-link/link.js`, `qr.js`, `tv.js` and Fizzquake's files use nothing newer than ES2019 (no `?.` or `??`), and no newer canvas or CSS without a fallback.
+- These pages are left out of the offline copy (`vite.config.ts`), so a TV and a phone always load the newest ones.
 - "Speed numbers on TV" on the phone (or `n` on a keyboard) shows how late and how fast everything is on the real devices.
 - **The camera picture must never leave the phone**; a test checks that nothing there can turn it into data.
 

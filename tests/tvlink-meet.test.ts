@@ -95,7 +95,8 @@ describe('TV and phone finding each other', () => {
     [...names.values()].forEach((s) => s.close());
     expect(tv.isUp() && phone.isUp()).toBe(true);
     await until(() => names.size === 2);
-    expect(t.got.states[t.got.states.length - 1]).toBe('linked');
+    await new Promise((ok) => setTimeout(ok, 50));
+    for (const side of [t, p]) expect(side.got.states[side.got.states.length - 1]).toBe('linked');
     for (const note of passed) { expect(note).not.toContain(code); expect(note).not.toMatch(/line\d|hello|offer"/); }
     tv.close();
     phone.close();

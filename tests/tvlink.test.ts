@@ -93,7 +93,7 @@ describe('TV and phone', () => {
       expect(html).toContain('noindex');
       const files = [...html.matchAll(/(?:src|href)="([^"]+)"|url\("([^"]+)"\)/g)].map((m) => m[1] || m[2]);
       expect(files.length).toBeGreaterThan(3);
-      for (const f of files) { expect(f).toMatch(/^\/(fizzquake|tv-link)\//); expect(existsSync(resolve(PUB, f.slice(1)))).toBe(true); }
+      for (const f of files) { expect(f).toMatch(/^\/(fizzquake\/|tv-link\/|icon\.svg$)/); expect(existsSync(resolve(PUB, f.slice(1)))).toBe(true); }
     }
     expect(JSON.stringify(GAMES)).not.toMatch(/tv-link|\/tv\b|\/cam\b/);
   });

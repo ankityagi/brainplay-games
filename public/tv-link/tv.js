@@ -324,7 +324,7 @@
     const t = now();
     const s = SCREENS.map($).find((q) => !q.hidden);
     // the drawn child leaves with the game
-    const playing = t - drawnAt < 300;
+    const playing = wanted && !!pic && t - drawnAt < 3000; // a slow TV may take a while between two drawings
     stage.classList.toggle('on', playing);
     back.classList.toggle('on', playing);
     // the phone fell asleep, rang or was put away

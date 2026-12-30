@@ -249,7 +249,7 @@
     const [a, b] = STEPS[key];
     $('linkSay').textContent = a;
     $('linkNote').textContent = state === 'linked' && phone.load > 0 && phone.load < 1 ? `Getting the camera ready: ${Math.round(phone.load * 100)}%. The first time takes a little longer.` : state === 'linked' && phone.problem ? phone.problem : b;
-    for (const c of document.querySelectorAll('.qrBox')) c.hidden = key === 'none' || key === 'offline' || key === 'ready';
+    document.querySelector('#load .qrBox').hidden = key === 'none' || key === 'offline' || key === 'ready';
     $('linkDot').dataset.on = state === 'linked' ? 'yes' : state === 'found' ? 'half' : 'no';
     $('linkWord').textContent = state === 'linked' ? 'Phone linked' : 'No phone yet';
     $('camBtn').textContent = state === 'linked' && phone.camera ? 'Start' : 'Next: link the phone';

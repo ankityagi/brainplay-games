@@ -14,7 +14,7 @@
   let link = null, state = 'looking', stream = null, facing = 'user';
   let track = { on: false, two: false };
   let trackerJob = null, tracker = null, eyes = [], loaded = 0, run = 0, seq = 0;
-  let ui = null, problem = '', usedAt = now(), heard = 0, wake = null, opening = false, talkOk = false;
+  let ui = null, problem = '', usedAt = now(), heard = 0, wake = null, opening = false, talkOk = false, pictureAt = 0;
   const speed = { n: 0, from: now(), fps: 0, ms: 0, took: [] };
 
   // ---- what the page says ------------------------------------------------------------------------
@@ -145,14 +145,16 @@
   /** Looks at every picture there is time for, while the TV wants them. */
   async function watch() {
     const me = ++run;
+    pictureAt = now();
     let bad = 0;
     while (me === run) {
       const taken = await nextPicture();
       if (me !== run) return;
-      if (!track.on || !link.isUp()) { if (eyes.length) eyes.forEach((e) => e.forget()); await new Promise((ok) => setTimeout(ok, 60)); continue; }
+      if (!track.on || !link.isUp()) { pictureAt = now(); if (eyes.length) eyes.forEach((e) => e.forget()); await new Promise((ok) => setTimeout(ok, 60)); continue; }
       usedAt = now();
       const w = video.videoWidth, h = video.videoHeight;
       if (!taken || !w || video.readyState < 2) continue; // no new picture: the TV must see that
+      pictureAt = now();
       const kids = [], from = now();
       try {
         // two children: each is looked for in their own half. The TV shows a mirror, so its left is the picture's right.
@@ -231,6 +233,8 @@
   setInterval(() => {
     // the TV says something every second: a long silence means the link is gone
     if (link && link.isUp() && document.visibilityState === 'visible' && now() - heard > 5000) { heard = now(); link.drop(); }
+    // a camera that stands still (another app had it, or the phone rang) is opened afresh
+    if (stream && tracker && track.on && !opening && document.visibilityState === 'visible' && now() - pictureAt > 4000) openCamera();
     if (stream && !track.on && !opening && now() - usedAt > IDLE) { closeCamera(); show(); tell(); }
   }, 1000);
 

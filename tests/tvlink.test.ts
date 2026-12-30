@@ -98,6 +98,12 @@ describe('TV and phone', () => {
     expect(JSON.stringify(GAMES)).not.toMatch(/tv-link|\/tv\b|\/cam\b/);
   });
 
+  it('runs on the older browsers that TVs have', () => {
+    for (const f of ['tv-link/qr.js', 'tv-link/link.js', 'tv-link/tv.js', 'fizzquake/moves.js', 'fizzquake/engine.js', 'fizzquake/dancer.js', 'fizzquake/music.js', 'fizzquake/art.js', 'fizzquake/stream.js', 'fizzquake/game.js', 'fizzquake/tracker.js']) {
+      expect(read(f), f).not.toMatch(/\?\.[a-zA-Z_[(]|\?\?|\|\|=|&&=|\.at\(|\.replaceAll\(|\.flat\(|fromEntries|replaceChildren|structuredClone/);
+    }
+  });
+
   it('has everything on the TV page that Fizzquake looks for', () => {
     const tv = read('tv.html'), game = read('fizzquake/game.js');
     const ids = [...game.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]);

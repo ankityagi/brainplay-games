@@ -119,17 +119,26 @@ h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1; }
 #back.on, #stage.on { visibility: visible; }
 .screen { padding: 3vh 4vw; }
 .btn { font-size: 30px; font-size: clamp(24px, 1.9vw, 40px); }
+/* browsers before 2020 (Chrome 79, 84) know no min(), max(), clamp() or gaps between flex items */
+.row, .stars { gap: 0; }
+.row > *, .stars > * { margin: 7px; }
+.row:not(.mid) { margin-left: -7px; }
+#corner { top: 14px; right: 14px; }
+#home .side { width: 560px; width: min(47%, 860px); max-width: 47%; }
 button:focus { outline: 6px solid #fff; outline-offset: 5px; }
 #home .say { font-size: 26px; font-size: clamp(20px, 1.7vw, 34px); }
 #home h1 { font-size: 112px; font-size: clamp(60px, 8vw, 150px); }
-.speed b { font-size: clamp(20px, 1.6vw, 32px); }
-.speed small { font-size: clamp(15px, 1.15vw, 23px); }
-.card { width: min(1500px, 100%); }
-.card h2 { font-size: clamp(34px, 3.6vw, 72px); }
-.fine, .steps div, #home .note { font-size: clamp(17px, 1.35vw, 28px); }
-.steps b { font-size: clamp(23px, 1.8vw, 36px); }
-.row > * + * { margin-left: 0; }
-.chip { display: inline-flex; align-items: center; background: rgba(42, 13, 69, 0.75); border-radius: 14px; padding: 9px 15px; font-size: clamp(16px, 1.2vw, 24px); }
+
+.speed b { font-size: 22px; font-size: clamp(20px, 1.6vw, 32px); }
+.speed small { font-size: 16px; font-size: clamp(15px, 1.15vw, 23px); }
+.card { width: 100%; max-width: 1500px; }
+.card h2 { font-size: 48px; font-size: clamp(34px, 3.6vw, 72px); }
+.fine, .steps div, #home .note { font-size: 21px; font-size: clamp(17px, 1.35vw, 28px); }
+.steps b { font-size: 27px; font-size: clamp(23px, 1.8vw, 36px); }
+#checkSay { font-size: 76px; font-size: clamp(38px, 7.6vw, 130px); }
+#rest .card, #done .card, #oops .card { width: 100%; max-width: 1100px; }
+#restSay { font-size: 36px; font-size: clamp(26px, 3vw, 60px); }
+.chip { display: inline-flex; align-items: center; background: rgba(42, 13, 69, 0.75); border-radius: 14px; padding: 9px 15px; font-size: 19px; font-size: clamp(16px, 1.2vw, 24px); }
 #linkDot { width: 14px; height: 14px; border-radius: 50%; background: #ff8f5c; margin-right: 10px; }
 #linkDot[data-on="half"] { background: var(--sun); }
 #linkDot[data-on="yes"] { background: var(--lime); }
@@ -224,7 +233,7 @@ canvas.qr { display: block; width: 46vh; height: 46vh; image-rendering: pixelate
 </section>
 
 <section id="pause" class="screen" hidden>
-  <div class="card" style="width:min(560px,100%)">
+  <div class="card" style="max-width:760px">
     <h2 id="pauseTitle">Paused</h2>
     <p class="fine" id="pauseSay" style="font-size:20px"></p>
     <div class="row mid"><button type="button" class="btn quiet" id="pauseStop">Stop playing</button><button type="button" class="btn go" id="pauseGo">Keep going</button></div>
@@ -245,7 +254,7 @@ canvas.qr { display: block; width: 46vh; height: 46vh; image-rendering: pixelate
 </section>
 
 <section id="needOk" class="screen over" hidden>
-  <div class="card" style="width:min(760px,100%)">
+  <div class="card" style="max-width:760px">
     <h2>Press OK for sound</h2>
     <p class="fine">The TV needs one press on its own remote before it may play music.</p>
     <div class="row mid"><button type="button" class="btn go" id="needOkBtn">OK</button></div>

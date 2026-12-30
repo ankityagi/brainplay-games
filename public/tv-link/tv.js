@@ -197,7 +197,7 @@
   function paintBack() {
     const w = back.width = 960, h = back.height = Math.max(200, Math.round((960 * window.innerHeight) / Math.max(1, window.innerWidth)));
     const x = back.getContext('2d');
-    A.volcano(x, w, h, 1.4, 0.2, 0.5);
+    A.volcano(x, w, h, 1.4, 0.2, 0.5, true); // no bubbles: they'd look like ones to pop
     const g = x.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, 'rgba(106,31,125,0.62)');
     g.addColorStop(0.75, 'rgba(106,31,125,0.7)');

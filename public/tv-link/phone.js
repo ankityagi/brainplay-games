@@ -43,6 +43,7 @@
     $('go').hidden = on || !TvLink.isSecret(code) || (state === 'looking' && !problem) || state === 'offline';
     $('go').disabled = opening;
     $('left').hidden = !on;
+    $('games').hidden = on; // no way out by accident while playing
     $('small').hidden = !on;
     $('num').hidden = state !== 'linked';
     $('turn').hidden = !on || !video.videoWidth || video.videoWidth >= video.videoHeight;

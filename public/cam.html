@@ -32,6 +32,7 @@ button:active { transform: translateY(2px); }
 #small { display: flex; flex-wrap: wrap; gap: 8px; }
 #small button { font: 700 15px/1.2 "Nunito", system-ui, sans-serif; min-height: 44px; padding: 8px 14px; border-radius: 12px; }
 .fine { font-size: 15px; color: #f5d9ee; }
+.fine a { color: inherit; }
 @media (orientation: portrait) { main { flex-direction: column; justify-content: flex-start; } #left, #right { flex: none; width: 100%; } }
 @media (max-height: 380px) { h1 { font-size: 27px; } main { gap: 14px; } #right { gap: 9px; } button { font-size: 18px; min-height: 46px; padding: 10px 14px 12px; } #frame { max-height: calc(100vh - 32px); } }
 </style>
@@ -47,6 +48,7 @@ button:active { transform: translateY(2px); }
     <div id="buttons"></div>
     <div id="small" hidden><button type="button" id="flip">Use the back camera</button><button type="button" id="num">Speed numbers on TV</button></div>
     <p class="fine" id="private">The picture stays on this phone. It is never saved or sent: only dots for your joints go to the TV, straight over your Wi-Fi.</p>
+    <p class="fine" id="games"><a href="/">All BrainPlay games</a></p>
   </div>
 </main>
 <script src="/fizzquake/tracker.js"></script>

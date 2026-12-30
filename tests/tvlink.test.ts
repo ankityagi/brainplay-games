@@ -11,7 +11,7 @@ interface Picture { seq: number; w: number; h: number; taken: number; sent: numb
 interface Link {
   secret(): string; isSecret(s: string): boolean;
   keysOf(code: string): Promise<{ name: string; key: CryptoKey }>;
-  lock(key: CryptoKey, note: object): Promise<string>; unlock(key: CryptoKey, text: string): Promise<object>;
+  proof(key: CryptoKey, side: string, offer: { sdp: string }, answer: { sdp: string }): Promise<string>;
   packPicture(p: Picture): ArrayBuffer; packPing(t: number, back?: number): ArrayBuffer;
   unpack(b: ArrayBuffer): (Picture & { ping?: number; pong?: number; at?: number }) | null;
   newer(a: number, b: number): boolean;
@@ -55,7 +55,7 @@ describe('TV and phone', () => {
     expect(c.ours(52103)).toBe(2103);
   });
 
-  it('locks the notes at the meeting point with the secret from the code', async () => {
+  it('proves with the secret from the code who is at the other end of the line', async () => {
     const code = L.secret(), other = L.secret();
     expect(L.isSecret(code)).toBe(true);
     expect(code).not.toBe(other);
@@ -63,10 +63,11 @@ describe('TV and phone', () => {
     const a = await L.keysOf(code), again = await L.keysOf(code), b = await L.keysOf(other);
     expect(a.name).toBe(again.name);
     expect(a.name).not.toContain(code);
-    const note = await L.lock(a.key, { offer: 'my address' });
-    expect(atob(note)).not.toContain('address');
-    expect(await L.unlock(again.key, note)).toEqual({ offer: 'my address' });
-    await expect(L.unlock(b.key, note)).rejects.toBeTruthy();
+    const sdp = (p: string) => ({ sdp: `v=0\r\na=fingerprint:sha-256 ${p}\r\na=mid:0\r\n` }), one = sdp('AA:01'), two = sdp('BB:02');
+    const mine = await L.proof(a.key, 'phone', one, two);
+    expect(await L.proof(again.key, 'phone', sdp('aa:01'), two)).toBe(mine);
+    for (const no of [L.proof(b.key, 'phone', one, two), L.proof(a.key, 'tv', one, two), L.proof(a.key, 'phone', one, sdp('CC:03'))]) expect(await no).not.toBe(mine);
+    await expect(L.proof(a.key, 'phone', one, { sdp: 'v=0' })).rejects.toBeTruthy();
   });
 
   it('draws the same code that two other readers could read', () => {

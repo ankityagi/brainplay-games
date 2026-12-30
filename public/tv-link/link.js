@@ -3,9 +3,12 @@
    What goes where:
    - The TV makes a secret and shows it as a QR code. It is in the part of the address after the "#",
      which browsers never send to any website.
-   - To find each other, both sides leave short notes at a public meeting point (PeerJS's free one,
-     made for this). The notes hold only how to connect, and they are locked with the secret, so the
-     meeting point can't read them.
+   - To find each other, both sides use a public meeting point (PeerJS's free one, made for this). It
+     passes on the ordinary connection offer and answer, in PeerJS's own words, and hangs up on anything
+     else. So it sees both home network addresses, but never the secret. The name to meet under comes from
+     the secret, so only a phone that scanned the code knows it.
+   - Once joined, each side proves that it knows the secret, for this very line. A line that anyone else
+     answered or stands in the middle of can't, and is dropped before a word goes over it.
    - After that the phone talks straight to the TV over the home network. What it sends is body points
      (17 dots a child), never a picture. Nothing goes through a server from then on. */
 (function (root) {
@@ -14,7 +17,6 @@
   const POINTS = 17;
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
-  const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
   /** A new secret: 128 random bits, written with letters that are safe in an address. */
   function secret() {
@@ -22,35 +24,30 @@
   }
   const isSecret = (s) => /^[\w-]{22}$/.test(s);
 
-  /** From the secret: the name to meet under, and the key that locks the notes. Neither gives the secret away. */
+  /** From the secret: the name to meet under, and the key for the proofs. Neither gives the secret away. */
   async function keysOf(code) {
     const digest = async (what) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`brainplay tv ${what} ${code}`)));
     const name = Array.from((await digest('name')).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
-    const key = await crypto.subtle.importKey('raw', (await digest('key')).slice(0, 16), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const key = await crypto.subtle.importKey('raw', await digest('key'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     return { name: `bptv${name}`, key };
   }
-  async function lock(key, note) {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const shut = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(note))));
-    const all = new Uint8Array(12 + shut.length);
-    all.set(iv);
-    all.set(shut, 12);
-    return b64(all);
-  }
-  async function unlock(key, text) {
-    const all = unb64(text);
-    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12))));
+  /** The fingerprint of a side's own certificate: the browser makes sure that the line really ends there. */
+  const print = (d) => { const m = /^a=fingerprint:(.+)$/m.exec((d && d.sdp) || ''); return m ? m[1].trim().toUpperCase() : ''; };
+  /** What a side ('phone', which offers, or 'tv', which answers) shows to prove that it knows the secret. */
+  async function proof(key, side, offer, answer) {
+    if (!print(offer) || !print(answer)) throw new Error('no fingerprint');
+    return b64(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${side} ${print(offer)} ${print(answer)}`)));
   }
 
-  /** The meeting point: stays connected under one name and passes locked notes on. */
-  function meet(name, key, on) {
+  /** The meeting point: stays connected under one name and passes offers and answers on. */
+  function meet(name, on) {
     const token = secret();
     let ws = null, beat = 0, tries = 0, shut = false, open = false;
     function join() {
       if (shut) return;
       try { ws = new WebSocket(`${root.TV_LINK_MEET || MEET}&id=${name}&token=${token}&version=1.5.5`); } catch { again(); return; }
       const mine = ws;
-      mine.onmessage = async (e) => {
+      mine.onmessage = (e) => {
         let m;
         try { m = JSON.parse(e.data); } catch { return; }
         if (m.type === 'OPEN') {
@@ -61,13 +58,11 @@
           on.open && on.open();
         } else if (m.type === 'EXPIRE' || m.type === 'LEAVE') {
           on.missed && on.missed(m.src);
-        } else if (m.payload && typeof m.payload.note === 'string') {
-          let note = null;
-          try { note = await unlock(key, m.payload.note); } catch { return; } // not from our own phone or TV
-          on.note(note, m.src);
+        } else if ((m.type === 'OFFER' || m.type === 'ANSWER') && m.payload && m.payload.sdp && typeof m.payload.sdp.sdp === 'string') {
+          on.note(m.type, m.payload.sdp, String(m.payload.connectionId), m.src);
         }
       };
-      mine.onclose = () => { if (ws === mine) again(); };
+      mine.onclose = (e) => { if (e && e.code === 1008) console.warn('TV link: the meeting point refused a message'); if (ws === mine) again(); };
       mine.onerror = () => {};
     }
     function again() {
@@ -79,10 +74,11 @@
     join();
     return {
       isOpen: () => open,
-      /** kind: OFFER, ANSWER or CANDIDATE, the only words the meeting point passes on. */
-      async send(to, kind, note) {
-        const text = await lock(key, note);
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: kind, dst: to, payload: { note: text } }));
+      /** kind: OFFER or ANSWER; sdp: the browser's own description; id names this try. */
+      send(to, kind, sdp, id) {
+        const payload = { sdp: { type: sdp.type, sdp: sdp.sdp }, type: 'data', connectionId: id };
+        if (kind === 'OFFER') Object.assign(payload, { label: id, reliable: false, serialization: 'binary' });
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: kind, payload, dst: to }));
       },
       close() { shut = true; clearInterval(beat); if (ws) ws.close(); },
     };
@@ -95,17 +91,33 @@
   })]);
 
   /** One straight line between the two: `words` always arrive and in order; `quick` ones may be lost but never wait. */
-  function line(pc, on) {
+  function line(pc, key, side, on) {
     const ch = { words: null, quick: null };
-    let up = false, over = false;
+    let up = false, over = false, met = false, heard = Promise.resolve(), shown;
+    const showed = new Promise((ok) => { shown = ok; });
+    const sure = (who) => { const [mine, theirs] = [pc.localDescription, pc.remoteDescription]; return side === 'phone' ? proof(key, who, mine, theirs) : proof(key, who, theirs, mine); };
+    /** The first word from the other side has to be its proof. */
+    async function hear(m) {
+      if (over) return;
+      if (up) { on.words(m); return; }
+      if (typeof m.proof !== 'string' || m.proof !== await sure(side === 'phone' ? 'tv' : 'phone')) { console.warn('TV link: that was not our own phone or TV'); end(); return; }
+      await showed; // the other side wants our proof before anything else too
+      if (over) return;
+      up = true;
+      on.up();
+    }
     const end = () => { if (over) return; over = true; try { pc.close(); } catch { /* already closed */ } on.end && on.end(up); };
     const add = (c) => {
       ch[c.label] = c;
       c.binaryType = 'arraybuffer';
-      const ready = () => { if (!up && ch.words && ch.quick && ch.words.readyState === 'open' && ch.quick.readyState === 'open') { up = true; on.up(); } };
+      const ready = () => {
+        if (met || !ch.words || !ch.quick || ch.words.readyState !== 'open' || ch.quick.readyState !== 'open') return;
+        met = true;
+        sure(side).then((mine) => { ch.words.send(JSON.stringify({ proof: mine })); shown(); }).catch(end);
+      };
       c.onopen = ready;
       c.onclose = end;
-      c.onmessage = (e) => { if (c.label === 'quick') on.quick(e.data); else { let m; try { m = JSON.parse(e.data); } catch { return; } on.words(m); } };
+      c.onmessage = (e) => { if (c.label === 'quick') { if (up) on.quick(e.data); return; } let m; try { m = JSON.parse(e.data); } catch { return; } if (m) heard = heard.then(() => hear(m)).catch(end); };
       ready();
     };
     pc.ondatachannel = (e) => add(e.channel);
@@ -113,8 +125,8 @@
     return {
       pc, add, end,
       isUp: () => up && !over,
-      words(m) { if (ch.words && ch.words.readyState === 'open') ch.words.send(JSON.stringify(m)); },
-      quick(buf) { if (ch.quick && ch.quick.readyState === 'open' && ch.quick.bufferedAmount < 4000) ch.quick.send(buf); },
+      words(m) { if (up && ch.words && ch.words.readyState === 'open') ch.words.send(JSON.stringify(m)); },
+      quick(buf) { if (up && ch.quick && ch.quick.readyState === 'open' && ch.quick.bufferedAmount < 4000) ch.quick.send(buf); },
     };
   }
   const newPc = () => new RTCPeerConnection({ iceServers: [] }); // no outside helpers: phone and TV share a home network
@@ -127,24 +139,24 @@
     const { name, key } = await keysOf(code);
     let now = null;
     const say = (s) => on.state(s);
-    const spot = meet(name, key, {
+    const spot = meet(name, {
       open: () => { if (!now) say('waiting'); },
       down: () => { if (!now) say('offline'); },
-      async note(note, from) {
-        if (note.hello) { spot.send(from, 'CANDIDATE', { here: 1 }); if (!now) say('found'); return; }
-        if (!note.offer) return;
+      async note(kind, sdp, id, from) {
+        if (kind !== 'OFFER') return;
+        if (!now) say('found');
         const pc = newPc();
-        const mine = line(pc, {
+        const mine = line(pc, key, 'tv', {
           up() { const old = now; now = mine; if (old && old !== mine) old.end(); say('linked'); },
           end() { if (now === mine) { now = null; say('lost'); } },
           words: (m) => { if (now === mine) on.words(m); },
           quick: (b) => { if (now === mine) on.quick(b); },
         });
         try {
-          await pc.setRemoteDescription({ type: 'offer', sdp: note.offer });
+          await pc.setRemoteDescription({ type: 'offer', sdp: sdp.sdp });
           await pc.setLocalDescription(await pc.createAnswer());
           await gathered(pc);
-          await spot.send(from, 'ANSWER', { answer: pc.localDescription.sdp, n: note.n });
+          spot.send(from, 'ANSWER', pc.localDescription, id);
         } catch (e) { console.warn('TV link:', e); mine.end(); }
         setTimeout(() => { if (!mine.isUp()) mine.end(); }, 15000);
       },
@@ -159,29 +171,49 @@
    * The phone's side. on: { state(s), words(m), quick(buf) }; s is 'looking', 'offline', 'found' (the TV
    * answered), 'linking', 'linked', 'lost', 'stuck' (they can't reach each other).
    * connect() only works well once the camera is on: until then phones hide their address on the network.
+   * So before that the phone makes an offer only to see whether the TV answers, and joins with a new one.
    */
   async function guest(code, on) {
     const { name, key } = await keysOf(code);
-    let now = null, found = false, wanted = false, trying = 0, tries = 0;
-    const spot = meet(`${name}p${secret().replace(/\W/g, '0').slice(0, 8)}`, key, {
-      open: () => { if (now) return; on.state('looking'); hello(); if (wanted) attempt(); }, // already joined: nothing changes
+    let now = null, found = false, wanted = false, tries = 0, first = null, asked = '';
+    const spot = meet(`${name}p${secret().replace(/\W/g, '0').slice(0, 8)}`, {
+      open: () => { if (now) return; on.state(found ? 'found' : 'looking'); if (wanted) attempt(); else hello(); }, // already joined: nothing changes
       down: () => { if (!now) on.state('offline'); },
       missed: () => { if (!now && !found) on.state('looking'); },
-      async note(note) {
-        if (note.here) { if (!found || !wanted) { found = true; if (!now) on.state('found'); } return; }
-        if (note.answer && now && note.n === now.n && now.pc.signalingState === 'have-local-offer') {
-          try { await now.pc.setRemoteDescription({ type: 'answer', sdp: note.answer }); } catch (e) { console.warn('TV link:', e); }
+      async note(kind, sdp, id) {
+        if (kind !== 'ANSWER') return;
+        if (id === asked) { found = true; forget(); if (!now) on.state('found'); return; }
+        if (now && id === now.id && now.pc.signalingState === 'have-local-offer') {
+          try { await now.pc.setRemoteDescription({ type: 'answer', sdp: sdp.sdp }); found = true; } catch (e) { console.warn('TV link:', e); }
         }
       },
     });
-    function hello() { spot.send(name, 'CANDIDATE', { hello: 1 }); }
-    const asking = setInterval(() => { if (!found && spot.isOpen()) hello(); }, 3000);
+    const newId = () => `dc_${secret().replace(/[\W_]/g, '').toLowerCase().slice(0, 11)}`;
+    /** A connection with both channels and its offer ready to send. */
+    async function offering(pc) {
+      const chans = [pc.createDataChannel('words'), pc.createDataChannel('quick', { ordered: false, maxRetransmits: 0 })];
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc);
+      return chans;
+    }
+    function forget() { asked = ''; if (first) first.then((pc) => pc.close(), () => {}); first = null; }
+    async function hello() {
+      if (found || wanted) return;
+      try {
+        if (!first) first = (async () => { const pc = newPc(); await offering(pc); return pc; })();
+        const pc = await first;
+        if (found || wanted || !spot.isOpen()) return;
+        asked = newId();
+        spot.send(name, 'OFFER', pc.localDescription, asked);
+      } catch (e) { console.warn('TV link:', e); }
+    }
+    const asking = setInterval(() => { if (!found && spot.isOpen()) hello(); }, 5000);
     async function attempt() {
       if (now || !wanted || !spot.isOpen()) return;
-      const n = ++trying;
+      forget();
       on.state('linking');
       const pc = newPc();
-      const mine = now = line(pc, {
+      const mine = now = line(pc, key, 'phone', {
         up() { tries = 0; on.state('linked'); },
         end(was) {
           if (now !== mine) return;
@@ -192,13 +224,10 @@
         },
         words: on.words, quick: on.quick,
       });
-      mine.n = n;
-      mine.add(pc.createDataChannel('words'));
-      mine.add(pc.createDataChannel('quick', { ordered: false, maxRetransmits: 0 }));
+      mine.id = newId();
       try {
-        await pc.setLocalDescription(await pc.createOffer());
-        await gathered(pc);
-        await spot.send(name, 'OFFER', { offer: pc.localDescription.sdp, n });
+        (await offering(pc)).forEach(mine.add);
+        spot.send(name, 'OFFER', pc.localDescription, mine.id);
       } catch (e) { console.warn('TV link:', e); }
       setTimeout(() => { if (now === mine && !mine.isUp()) mine.end(); }, 9000);
     }
@@ -206,7 +235,7 @@
       connect() { wanted = true; attempt(); },
       words: (m) => now && now.words(m), quick: (b) => now && now.quick(b),
       isUp: () => !!now && now.isUp(), drop: () => now && now.end(),
-      close() { wanted = false; clearInterval(asking); spot.close(); if (now) now.end(); },
+      close() { wanted = false; clearInterval(asking); forget(); spot.close(); if (now) now.end(); },
     };
   }
 
@@ -279,5 +308,5 @@
     };
   }
 
-  root.TvLink = { secret, isSecret, keysOf, lock, unlock, host, guest, packPicture, packPing, unpack, newer, clock };
+  root.TvLink = { secret, isSecret, keysOf, proof, host, guest, packPicture, packPing, unpack, newer, clock };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -28,6 +28,12 @@
     b.close();
   }
   await alone().catch((e) => log('Alone', String(e)));
+  // a browser that gives out no address at all still shows whether one would get through
+  const own = Object.getOwnPropertyDescriptor(Pc.prototype, 'localDescription');
+  if (own) Object.defineProperty(Pc.prototype, 'localDescription', { configurable: true, get() {
+    const d = own.get.call(this);
+    return d && !/^a=candidate/m.test(d.sdp) ? { type: d.type, sdp: `${d.sdp}a=candidate:1 1 udp 2122260223 192.168.1.2 50000 typ host generation 0\r\n` } : d;
+  } });
   const code = TvLink.secret(), quick = () => {};
   let heard = 0, tv = null, phone = null;
   const word = (who) => (m) => { log(who, `heard ${JSON.stringify(m)}`); if (++heard === 2) say.textContent = 'Linked'; };
